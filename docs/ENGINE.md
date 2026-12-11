@@ -50427,3 +50427,76 @@ section 273 fixed for the matchup model. This section is 273's design for EoE's 
 * **The gate** on 08082f98 (this section's code and text; the next commit adds this line only): `python tools/gate.py
   python` - **GATE PASSED WITH SKIPS python 08082f981a91 in 255s** (skipped: one live-run-hazard test fenced by the
   live `eoe2e` run on the desktop).
+
+## 282. The colour floor: a share of chosen seats plays the evaluator's best build of a drawn colour set (`sealed.deck_choice.pair_floor`; branch `eoe-pair-floor`, 2026-12-11)
+
+### 282.1 Why
+
+Run 3 (`eoe3`) chooses each built seat's deck by the rolling deck evaluator (section 112: K = 32 candidates, the
+evaluator's best, `explore` 0.1 a uniform candidate instead). The evaluator is retrained every 4 iterations on recent
+self-play outcomes (half-life 40). Blue decks lose more often, so the evaluator stopped picking them: blue's share of the
+chosen seats fell from 11% to 1.7% over run 3. The network then hardly practises blue, so blue play stagnates while the
+other colours improve. In run 1, with 35% blue exposure, the blue gap was shrinking. That is a feedback loop: blue loses,
+so it is chosen less, so it is played worse, so it loses more. Blue may also be somewhat weaker in this environment, and
+the fix does not try to make the evaluator like blue. It only keeps the network practising every colour. Explore alone
+does not do this. Its decks are uniform among the 31 randomised builds, often poor builds, and it is one seat in ten.
+
+### 282.2 What
+
+* **The key.** `"deck_choice": {..., "by": "evaluator", "pair_floor": f}`, where f is a probability (default 0). Only a
+  deck choice by an evaluator takes it: a value choice (107.2) with f > 0 is refused at parse time, and f = 0 is accepted
+  as off. Off (absent or 0) makes no draw, and `to_json` writes no key, so the spec's JSON, every digest and every
+  existing spec or run are unchanged.
+* **The draw** (`sealed::pair_pick`, `DeckChoiceSpec::pick`). For each choosing built seat: first the explore draw
+  (`explore_pick`, unchanged, with its own generator). If the seat does not explore, the colour floor's own generator
+  (`split64(seed ^ 0xC010_F100_0000 ^ p << 40)`) draws u. If u < f, the seat is a **pair seat**. Its colour set is
+  drawn uniformly, by the same generator, from the **distinct** main-colour masks (`Build::colors`, one or two colours)
+  of its K candidates, sorted by mask. The draw counts distinct sets, not candidates, so a set the randomised builder
+  makes 10 times counts as much as one it makes once.
+* **The pick** (`EvalChoice::choose_among`). The evaluator scores every candidate, as for a chosen seat. The pair seat
+  plays the best candidate whose main colours are the drawn set (the first on a tie; with `temperature` > 0, the
+  softmax over those candidates by the same `choice_rng`). So the deck is a sensible build of that colour pair, not a
+  random one.
+* **The shares of built seats:** explore e, pair (1 - e)·f, chosen (1 - e)·(1 - f). Chosen and explore seats play
+  exactly the decks they play without the floor; only the seats that become pair seats change.
+* **Recording.** `SeatHow.mode = Mode::Pair`, named **`"pair"`** in the game log's seat `"mode"` (next to `"best"`,
+  `"explore"`, `"chosen"` and `"given"`), with `"candidate"`, `"colors"`, `"evaluator"` (sha256) and `"score"` as a
+  chosen seat has them. `sealed_candidates` (`mtgz.sealed.engine.candidates`) adds `"pair"` per seat when the spec has a
+  floor: the drawn set's letters, or null. Its `"chosen"` is then the pair seat's pick.
+* **Readers.** `mtgz.sealed.games.check` (`--check`) expects mode `pair` exactly where the rebuilt candidates say
+  `"pair"`, and rebuilds the pick. `mtgz.sealed.evaluator.MODES` appends `'pair'` (an index, so the existing modes keep
+  0..3; the `feat+mode` model reads modes 0 and 1 only). The evaluator trains on pair seats like any seat, and they give
+  it outcome data on good builds of every pair. `games.summary`, `cardstats` and the sealedai publisher compare
+  `chosen` against `explore` by exact mode pairs, so a game with a pair seat falls out of those comparisons instead of
+  being miscounted. `cardstats --mode pair` selects pair seats. A reader that splits seats by mode should treat
+  `pair` as a third kind next to `chosen` and `explore`.
+* **The hidden decklists' prior** records the floor in `PriorChoice.pair_floor`. It is not a model input (277.7), the
+  same as the evaluator and explore.
+* **The farm.** The worker plays the spec through the same engine, so a farm lease plays pair seats exactly as local
+  self-play does. `tools/farm_compat.py` check 5 now plays `eoe-2e-smoke` with `pair_floor` 0.5 (chosen, pair and explore
+  seats in one run), worker against Python remote, byte for byte, and replays the records. A worker built before this
+  section refuses the key (an unknown `sealed.deck_choice` key), so a run that adopts the floor needs a farm release of
+  this engine first.
+* **The fuzz.** `FUZZ_DECK_CHOICE_PAIR=f` (with `FUZZ_DECK_CHOICE_BY`) sets the floor. Every seat is checked against the
+  pick recomputed from the spec: an explore seat is its explore pick, unchanged by the floor. A pair seat is the
+  scorer's best candidate of a drawn set present among its candidates, with mode `pair`, the sha256, the score and the
+  colours in `how`. A chosen seat is the overall best. The fuzz prints the pair seats and needs at least one in 100 games.
+
+### 282.3 What it does on run 3's pools
+
+On `eoe3`'s spec (arena, K 32, explore 0.1) with its evaluator v0348, over 600 seats (`sealed_candidates`, seeds
+0..299), floor 0.3:
+
+* the candidates span **8.7 distinct main-colour sets per seat** on average, and a blue set is among them in 99.5% of seats;
+* **pair seats: 30% of the non-exploring seats (181/600 seats), 42.5% of them blue**; chosen seats 7.9% blue (this
+  evaluator, these seeds); explore seats 30.2% blue;
+* overall blue share **20.7%**, against about 10% without the floor on the same seeds.
+
+Approximately: overall blue ≈ 0.1·30% + 0.9·(f·42.5% + (1 - f)·b_chosen). With b_chosen 1.7% (run 3's live figure), the
+floor gives about 0.2: 12%, 0.3: 16%, 0.5: 23%. Each colour set is played in at least 0.9·f / 8.7 of the seats, about
+3% at f = 0.3, before the evaluator has a say.
+
+**Recommended for run 3: `pair_floor` 0.3.** About 27% of seats become pair seats, blue exposure roughly 3-4 times its
+current share, and the evaluator still picks 63% of all decks. Raise it to 0.5 if blue still stagnates after ~40
+iterations.
+
