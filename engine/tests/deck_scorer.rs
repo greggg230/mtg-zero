@@ -707,3 +707,17 @@ fn the_candidates_json_names_a_pair_seats_colours() {
     }
     assert!(pair > 10 && seen > 10, "{pair} {seen}");
 }
+
+#[test]
+fn the_evaluation_spec_drops_the_pair_floor() {
+    // ENGINE.md 282.5: evaluation plays the evaluator's own pick (explore, k, the evaluator kept)
+    let on = choice_spec("set", 8, 0.1, r#", "pair_floor": 0.3"#);
+    let off = choice_spec("set", 8, 0.1, "");
+    let json = |s: &MtgSpec| format!(r#"{{"sealed": {}, "max_turns": 30}}"#, s.sealed.as_deref().unwrap().to_json());
+    let e: serde_json::Value = serde_json::from_str(&MtgSpec::eval_json(&json(&on)).unwrap()).unwrap();
+    assert!(e["sealed"]["deck_choice"].get("pair_floor").is_none());
+    assert_eq!(e["sealed"]["deck_choice"]["explore"], serde_json::json!(0.1));
+    assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
+    let ev = MtgSpec::parse(&MtgSpec::eval_json(&json(&on)).unwrap()).unwrap();
+    assert_eq!(ev.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().pair_floor.0, 0.0);
+}

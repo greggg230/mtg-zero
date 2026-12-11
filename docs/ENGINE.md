@@ -50521,3 +50521,14 @@ iterations.
   `eoe3`). The digests full and encoding-free are unchanged, and so are all seven format digests (EoE 33c72b73eef05cb6)
   and the dealt digest. Farm compat passed all five checks, including check 5 with `pair_floor` 0.5: worker and Python
   identical, records equal to the trainer's rows.
+
+### 282.5 Evaluation plays the evaluator's own pick (the floor is a self-play setting)
+
+The package's evaluation spec (`mtgz.az.evaldecks.eval_spec`, and the engine's `MtgSpec::eval_json`, the same rule)
+drops `sealed.deck_choice.pair_floor`, like dealt decks, choice tables and the forced find. So the evaluation games
+(Elo, the heuristic reference, remote and farm evaluations) keep playing the deck evaluator's own pick, with explore as
+before, and a run's series stays continuous when it adopts the floor. The deck-choice evaluation
+(`rolling.deckchoice_spec`) and the real-deck games (`realdecks.base_spec`) already build their own deck choice
+without it. The self-play spec keeps the key. Tests: `deck_scorer.rs` `the_evaluation_spec_drops_the_pair_floor` and
+`tests/test_deck_scorer.py` `test_the_evaluation_spec_drops_the_pair_floor` (the package's `eval_spec_of('mtg_eoe')`
+included).

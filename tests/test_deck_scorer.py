@@ -323,3 +323,22 @@ def test_the_pair_floor_through_the_bindings_and_the_log(exported, tmp_path):
     p = [s['mode'] for s in g['seats']].index('pair')
     g['seats'][p]['mode'] = 'chosen'
     assert any(m[3] == 'mode' for m in GL.check(specs, [g])['mismatch'])
+
+
+def test_the_evaluation_spec_drops_the_pair_floor(exported):
+    """docs/ENGINE.md 282.5: the package's evaluation spec (Elo, the heuristic reference, remote and farm evaluations)
+    plays the evaluator's own pick - the colour floor is a self-play setting; the rest of the deck choice is kept, and the
+    engine's MtgSpec::eval_json is the same rule."""
+    from mtgz.az import evaldecks
+    from zero import package
+    pt, js, sha = exported['set']
+    on, off = choice_spec(js, pair_floor=0.3), choice_spec(js)
+    ev = json.loads(evaldecks.eval_spec(on))
+    assert 'pair_floor' not in ev['sealed']['deck_choice']
+    assert ev['sealed']['deck_choice']['explore'] == 0.25 and ev['decks'] == 'eval'
+    assert evaldecks.eval_spec(on) == evaldecks.eval_spec(off)
+    assert package.active().eval_spec_of('mtg_eoe', on) == evaldecks.eval_spec(off)
+    assert json.loads(on)['sealed']['deck_choice']['pair_floor'] == 0.3      # (the self-play spec untouched)
+    # no deck choice, or none in the spec: unchanged behaviour
+    plain = json.dumps({'sealed': {'set': 'eoe', 'collation': 'arena'}, 'max_turns': 60})
+    assert json.loads(evaldecks.eval_spec(plain)) == dict(json.loads(plain), decks='eval')

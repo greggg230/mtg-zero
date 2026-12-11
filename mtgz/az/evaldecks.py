@@ -24,6 +24,10 @@ def eval_spec(spec):
         raise ValueError(f'mtg spec is not a JSON object: {spec!r}')
     # (the forced find is a self-play training aid, docs/ENGINE.md 180: evaluation plays every pick of the network's own)
     s.pop('forced_find', None)
+    # (the colour floor is a self-play setting, docs/ENGINE.md 282.5: evaluation plays the deck evaluator's own pick)
+    dc = (s.get('sealed') or {}).get('deck_choice') if isinstance(s.get('sealed'), dict) else None
+    if isinstance(dc, dict):
+        dc.pop('pair_floor', None)
     # (sideboarding by a choice table is a self-play setting, docs/ENGINE.md 168.3, 223: evaluation measures the
     # network's own sideboarding)
     s.pop('sideboard_table', None)

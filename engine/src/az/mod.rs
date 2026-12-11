@@ -1134,6 +1134,10 @@ impl MtgSpec {
         }
         // (the forced find is a self-play training aid, ENGINE.md 180: evaluation plays every pick of the network's own)
         o.remove("forced_find");
+        // (the colour floor is a self-play setting, ENGINE.md 282.5: evaluation plays the deck evaluator's own pick)
+        if let Some(dc) = o.get_mut("sealed").and_then(|s| s.get_mut("deck_choice")).and_then(|d| d.as_object_mut()) {
+            dc.remove("pair_floor");
+        }
         Ok(v.to_string())
     }
 }
