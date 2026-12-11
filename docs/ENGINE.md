@@ -50500,3 +50500,24 @@ floor gives about 0.2: 12%, 0.3: 16%, 0.5: 23%. Each colour set is played in at 
 current share, and the evaluator still picks 63% of all decks. Raise it to 0.5 if blue still stagnates after ~40
 iterations.
 
+
+### 282.4 Tests and gates
+
+* `engine/tests/deck_scorer.rs`: the key (parse, round trip, off = the JSON as before, refused without an evaluator or
+  out of range); `pair_pick` (no draw at 0; distinct sets uniform, not weighted by copies; the floor's share); the
+  pick in games for the linear, set and pair kinds (explore and chosen seats identical to the floor-off spec's, a
+  pair seat the best of its drawn set, at least 5 colour sets drawn; floor 1: no chosen seat); `sealed_candidates`'
+  `"pair"`; the game log with a floor (mode `pair`, the evaluator and score, the exact replay from the spec line).
+  `tests/test_deck_scorer.py`: the bindings against the numpy reference scorer, driver games' log, and `games.check`
+  on pair seats (and a pair seat logged as `chosen` is found).
+* **The fuzz** with the field on: `FUZZ_POOL=sealed FUZZ_HIDDEN_DECKS=1 FUZZ_BEST_SHARE=0.5 FUZZ_DECK_CHOICE=32
+  FUZZ_DECK_CHOICE_BY=<run 3's evaluator v0348> FUZZ_DECK_CHOICE_PAIR=0.3`, 2,000 games (8 chunks of 250, release):
+  **passed, every seed**, none aborted. Of the 4,000 seats, 2,535 were chosen, 1,068 were pair seats (29.6% of the
+  non-exploring seats) and 397 explored. Each seat was checked against its recomputed pick.
+* **Gates** on 14cec15e (this section's code and its text up to 282.3; the next commit adds this subsection only):
+  `gate.py suite --fuzz-pools default,default+hidden,delver_dealt,meta_pair,sealed+hidden` **GATE PASSED** (3,149 engine
+  tests, five 2,000-game fuzz pools). `gate.py engine --expect-digest 5a09242cf4f2cbab --expect-digest0
+  be0626d4b97cebae --tested-sha 14cec15e50c7` **GATE PASSED WITH SKIPS** (one live-run-hazard test fenced by the live
+  `eoe3`). The digests full and encoding-free are unchanged, and so are all seven format digests (EoE 33c72b73eef05cb6)
+  and the dealt digest. Farm compat passed all five checks, including check 5 with `pair_floor` 0.5: worker and Python
+  identical, records equal to the trainer's rows.
