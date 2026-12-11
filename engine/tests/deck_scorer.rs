@@ -2,11 +2,12 @@
 //! fixtures `tests/data/scorer_*.json`, made by `python -m mtgz.sealed.scorer fixtures`), its loud refusals, the spec
 //! key, the choice (the best candidate of the seat's own pool, no decision, a function of the seed and the file), the
 //! prior of a choosing seat (its samples choose as the seat does), and the game log (the evaluator's sha256 and score
-//! beside the chosen deck; the game replays from its spec line).
+//! beside the chosen deck; the game replays from its spec line). The colour floor (ENGINE.md 282, `pair_floor`): its
+//! key, its draws (the explore draw untouched, the pair seat the evaluator's best of a drawn colour set) and its log.
 
 use engine::az::eoe::MtgEoeAz;
 use engine::az::hidden_decks::{check_sample, DeckPrior, DeckWant, SealedPrior};
-use engine::az::sealed::{self, builder, scorer, Mode, SealedSpec};
+use engine::az::sealed::{self, builder, scorer, Mode, SealedSpec, SeatPick};
 use engine::az::{MtgAz, MtgSpec};
 use engine::rng::Rng;
 use zero_search::game::SearchGame;
@@ -298,16 +299,22 @@ fn the_prior_of_a_choosing_seat_chooses_as_the_seat_does() {
 
 #[test]
 fn the_game_log_records_the_evaluator_and_replays() {
-    let dir = std::env::temp_dir().join(format!("mtgz-deck-scorer-log-{}", std::process::id()));
+    // (one test: the game log's sink is process-wide. ENGINE.md 282: the colour floor's pair seats too.)
+    the_game_log_of("", 4, 0);
+    the_game_log_of(r#", "pair_floor": 0.6"#, 8, 2);
+}
+
+fn the_game_log_of(extra: &str, n: u64, min_pair: u32) {
+    let dir = std::env::temp_dir().join(format!("mtgz-deck-scorer-log-{}-{}", std::process::id(), extra.len()));
     let path = dir.join("games.jsonl");
     let _ = std::fs::remove_dir_all(&dir);
-    let s = choice_spec("set", 6, 0.25, "");
+    let s = choice_spec("set", 6, 0.25, extra);
     let sl = s.sealed.as_deref().unwrap();
     let sha = sl.deck_choice.as_ref().unwrap().evaluator().unwrap().scorer.sha_hex();
     engine::az::game_log::set(Some(path.to_str().unwrap())).unwrap();
     let mut rng = Rng::new(5);
     let mut hows = Vec::new();
-    for seed in 0..4u64 {
+    for seed in 0..n {
         let mut g = MtgEoeAz::new_game(&s, 2, seed).unwrap();
         hows.push(g.0.m.how);
         let mut keys = Vec::new();
@@ -322,16 +329,17 @@ fn the_game_log_records_the_evaluator_and_replays() {
     let spec_line = lines.iter().find(|x| x.get("sealed").is_some()).unwrap();
     assert_eq!(spec_line["sealed"]["deck_choice"]["evaluator_sha"], serde_json::json!(sha), "the spec line names the file and its sha256");
     let games: Vec<&serde_json::Value> = lines.iter().filter(|l| l.get("seats").is_some()).collect();
-    assert_eq!(games.len(), 4);
-    let mut chosen = 0;
+    assert_eq!(games.len() as u64, n);
+    let (mut chosen, mut pair) = (0, 0);
     for (seed, (l, how)) in games.iter().zip(&hows).enumerate() {
         for p in 0..2 {
             let h = how[p].unwrap();
             let seat = &l["seats"][p];
             assert_eq!(seat["mode"], h.mode.name());
             assert_eq!(seat["candidate"], serde_json::json!(h.candidate));
-            if h.mode == Mode::Chosen {
-                chosen += 1;
+            if h.mode == Mode::Chosen || h.mode == Mode::Pair {
+                chosen += (h.mode == Mode::Chosen) as u32;
+                pair += (h.mode == Mode::Pair) as u32;
                 assert_eq!(seat["evaluator"], serde_json::json!(sha), "the evaluator's sha256 beside the chosen deck");
                 assert!((seat["score"].as_f64().unwrap() - f64::from_bits(h.score.unwrap())).abs() < 1e-12);
             } else {
@@ -355,7 +363,8 @@ fn the_game_log_records_the_evaluator_and_replays() {
         assert!(r.to_move().is_none());
         assert_eq!(serde_json::json!([r.result()[0], r.result()[1]]), l["result"]);
     }
-    assert!(chosen >= 4, "{chosen}");
+    assert!(chosen >= 2 && pair >= min_pair, "{chosen} {pair}");
+    assert_eq!(spec_line["sealed"]["deck_choice"].get("pair_floor").is_some(), min_pair > 0, "the key only with a floor");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -547,4 +556,154 @@ fn a_content_addressed_evaluator_chooses_as_its_file() {
     // the address names those bytes only (a well-formed address of other content is not in the store)
     let e = spec(&format!("sha256:{}", "ab".repeat(32))).unwrap_err();
     assert!(e.contains("no such asset") || e.contains("not the spec's"), "{e}");
+}
+
+#[test]
+fn the_pair_floor_key_parses_and_refuses() {
+    let s = choice_spec("set", 8, 0.1, r#", "pair_floor": 0.3"#);
+    let sl = s.sealed.as_deref().unwrap();
+    assert_eq!(sl.deck_choice.as_ref().unwrap().pair_floor.0, 0.3);
+    assert_eq!(SealedSpec::parse(&sl.to_json()).unwrap(), *sl, "the JSON round trip");
+    assert_eq!(sl.to_json()["deck_choice"]["pair_floor"], serde_json::json!(0.3));
+    // off (absent or 0): the spec's JSON exactly as before the key
+    let off = choice_spec("set", 8, 0.1, "");
+    let zero = choice_spec("set", 8, 0.1, r#", "pair_floor": 0"#);
+    assert!(off.sealed.as_deref().unwrap().to_json()["deck_choice"].get("pair_floor").is_none());
+    assert_eq!(zero.sealed.as_deref().unwrap().to_json(), off.sealed.as_deref().unwrap().to_json());
+    let path = data("scorer_set.json");
+    let refused = |dc: String, what: &str| {
+        let e = MtgSpec::parse(&format!(r#"{{"sealed": {{"set": "eoe", "collation": "arena", "deck_choice": {dc}}}}}"#)).unwrap_err();
+        assert!(e.contains(what), "{dc}: {e}");
+    };
+    refused(r#"{"k": 4, "pair_floor": 0.2}"#.into(), "pair_floor is the deck choice by an evaluator's");
+    refused(format!(r#"{{"by": "evaluator", "evaluator": "{path}", "pair_floor": 1.5}}"#), "pair_floor must be a probability");
+    refused(format!(r#"{{"by": "evaluator", "evaluator": "{path}", "pair_floor": "x"}}"#), "pair_floor must be a probability");
+    // the value choice's 0 is accepted (off)
+    MtgSpec::parse(r#"{"sealed": {"set": "eoe", "collation": "arena", "deck_choice": {"k": 4, "pair_floor": 0}}}"#).unwrap();
+}
+
+#[test]
+fn the_pair_pick_draws_a_present_colour_set_uniformly() {
+    // no draw at 0; at 1 always a mask of the candidates', each distinct one about equally often
+    assert!((0..200u64).all(|s| sealed::pair_pick(s, 0, 0.0, &[3, 5]).is_none()));
+    let colors = [0b00011u8, 0b00011, 0b00011, 0b00011, 0b00110, 0b01100, 0b00110];
+    let mut n = std::collections::BTreeMap::new();
+    for s in 0..6000u64 {
+        let m = sealed::pair_pick(s, (s % 2) as u8, 1.0, &colors).unwrap();
+        *n.entry(m).or_insert(0u32) += 1;
+    }
+    assert_eq!(n.keys().copied().collect::<Vec<u8>>(), vec![0b00011, 0b00110, 0b01100], "the distinct sets, not weighted by copies");
+    assert!(n.values().all(|&c| (1800..2200).contains(&c)), "{n:?}");
+    // the floor's share
+    let k = (0..20_000u64).filter(|&s| sealed::pair_pick(s, 1, 0.25, &colors).is_some()).count();
+    assert!((4600..5400).contains(&k), "{k}");
+    // a function of the seed and the seat
+    assert_eq!(sealed::pair_pick(77, 0, 0.5, &colors), sealed::pair_pick(77, 0, 0.5, &colors));
+}
+
+#[test]
+fn the_pair_floor_plays_the_evaluators_best_of_a_drawn_colour_set() {
+    for kind in ["linear", "set", "pair"] {
+        let on = choice_spec(kind, 8, 0.1, r#", "pair_floor": 0.4"#);
+        let off = choice_spec(kind, 8, 0.1, "");
+        let sl = on.sealed.as_deref().unwrap();
+        let dc = sl.deck_choice.as_ref().unwrap();
+        let sc = &dc.evaluator().unwrap().scorer;
+        let (mut pair, mut chosen, mut explored, mut not_best) = (0, 0, 0, 0);
+        let mut sets = std::collections::BTreeSet::new();
+        for seed in 0..60u64 {
+            let a = MtgAz::new(&on, seed).unwrap();
+            let b = MtgAz::new(&on, seed).unwrap();
+            let o = MtgAz::new(&off, seed).unwrap();
+            assert!(a.deck_choice().is_none(), "no decision");
+            for p in 0..2u8 {
+                let how = a.m.how[p as usize].unwrap();
+                assert_eq!((a.m.deck(p), a.m.how[p as usize]), (b.m.deck(p), b.m.how[p as usize]), "a function of the seed and the file");
+                let (cands, _) = sl.candidates(seed, p).unwrap().unwrap();
+                let colors: Vec<u8> = cands.iter().map(|c| c.colors).collect();
+                let scores: Vec<f64> = cands.iter().map(|c| sc.score(&c.deck).unwrap()).collect();
+                let pick = dc.pick(seed, p, &colors);
+                match pick {
+                    SeatPick::Explore(j) => {
+                        explored += 1;
+                        assert_eq!((how.mode, how.candidate), (Mode::Explore, Some(j)));
+                        // the explore draw is untouched by the floor
+                        assert_eq!((o.m.how[p as usize], o.m.deck(p)), (a.m.how[p as usize], a.m.deck(p)));
+                    }
+                    SeatPick::Pair(m) => {
+                        pair += 1;
+                        sets.insert(m);
+                        assert!(colors.contains(&m));
+                        let j = (0..8).filter(|&j| colors[j] == m).fold(None, |b: Option<usize>, i| match b {
+                            Some(b) if scores[b] >= scores[i] => Some(b),
+                            _ => Some(i),
+                        });
+                        let j = j.unwrap();
+                        assert_eq!((how.mode, how.candidate, how.evaluator, how.colors), (Mode::Pair, Some(j as u8), Some(sc.sha256), m));
+                        assert_eq!(how.score.map(f64::from_bits), Some(scores[j]));
+                        assert_eq!(a.m.deck(p), cands[j].deck);
+                        // what the seat would have chosen without the floor
+                        let o_how = o.m.how[p as usize].unwrap();
+                        assert_eq!(o_how.mode, Mode::Chosen);
+                        not_best += (o_how.candidate != how.candidate) as u32;
+                        assert!(scores[j] <= f64::from_bits(o_how.score.unwrap()));
+                    }
+                    SeatPick::Choose => {
+                        chosen += 1;
+                        // a chosen seat chooses exactly as without the floor
+                        assert_eq!((o.m.how[p as usize], o.m.deck(p)), (a.m.how[p as usize], a.m.deck(p)));
+                        assert_eq!(how.mode, Mode::Chosen);
+                    }
+                }
+            }
+        }
+        println!("{kind}: {pair} pair seats ({not_best} not the unforced choice) over {} colour sets, {chosen} chose, {explored} explored", sets.len());
+        assert!(pair > 25 && chosen > 40 && explored > 3 && not_best > 5 && sets.len() >= 5, "{pair} {chosen} {explored} {not_best} {sets:?}");
+    }
+    // floor 1: every seat that does not explore is a pair seat; the hidden prior is the choosing seat's
+    let all = choice_spec("set", 8, 0.1, r#", "pair_floor": 1.0"#);
+    for seed in 0..20u64 {
+        let a = MtgAz::new(&all, seed).unwrap();
+        for p in 0..2u8 {
+            let m = a.m.how[p as usize].unwrap().mode;
+            assert!(m == Mode::Pair || m == Mode::Explore, "seed {seed}: {m:?}");
+        }
+    }
+}
+
+#[test]
+fn the_candidates_json_names_a_pair_seats_colours() {
+    let spec = |extra: &str| {
+        format!(
+            r#"{{"sealed": {{"set": "eoe", "collation": "paper", "deck_choice": {{"k": 8, "explore": 0.1, "by": "evaluator", "evaluator": "{}"{extra}}}}}}}"#,
+            data("scorer_set.json")
+        )
+    };
+    let (mut pair, mut seen) = (0, 0);
+    for seed in 0..30u64 {
+        let off: serde_json::Value = serde_json::from_str(&sealed::candidates_json(&spec(""), seed).unwrap()).unwrap();
+        let on: serde_json::Value = serde_json::from_str(&sealed::candidates_json(&spec(r#", "pair_floor": 0.5"#), seed).unwrap()).unwrap();
+        let s = MtgSpec::parse(&spec(r#", "pair_floor": 0.5"#)).unwrap();
+        let a = MtgAz::new(&s, seed).unwrap();
+        for p in 0..2usize {
+            assert!(off[p].get("pair").is_none(), "no key without a floor");
+            assert_eq!(on[p]["explore"], off[p]["explore"]);
+            let how = a.m.how[p].unwrap();
+            match on[p]["pair"].as_str() {
+                Some(letters) => {
+                    pair += 1;
+                    assert_eq!(how.mode, Mode::Pair);
+                    assert_eq!(letters, builder::letters(how.colors));
+                    assert_eq!(on[p]["chosen"], serde_json::json!(how.candidate));
+                }
+                None => {
+                    seen += 1;
+                    if on[p]["explore"].is_null() {
+                        assert_eq!((how.mode, &on[p]["chosen"]), (Mode::Chosen, &off[p]["chosen"]));
+                    }
+                }
+            }
+        }
+    }
+    assert!(pair > 10 && seen > 10, "{pair} {seen}");
 }

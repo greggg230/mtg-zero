@@ -1285,23 +1285,27 @@ impl MtgAz {
                             Candidate { deck: b.deck, sideboard: b.sideboard, how }
                         })
                         .collect();
-                    let pick = sealed::explore_pick(seed, p, dc.explore.0, dc.k);
-                    match (pick, dc.evaluator()) {
-                        (Some(j), _) => {
+                    let colors: Vec<u8> = cs.iter().map(|c| c.how.colors).collect();
+                    match (dc.pick(seed, p, &colors), dc.evaluator()) {
+                        (sealed::SeatPick::Explore(j), _) => {
                             let c = &cs[j as usize];
                             seats.push(seat(&c.deck, &c.sideboard));
                             how[p as usize] = Some(SeatHow { mode: sealed::Mode::Explore, ..c.how });
                         }
-                        // (ENGINE.md 112: chosen by the evaluator from the seat's own candidates, no decision)
-                        (None, Some(e)) => {
+                        // (ENGINE.md 112: chosen by the evaluator from the seat's own candidates, no decision; 282: a
+                        // pair seat's among the candidates of its drawn main colours)
+                        (pick, Some(e)) => {
                             let decks: Vec<&[DefId]> = cs.iter().map(|c| &c.deck[..]).collect();
-                            let (j, scores) = e.choose(&decks, seed, p)?;
+                            let ((j, scores), mode) = match pick {
+                                sealed::SeatPick::Pair(m) => (e.choose_among(&decks, |j| colors[j] == m, seed, p)?, sealed::Mode::Pair),
+                                _ => (e.choose(&decks, seed, p)?, sealed::Mode::Chosen),
+                            };
                             let c = &cs[j as usize];
                             seats.push(seat(&c.deck, &c.sideboard));
                             let (evaluator, score) = (Some(e.scorer.sha256), Some(scores[j as usize].to_bits()));
-                            how[p as usize] = Some(SeatHow { mode: sealed::Mode::Chosen, evaluator, score, ..c.how });
+                            how[p as usize] = Some(SeatHow { mode, evaluator, score, ..c.how });
                         }
-                        (None, None) => {
+                        (_, None) => {
                             seats.push(seat(&cs[0].deck, &cs[0].sideboard));
                             choosers.push(p);
                             cands[p as usize] = Some(std::sync::Arc::from(cs));

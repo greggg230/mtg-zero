@@ -280,3 +280,46 @@ def test_a_rolling_driver_switches_evaluators_between_phases(exported, tmp_path)
     assert {sha for s in shas.values() for sha in s} == {a[2], b[2]}, 'both versions chose decks'
     assert len({json.dumps(v['sealed']['deck_choice'], sort_keys=True) for v in specs.values()}) == 2
     assert GL.check(specs, games)['mismatch'] == []
+
+
+def test_the_pair_floor_through_the_bindings_and_the_log(exported, tmp_path):
+    """docs/ENGINE.md 282: the colour floor's pair seats - the candidates' 'pair' (a drawn colour set of the seat's
+    candidates) and its choice (the evaluator's best of those colours), mode 'pair' in the game log beside the
+    evaluator's sha256, and `--check` rebuilds it; the explore picks are the floor-off spec's."""
+    pt, js, sha = exported['set']
+    ref = EV.ReferenceScorer(js)
+    on, off = choice_spec(js, pair_floor=0.5), choice_spec(js)
+    n_pair = 0
+    for seed in range(20):
+        a, b = SE.candidates(on, seed), SE.candidates(off, seed)
+        for x, y in zip(a, b):
+            assert x['explore'] == y['explore'] and 'pair' not in y
+            if x['pair']:
+                n_pair += 1
+                s = ref.score([c['deck'] for c in x['candidates']])
+                idx = [j for j, c in enumerate(x['candidates']) if c['colors'] == x['pair']]
+                assert idx and x['chosen'] == max(idx, key=lambda j: (s[j], -j))
+            elif x['explore'] is None:
+                assert x['chosen'] == y['chosen']
+    assert n_pair > 5
+    bot = G.seat_dict('heuristic')
+    E.game_log(str(tmp_path / 'games' / 'games-1.jsonl'))
+    try:
+        drv = G.Driver('mtg_eoe', [[bot, bot]] * 8, spec=on, concurrency=4, seed=3, threads=2, record=False)
+        drive(drv, {})
+        drv.take_results()
+    finally:
+        E.game_log(None)
+    specs, games = GL.load(str(tmp_path))
+    assert next(iter(specs.values()))['sealed']['deck_choice']['pair_floor'] == 0.5
+    seats = [s for g in games for s in g['seats']]
+    assert any(s['mode'] == 'pair' for s in seats)
+    for s in seats:
+        assert (s.get('evaluator') == sha) == (s['mode'] in ('chosen', 'pair'))
+    assert all(m in EV.MODES for m in (s['mode'] for s in seats))
+    assert GL.check(specs, games)['mismatch'] == []
+    # a pair seat logged as chosen is found
+    g = json.loads(json.dumps(next(g for g in games if any(s['mode'] == 'pair' for s in g['seats']))))
+    p = [s['mode'] for s in g['seats']].index('pair')
+    g['seats'][p]['mode'] = 'chosen'
+    assert any(m[3] == 'mode' for m in GL.check(specs, [g])['mismatch'])

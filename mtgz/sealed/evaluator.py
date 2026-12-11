@@ -111,7 +111,7 @@ SPLIT_SALT = 0x5EA1_E7A1_0000_0108
 COLOURS = 'WUBRG'
 PAIRS = tuple(a + b for i, a in enumerate(COLOURS) for b in COLOURS[i + 1:])
 BASIC_COLOUR = {'Plains': 'W', 'Island': 'U', 'Swamp': 'B', 'Mountain': 'R', 'Forest': 'G'}
-MODES = ('best', 'explore', 'chosen', 'given')
+MODES = ('best', 'explore', 'chosen', 'given', 'pair')     # (an index: new modes go last; 'pair' docs/ENGINE.md 282)
 
 
 def split64(x):

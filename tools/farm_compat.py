@@ -29,7 +29,8 @@ the uniform evaluator has no auxiliary head, the auxiliary targets are still rec
 
 5. **EoE deck choice by the evaluator, shipped as an asset** (ENGINE.md 279; zero-core docs/az.md 87): gates 2 and 3
    again on the EoE preset `eoe-2e-smoke` whose `sealed.deck_choice` picks each seat's deck by a deck evaluator (the
-   fixture export engine/tests/data/scorer_set.json), in `--farm-spec` mode: the worker plays the spec as a farm lease
+   fixture export engine/tests/data/scorer_set.json) and a colour floor (`"pair_floor": 0.5`, ENGINE.md 282: chosen, pair
+   and explore seats all played), in `--farm-spec` mode: the worker plays the spec as a farm lease
    carries it (the evaluator named by its content address `sha256:<hex>`, the file handed over as `--asset`, checked
    against its sha256 and resolved from the worker's asset store), the Python side plays the run's own spec (the
    evaluator by path) - byte-identical shards and batches, and records that replay to the same rows (decks included).
@@ -76,6 +77,7 @@ def eoe_settings(a):
     if dc.get('by') != 'evaluator':
         raise SystemExit(f'{EOE_PRESET}: deck_choice is not by the evaluator ({dc})')
     dc['evaluator'] = EOE_EVALUATOR
+    dc['pair_floor'] = 0.5          # (ENGINE.md 282: the colour floor's pair seats too, beside chosen and explore ones)
     cfg['spec'] = json.dumps(spec)
     return cfg
 

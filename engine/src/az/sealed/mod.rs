@@ -51,6 +51,13 @@
 //! the deck is chosen when the game is made, from the seat's own pool alone. `"seats": [0]` (either deck choice):
 //! only these built seats choose (or explore); the others play the spec's seat (`best_share`'s mixed field).
 //! Without `by` (or `"by": "value"`) the value choice of before.
+//!
+//! The **colour floor** (ENGINE.md 282, by an evaluator only): `"pair_floor": f` - a choosing seat that does not
+//! explore is, with probability f (a generator of its own, [`pair_pick`]), a **pair seat**: one of the distinct main
+//! colour sets of its K candidates (`Build::colors`, sorted by mask) drawn uniformly, and the evaluator's best candidate
+//! *of that colour set* played (`how.mode` `"pair"`, [`Mode::Pair`]). So the network keeps playing sensible builds of
+//! every colour pair its pools support, whatever the evaluator thinks of them. Shares of the built seats: explore e,
+//! pair (1 - e) f, chosen (1 - e)(1 - f). Without the key (or at 0) nothing changes (no draw, the spec's JSON as before).
 pub mod builder;
 pub mod collation;
 pub mod scorer;
@@ -110,6 +117,20 @@ pub struct DeckChoiceSpec {
     pub by: ChoiceBy,
     /// The built seats that choose (`"seats"`, default both): another seat plays the spec's seat.
     pub seats: [bool; 2],
+    /// The colour floor (`"pair_floor"`, ENGINE.md 282; default 0, by an evaluator only): the share of the choosing
+    /// seats that do not explore which play the evaluator's best candidate of a uniformly drawn main colour set.
+    pub pair_floor: super::Share,
+}
+
+/// How a choosing seat of a deck choice by an evaluator picks its deck (ENGINE.md 107.2, 112, 282).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatPick {
+    /// Candidate j (1..K), uniformly: the explore pick.
+    Explore(u8),
+    /// The evaluator's best candidate whose main colours are this mask (the colour floor, ENGINE.md 282).
+    Pair(u8),
+    /// The evaluator's best candidate.
+    Choose,
 }
 
 /// Who makes a seat's deck choice (ENGINE.md 112).
@@ -143,6 +164,20 @@ impl EvalChoice {
     pub fn choose(&self, decks: &[&[DefId]], seed: u64, p: u8) -> Result<(u8, Vec<f64>), String> {
         let scores = decks.iter().map(|d| self.scorer.score(d)).collect::<Result<Vec<f64>, String>>()?;
         let j = pick_by_score(&scores, self.temperature, &mut choice_rng(seed, p));
+        Ok((j as u8, scores))
+    }
+
+    /// [`choose`](Self::choose) among the candidates `j` with `keep(j)` only (the colour floor's pair seat,
+    /// ENGINE.md 282): the same scores (every candidate's) and the same generator; the pick is over the kept ones,
+    /// in candidate order (the first kept on a tie). At least one candidate must be kept.
+    pub fn choose_among(&self, decks: &[&[DefId]], keep: impl Fn(usize) -> bool, seed: u64, p: u8) -> Result<(u8, Vec<f64>), String> {
+        let scores = decks.iter().map(|d| self.scorer.score(d)).collect::<Result<Vec<f64>, String>>()?;
+        let idx: Vec<usize> = (0..scores.len()).filter(|&j| keep(j)).collect();
+        if idx.is_empty() {
+            return Err("the deck choice: no candidate of the drawn colours".into());
+        }
+        let sub: Vec<f64> = idx.iter().map(|&j| scores[j]).collect();
+        let j = idx[pick_by_score(&sub, self.temperature, &mut choice_rng(seed, p))];
         Ok((j as u8, scores))
     }
 }
@@ -187,6 +222,25 @@ pub fn explore_pick(seed: u64, p: u8, explore: f64, k: u8) -> Option<u8> {
     (u < explore).then(|| 1 + r.below(k as u32 - 1) as u8)
 }
 
+/// The colour floor's draw (ENGINE.md 282) for seat `p` of the game whose pools come from `seed`, among its
+/// candidates' main colours `colors` (candidate order): with probability `floor` (a generator of its own) one of the
+/// distinct masks of `colors`, sorted ascending, drawn uniformly by the same generator; else None. No draw at 0.
+pub fn pair_pick(seed: u64, p: u8, floor: f64, colors: &[u8]) -> Option<u8> {
+    if floor <= 0.0 {
+        return None;
+    }
+    let mut r = Rng::new(split64(seed ^ 0xC010_F100_0000 ^ ((p as u64) << 40)));
+    let u = (r.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+    if u >= floor {
+        return None;
+    }
+    let mut masks = colors.to_vec();
+    masks.sort_unstable();
+    masks.dedup();
+    assert!(!masks.is_empty(), "the colour floor: no candidates");
+    Some(masks[r.below(masks.len() as u32) as usize])
+}
+
 /// Candidate j's builder generator (j >= 1) of seat `p` in the game whose pools come from `seed`.
 pub fn candidate_rng(seed: u64, p: u8, j: u8) -> Rng {
     Rng::new(split64(seed ^ 0xDEC5_C401_CE00 ^ ((p as u64) << 40) ^ ((j as u64) << 48)))
@@ -203,6 +257,8 @@ pub enum Mode {
     Given,
     /// Chosen among the candidates by the deck choice (ENGINE.md 107.2).
     Chosen,
+    /// The evaluator's best candidate of a drawn main colour set (the colour floor, ENGINE.md 282).
+    Pair,
 }
 
 impl Mode {
@@ -212,6 +268,7 @@ impl Mode {
             Mode::Best => "best",
             Mode::Given => "given",
             Mode::Chosen => "chosen",
+            Mode::Pair => "pair",
         }
     }
 }
@@ -496,7 +553,7 @@ impl DeckChoiceSpec {
     /// both); an unknown key is an error, as is a key of the evaluator's without it.
     pub fn parse(v: &Value) -> Result<DeckChoiceSpec, String> {
         let o = v.as_object().ok_or("mtg spec: sealed.deck_choice must be an object {\"k\": 32, \"explore\": 0.1}")?;
-        let mut c = DeckChoiceSpec { k: MAX_CANDIDATES, explore: super::Share(0.1), by: ChoiceBy::Value, seats: [true, true] };
+        let mut c = DeckChoiceSpec { k: MAX_CANDIDATES, explore: super::Share(0.1), by: ChoiceBy::Value, seats: [true, true], pair_floor: super::Share(0.0) };
         let mut by = None;
         let (mut path, mut sha, mut temperature) = (None, None, None);
         for (k, x) in o {
@@ -520,6 +577,10 @@ impl DeckChoiceSpec {
                 "temperature" => {
                     temperature = Some(x.as_f64().filter(|t| t.is_finite() && *t >= 0.0).ok_or("mtg spec: sealed.deck_choice.temperature must be a number >= 0")?)
                 }
+                "pair_floor" => {
+                    let p = x.as_f64().filter(|p| (0.0..=1.0).contains(p)).ok_or("mtg spec: sealed.deck_choice.pair_floor must be a probability (0..=1)")?;
+                    c.pair_floor = super::Share(p);
+                }
                 "seats" => {
                     let a = x.as_array().filter(|a| !a.is_empty()).ok_or("mtg spec: sealed.deck_choice.seats must be a list of seats (0, 1)")?;
                     c.seats = [false, false];
@@ -530,7 +591,7 @@ impl DeckChoiceSpec {
                         }
                     }
                 }
-                other => return Err(format!("mtg spec: unknown sealed.deck_choice key {other:?} (k, explore, by, evaluator, evaluator_sha, temperature, seats)")),
+                other => return Err(format!("mtg spec: unknown sealed.deck_choice key {other:?} (k, explore, by, evaluator, evaluator_sha, temperature, seats, pair_floor)")),
             }
         }
         if by == Some("evaluator") {
@@ -546,6 +607,8 @@ impl DeckChoiceSpec {
                 return Err(format!("mtg spec: sealed.deck_choice: {path}: its card table lacks {} (a card of the set's pools)", db().def(d).name));
             }
             c.by = ChoiceBy::Evaluator(EvalChoice { scorer: s, temperature: temperature.unwrap_or(0.0) });
+        } else if c.pair_floor.0 > 0.0 {
+            return Err("mtg spec: sealed.deck_choice.pair_floor is the deck choice by an evaluator's (\"by\": \"evaluator\", ENGINE.md 282)".into());
         } else if path.is_some() || sha.is_some() || temperature.is_some() {
             return Err("mtg spec: sealed.deck_choice: evaluator, evaluator_sha and temperature are the deck choice by an evaluator's (\"by\": \"evaluator\")".into());
         }
@@ -565,7 +628,23 @@ impl DeckChoiceSpec {
         if self.seats != [true, true] {
             o["seats"] = json!((0..2).filter(|&p| self.seats[p]).collect::<Vec<_>>());
         }
+        if self.pair_floor.0 > 0.0 {
+            o["pair_floor"] = json!(self.pair_floor.0);
+        }
         o
+    }
+
+    /// How choosing seat `p` of the game whose pools come from `seed` picks its deck, its candidates' main colours
+    /// `colors` (candidate order): the explore pick (107.2), else - by an evaluator with a colour floor - a pair seat's
+    /// colours ([`pair_pick`], ENGINE.md 282), else the choice. The explore draw first, unchanged by the floor.
+    pub fn pick(&self, seed: u64, p: u8, colors: &[u8]) -> SeatPick {
+        if let Some(j) = explore_pick(seed, p, self.explore.0, self.k) {
+            return SeatPick::Explore(j);
+        }
+        match pair_pick(seed, p, if self.evaluator().is_some() { self.pair_floor.0 } else { 0.0 }, colors) {
+            Some(m) => SeatPick::Pair(m),
+            None => SeatPick::Choose,
+        }
     }
 
     /// The deck choice by an evaluator, if this is one.
@@ -634,18 +713,33 @@ pub fn candidates_json(spec: &str, seed: u64) -> Result<String, String> {
         out.push(match s.candidates(seed, p)? {
             None => Value::Null,
             Some((v, ps)) => {
-                let explore = explore_pick(seed, p, c.explore.0, c.k);
+                let colors: Vec<u8> = v.iter().map(|b| b.colors).collect();
+                let pick = c.pick(seed, p, &colors);
+                let explore = match pick {
+                    SeatPick::Explore(j) => Some(j),
+                    _ => None,
+                };
                 let mut x = json!({
                     "pool_seed": ps, "explore": explore,
                     "candidates": v.iter().map(|b| build_json(db, b)).collect::<Vec<_>>(),
                 });
-                // (ENGINE.md 112: the evaluator's scores of every candidate, and its choice unless the seat explores)
+                // (ENGINE.md 112: the evaluator's scores of every candidate, and its choice unless the seat explores;
+                // ENGINE.md 282: with a colour floor, "pair" - a pair seat's main colours (its choice among them), else null)
                 if let Some(e) = c.evaluator() {
                     let decks: Vec<&[DefId]> = v.iter().map(|b| &b.deck[..]).collect();
-                    let (j, scores) = e.choose(&decks, seed, p)?;
+                    let (j, scores) = match pick {
+                        SeatPick::Pair(m) => e.choose_among(&decks, |j| colors[j] == m, seed, p)?,
+                        _ => e.choose(&decks, seed, p)?,
+                    };
                     x["scores"] = json!(scores);
                     x["chosen"] = if explore.is_none() { json!(j) } else { Value::Null };
                     x["evaluator_sha"] = json!(e.scorer.sha_hex());
+                    if c.pair_floor.0 > 0.0 {
+                        x["pair"] = match pick {
+                            SeatPick::Pair(m) => json!(builder::letters(m)),
+                            _ => Value::Null,
+                        };
+                    }
                 }
                 x
             }

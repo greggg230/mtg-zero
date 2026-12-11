@@ -295,6 +295,9 @@
 //! scorer), with the evaluator's sha256 and score in `how`, and the opponent's worlds are dealt from each seat's own
 //! prior, which chooses as the seat does (`SealedPrior::of_seat`, named `sealed+evaluator`). It prints the chosen and
 //! exploring seats.
+//! `FUZZ_DECK_CHOICE_PAIR=f` (with `FUZZ_DECK_CHOICE_BY`; ENGINE.md 282): the colour floor `"pair_floor": f` too -
+//! a pair seat's deck is checked to be the evaluator's best candidate of the main colours `pair_pick` drew (one of
+//! the candidates' colour sets), mode `pair`; it prints the pair seats, and with 100 games or more needs one.
 //! An unknown `FUZZ_POOL` value fails. Unset: the default mode, unchanged.
 //!
 //! Layout v7's rows (ENGINE.md 125), at every decision of a game: the decider's whole row (head,
@@ -4766,6 +4769,9 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
         if let Ok(path) = super::env::var("FUZZ_DECK_CHOICE_BY") {
             let (ch, ex) = (DC_EVAL_CHOSEN.load(Ordering::Relaxed), DC_EVAL_EXPLORE.load(Ordering::Relaxed));
             println!("FUZZ_DECK_CHOICE_BY={path}: {ch} seats chose by the evaluator, {ex} explored");
+            if let Ok(f) = super::env::var("FUZZ_DECK_CHOICE_PAIR") {
+                println!("FUZZ_DECK_CHOICE_PAIR={f}: {} pair seats (the colour floor)", DC_EVAL_PAIR.load(Ordering::Relaxed));
+            }
         }
     }
     if let Some(t) = deck_tilt_fuzz() {
@@ -5036,6 +5042,7 @@ fn games_totals(companions_used: u64) -> Totals {
         ("dc_choices", l(&DC_CHOICES)),
         ("dc_worlds", l(&DC_WORLDS)),
         ("dc_eval_chosen", l(&DC_EVAL_CHOSEN)),
+        ("dc_eval_pair", l(&DC_EVAL_PAIR)),
         ("dt_worlds", l(&DT_WORLDS)),
         ("dt_ratio", l(&DT_RATIO)),
         ("belief_worlds", l(&BELIEF_WORLDS)),
@@ -5149,6 +5156,9 @@ pub fn check_games(n: u64, t: &Totals) {
         let (c, w, ch) = (g("dc_choices"), g("dc_worlds"), g("dc_eval_chosen"));
         if super::env::var("FUZZ_DECK_CHOICE_BY").is_ok() {
             assert!(ch > 0 && c == 0, "FUZZ_DECK_CHOICE_BY: {ch} seats chose, {c} decisions (the evaluator's choice is none)");
+            if super::env::var("FUZZ_DECK_CHOICE_PAIR").is_ok_and(|f| f.parse::<f64>().is_ok_and(|f| f > 0.0)) {
+                assert!(g("dc_eval_pair") > 0, "FUZZ_DECK_CHOICE_PAIR: no pair seat in {n} games");
+            }
         } else {
             assert!(c > 0 && w > 0, "FUZZ_DECK_CHOICE: no deck choice was played");
         }
@@ -6808,6 +6818,8 @@ static DC_CHOICES: AtomicU64 = AtomicU64::new(0);
 /// `FUZZ_DECK_CHOICE_BY`: seats whose deck the evaluator chose, and exploring seats.
 static DC_EVAL_CHOSEN: AtomicU64 = AtomicU64::new(0);
 static DC_EVAL_EXPLORE: AtomicU64 = AtomicU64::new(0);
+/// `FUZZ_DECK_CHOICE_PAIR`: the colour floor's pair seats (ENGINE.md 282).
+static DC_EVAL_PAIR: AtomicU64 = AtomicU64::new(0);
 static DC_WORLDS: AtomicU64 = AtomicU64::new(0);
 
 /// `FUZZ_DECK_CHOICE=k`: the candidates per seat (module docs), or None.
@@ -6826,6 +6838,11 @@ fn choice_spec(seed: u64, k: u8) -> &'static crate::az::MtgSpec {
             if let Ok(path) = super::env::var("FUZZ_DECK_CHOICE_BY") {
                 v["sealed"]["deck_choice"]["by"] = serde_json::json!("evaluator");
                 v["sealed"]["deck_choice"]["evaluator"] = serde_json::json!(path);
+                // (FUZZ_DECK_CHOICE_PAIR, ENGINE.md 282: the colour floor)
+                if let Ok(f) = super::env::var("FUZZ_DECK_CHOICE_PAIR") {
+                    let f: f64 = f.parse().expect("FUZZ_DECK_CHOICE_PAIR: the colour floor, a probability");
+                    v["sealed"]["deck_choice"]["pair_floor"] = serde_json::json!(f);
+                }
             }
             crate::az::MtgSpec::parse(&v.to_string()).unwrap()
         })
@@ -6845,13 +6862,27 @@ fn check_evaluator_choice(a: &crate::az::MtgAz, spec: &crate::az::MtgSpec, seed:
         let (cands, _) = sl.candidates(ss, p).unwrap().expect("a built seat's candidates");
         let how = a.m.how[p as usize].expect("how the deck was made");
         let deck = a.m.deck(p);
-        match crate::az::sealed::explore_pick(ss, p, dc.explore.0, dc.k) {
-            Some(j) => {
+        let colors: Vec<u8> = cands.iter().map(|c| c.colors).collect();
+        let pick = dc.pick(ss, p, &colors);
+        // (the explore draw is the floor's first: the same as without it)
+        assert_eq!(matches!(pick, crate::az::sealed::SeatPick::Explore(_)), crate::az::sealed::explore_pick(ss, p, dc.explore.0, dc.k).is_some());
+        match pick {
+            crate::az::sealed::SeatPick::Explore(j) => {
                 assert_eq!((how.mode, how.candidate, how.evaluator), (crate::az::sealed::Mode::Explore, Some(j), None), "seed {seed}: P{p} explores");
                 assert_eq!(deck, cands[j as usize].deck, "seed {seed}: P{p}'s explore pick");
                 DC_EVAL_EXPLORE.fetch_add(1, Ordering::Relaxed);
             }
-            None => {
+            crate::az::sealed::SeatPick::Pair(m) => {
+                assert!(dc.pair_floor.0 > 0.0 && colors.contains(&m), "seed {seed}: P{p}'s pair {m} is a candidate's colours");
+                let scores: Vec<f64> = cands.iter().map(|c| e.scorer.score(&c.deck).unwrap()).collect();
+                let best = (0..cands.len()).filter(|&j| colors[j] == m).map(|j| scores[j]).fold(f64::NEG_INFINITY, f64::max);
+                let j = (0..cands.len()).find(|&j| colors[j] == m && scores[j] == best).unwrap();
+                assert_eq!((how.mode, how.candidate, how.evaluator), (crate::az::sealed::Mode::Pair, Some(j as u8), Some(e.scorer.sha256)), "seed {seed}: P{p} pair seat");
+                assert_eq!((how.score.map(f64::from_bits), how.colors), (Some(best), m), "seed {seed}: P{p}'s pair score and colours");
+                assert_eq!(deck, cands[j].deck, "seed {seed}: P{p}'s pair deck");
+                DC_EVAL_PAIR.fetch_add(1, Ordering::Relaxed);
+            }
+            crate::az::sealed::SeatPick::Choose => {
                 let scores: Vec<f64> = cands.iter().map(|c| e.scorer.score(&c.deck).unwrap()).collect();
                 let best = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
                 let j = scores.iter().position(|&x| x == best).unwrap();
