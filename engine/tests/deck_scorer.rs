@@ -307,7 +307,7 @@ fn the_game_log_records_the_evaluator_and_replays() {
     the_game_log_of(r#", "pair_floor": 0.6"#, 8, 2, 0);
     // (ENGINE.md 285: the card floor's card seats - mode "card", the target named, a forced build's candidate K.. -
     // replayed from the spec line, whose counts are part of it)
-    the_game_log_of(r#", "pair_floor": 0.2, "card_floor": {"share": 0.9, "eps": 0.1, "counts": {"Cerebral Download": [0, 50], "Lotus Field": [9, 10]}}"#, 12, 0, 4);
+    the_game_log_of(r#", "pair_floor": 0.2, "card_floor": {"share": 0.9, "target": 0.6, "counts": {"Cerebral Download": [0, 50], "Lotus Field": [9, 10]}}"#, 12, 0, 4);
 }
 
 fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
@@ -750,16 +750,20 @@ fn the_card_floor_key_parses_and_refuses() {
     let s = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 0.15, "counts": {"Cerebral Download": [3, 100], "Mana Confluence": [40, 40]}}"#);
     let sl = s.sealed.as_deref().unwrap();
     let f = sl.deck_choice.as_ref().unwrap().card_floor.as_ref().unwrap();
-    assert_eq!((f.share.0, f.eps), (0.15, sealed::CARD_FLOOR_EPS));
+    assert_eq!((f.share.0, f.target), (0.15, sealed::CARD_FLOOR_TARGET));
     let mut want = vec![(id("Cerebral Download"), 3, 100), (id("Mana Confluence"), 40, 40)];
     want.sort_unstable();
     assert_eq!(f.counts, want);
     assert_eq!(SealedSpec::parse(&sl.to_json()).unwrap(), *sl, "the JSON round trip");
     assert_eq!(sl.to_json()["deck_choice"]["card_floor"]["counts"]["Cerebral Download"], serde_json::json!([3, 100]));
-    // the weight: 1 / ((m + 1/2) / (n + 1) + eps); no counts: coverage 1/2
-    assert!((f.coverage(id("Cerebral Download")) - 3.5 / 101.0).abs() < 1e-15);
-    assert!((f.weight(id("Mana Confluence")) - 1.0 / (40.5 / 41.0 + 0.05)).abs() < 1e-12);
-    assert_eq!(f.coverage(id("Sliver Overlord")), 0.5);
+    // the weight: the deficit max(0, target - m / n); a card the counts lack: coverage 0; no counts at all: 1 each
+    assert_eq!(f.coverage(id("Cerebral Download")), 0.03);
+    assert!((f.weight(id("Cerebral Download")) - (0.1 - 0.03)).abs() < 1e-15);
+    assert_eq!(f.weight(id("Mana Confluence")), 0.0);
+    assert_eq!((f.coverage(id("Sliver Overlord")), f.weight(id("Sliver Overlord"))), (0.0, 0.1));
+    let uniform = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 0.15}"#);
+    let u = uniform.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().card_floor.clone().unwrap();
+    assert_eq!((u.weight(id("Mana Confluence")), u.weight(id("Sliver Overlord"))), (1.0, 1.0));
     // off (absent or share 0): the spec's JSON exactly as before the key
     let off = choice_spec("set", 8, 0.1, "");
     let zero = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 0, "counts": {"Lotus Field": [1, 2]}}"#);
@@ -774,8 +778,8 @@ fn the_card_floor_key_parses_and_refuses() {
     };
     refused(r#"{"share": 1.5}"#, "card_floor.share must be a probability");
     refused(r#"{"counts": {}}"#, "card_floor needs \"share\"");
-    refused(r#"{"share": 0.1, "eps": 0}"#, "card_floor.eps must be a number in (0, 1]");
-    refused(r#"{"share": 0.1, "eps": 2}"#, "card_floor.eps must be a number in (0, 1]");
+    refused(r#"{"share": 0.1, "target": 0}"#, "card_floor.target must be a number in (0, 1]");
+    refused(r#"{"share": 0.1, "target": 2}"#, "card_floor.target must be a number in (0, 1]");
     refused(r#"{"share": 0.1, "counts": {"Lotus Field": [3, 2]}}"#, "must be [in decks, pool copies]");
     refused(r#"{"share": 0.1, "counts": {"Lotus Field": [3]}}"#, "must be [in decks, pool copies]");
     refused(r#"{"share": 0.1, "counts": {"No Such Card": [0, 2]}}"#, "card_floor.counts");
@@ -789,23 +793,32 @@ fn the_card_floor_key_parses_and_refuses() {
 
 #[test]
 fn the_card_pick_draws_a_pool_card_by_its_coverage_weight() {
-    let s = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 1, "eps": 0.05, "counts": {"Cerebral Download": [0, 199], "Mana Confluence": [199, 199]}}"#);
+    let s = choice_spec(
+        "set",
+        8,
+        0.1,
+        r#", "card_floor": {"share": 1, "target": 0.3, "counts": {"Cerebral Download": [0, 199], "Mana Confluence": [199, 199], "Lotus Field": [20, 100]}}"#,
+    );
     let f = s.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().card_floor.clone().unwrap();
-    // a pool of three distinct cards, one in two copies: the draw is over distinct cards, by weight (not copies)
-    let (a, b, c) = (id("Cerebral Download"), id("Mana Confluence"), id("Lotus Field"));
-    let pool = [b, a, c, a];
-    let w = [f.weight(a), f.weight(b), f.weight(c)];
+    // a pool of four distinct cards, one in two copies: the draw is over distinct cards, by weight (not copies) - the
+    // deficits 0.3 (Cerebral Download), 0 (Mana Confluence: never drawn), 0.1 (Lotus Field), 0.3 (a card not counted)
+    let (a, b, c, d) = (id("Cerebral Download"), id("Mana Confluence"), id("Lotus Field"), id("Sliver Overlord"));
+    let pool = [b, a, c, a, d];
+    let w = [f.weight(a), f.weight(b), f.weight(c), f.weight(d)];
+    assert_eq!(w.map(|x| (x * 1e9).round() / 1e9), [0.3, 0.0, 0.1, 0.3]);
     let tot: f64 = w.iter().sum();
     let mut n = std::collections::BTreeMap::new();
     let draws = 30_000u64;
     for seed in 0..draws {
         *n.entry(sealed::card_pick(seed, (seed % 2) as u8, &f, &pool).unwrap()).or_insert(0u64) += 1;
     }
-    for (card, wi) in [a, b, c].iter().zip(w) {
+    for (card, wi) in [a, b, c, d].iter().zip(w) {
         let got = *n.get(card).unwrap_or(&0) as f64 / draws as f64;
         assert!((got - wi / tot).abs() < 0.012, "{}: {got} vs {}", sealed::db().def(*card).name, wi / tot);
     }
-    assert!(n[&a] > 10 * n[&b], "a card no deck plays is drawn far more often than one every deck plays: {n:?}");
+    assert!(!n.contains_key(&b), "a card at or over the target is never drawn: {n:?}");
+    // a pool with no card under the target: no card seat
+    assert!((0..500u64).all(|s| sealed::card_pick(s, 0, &f, &[b, b]).is_none()));
     // the share; no draw at share 0 (the key off); a function of the seed and the seat
     let mut half = f.clone();
     half.share = engine::az::Share(0.25);

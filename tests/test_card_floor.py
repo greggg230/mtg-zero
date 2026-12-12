@@ -64,7 +64,7 @@ def test_the_card_floor_in_the_game_log_and_its_check(tmp_path):
         E.game_log(None)
     specs, games = GL.load(str(tmp_path))
     cf = next(iter(specs.values()))['sealed']['deck_choice']['card_floor']
-    assert cf['share'] == 0.7 and cf['counts'] == COUNTS and cf['eps'] == 0.05
+    assert cf['share'] == 0.7 and cf['counts'] == COUNTS and cf['target'] == 0.1
     seats = [s for g in games for s in g['seats']]
     cards = [s for s in seats if s['mode'] == 'card']
     assert cards and all(s['card'] in s['deck'] and s.get('evaluator') for s in cards)
@@ -104,7 +104,7 @@ def test_the_evaluation_spec_drops_the_card_floor():
 
 def test_the_counts_and_the_engines_weight():
     # the same coverage the engine uses (CardFloor::coverage), and with_counts writes the counts into the spec
-    assert CF.coverage(0, 0) == 0.5 and CF.coverage(3, 100) == 3.5 / 101
+    assert CF.coverage(0, 0) == 0.0 and CF.coverage(3, 100) == 0.03
     spec = choice_spec(card_floor={'share': 0.2})
     s = json.loads(CF.with_counts(spec, {'Lotus Field': (1, 4), 'Cerebral Download': [0, 9]}))
     cf = s['sealed']['deck_choice']['card_floor']

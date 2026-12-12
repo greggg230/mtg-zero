@@ -59,11 +59,12 @@
 //! every colour pair its pools support, whatever the evaluator thinks of them. Shares of the built seats: explore e,
 //! pair (1 - e) f, chosen (1 - e)(1 - f). Without the key (or at 0) nothing changes (no draw, the spec's JSON as before).
 //!
-//! The **card floor** (ENGINE.md 285, by an evaluator only): `"card_floor": {"share": g, "eps": 0.05, "counts":
+//! The **card floor** (ENGINE.md 285, by an evaluator only): `"card_floor": {"share": g, "target": 0.1, "counts":
 //! {"<card>": [in decks, pool copies], ...}}` - a choosing seat that neither explores nor is a pair seat is, with
 //! probability g (a generator of its own, [`card_pick`]), a **card seat**: a target card drawn from its pool's distinct
-//! cards with probability proportional to [`CardFloor::weight`] (1 / (coverage + eps), the coverage the run's own
-//! self-play measured: `counts`), and the evaluator's best candidate *holding that card* played - among its K
+//! cards with probability proportional to [`CardFloor::weight`] (the card's coverage deficit max(0, target -
+//! coverage), the coverage the run's own self-play measured: `counts`; every card alike without counts; a pool with no
+//! card under the target makes no card seat), and the evaluator's best candidate *holding that card* played - among its K
 //! candidates that hold it and [`FORCED_BUILDS`] builds with the card forced in (`builder::build_forced`, candidates
 //! K.., [`forced_rng`]); `how.mode` `"card"` ([`Mode::Card`]), `how.card` the target. So the network keeps playing the
 //! cards its own deck choice leaves out. Shares of the built seats: explore e, pair (1 - e) f, card (1 - e)(1 - f) g,
@@ -135,27 +136,29 @@ pub struct DeckChoiceSpec {
 }
 
 /// The card floor (ENGINE.md 285): the share of the choosing seats that neither explore nor are pair seats which play
-/// the evaluator's best deck holding a target card, the coverage counts the target is drawn by, and the weight's eps.
+/// the evaluator's best deck holding a target card, the coverage counts the target is drawn by, and the target coverage.
 #[derive(Clone, Debug)]
 pub struct CardFloor {
     /// `"share"`: a probability > 0 (0 parses as no card floor).
     pub share: super::Share,
-    /// `"eps"` (default [`CARD_FLOOR_EPS`]): the weight is 1 / (coverage + eps), 0 < eps <= 1.
-    pub eps: f64,
+    /// `"target"` (default [`CARD_FLOOR_TARGET`], 0 < target <= 1): the coverage the floor lifts cards towards; a
+    /// card's weight is its deficit max(0, target - coverage).
+    pub target: f64,
     /// `"counts"`: per card, (the card, its pool copies the decks played, its pool copies), sorted by card - what the
-    /// run's own self-play measured (`mtgz.sealed.cardfloor`); a card without counts has coverage 1/2 (no evidence).
+    /// run's own self-play measured (`mtgz.sealed.cardfloor`); a card the counts lack has coverage 0 (never played).
+    /// No counts at all: every card weighs the same (a run's start, before its own games are counted).
     pub counts: Vec<(DefId, u32, u32)>,
 }
 
 impl PartialEq for CardFloor {
     fn eq(&self, o: &Self) -> bool {
-        self.share == o.share && self.eps.to_bits() == o.eps.to_bits() && self.counts == o.counts
+        self.share == o.share && self.target.to_bits() == o.target.to_bits() && self.counts == o.counts
     }
 }
 impl Eq for CardFloor {}
 
-/// The card floor's default eps (ENGINE.md 285.2): a card no deck plays weighs 21x one every deck plays.
-pub const CARD_FLOOR_EPS: f64 = 0.05;
+/// The card floor's default target coverage (ENGINE.md 285.2).
+pub const CARD_FLOOR_TARGET: f64 = 0.1;
 
 /// The builds with the target card forced in that a card seat adds to its K candidates (ENGINE.md 285).
 pub const FORCED_BUILDS: u8 = 8;
@@ -165,18 +168,18 @@ impl CardFloor {
     pub fn parse(v: &Value) -> Result<Option<CardFloor>, String> {
         let o = v.as_object().ok_or("mtg spec: sealed.deck_choice.card_floor must be an object {\"share\": g, \"counts\": {...}}")?;
         let mut share = None;
-        let mut eps = CARD_FLOOR_EPS;
+        let mut target = CARD_FLOOR_TARGET;
         let mut counts = Vec::new();
         for (k, x) in o {
             match k.as_str() {
                 "share" => {
                     share = Some(x.as_f64().filter(|p| (0.0..=1.0).contains(p)).ok_or("mtg spec: sealed.deck_choice.card_floor.share must be a probability (0..=1)")?)
                 }
-                "eps" => {
-                    eps = x
+                "target" => {
+                    target = x
                         .as_f64()
                         .filter(|e| e.is_finite() && *e > 0.0 && *e <= 1.0)
-                        .ok_or("mtg spec: sealed.deck_choice.card_floor.eps must be a number in (0, 1]")?
+                        .ok_or("mtg spec: sealed.deck_choice.card_floor.target must be a number in (0, 1]")?
                 }
                 "counts" => {
                     let m = x.as_object().ok_or("mtg spec: sealed.deck_choice.card_floor.counts must be an object {\"<card>\": [in decks, pool copies]}")?;
@@ -189,7 +192,7 @@ impl CardFloor {
                         }
                     }
                 }
-                other => return Err(format!("mtg spec: unknown sealed.deck_choice.card_floor key {other:?} (share, eps, counts)")),
+                other => return Err(format!("mtg spec: unknown sealed.deck_choice.card_floor key {other:?} (share, target, counts)")),
             }
         }
         let share = share.ok_or("mtg spec: sealed.deck_choice.card_floor needs \"share\"")?;
@@ -197,29 +200,32 @@ impl CardFloor {
         if let Some(w) = counts.windows(2).find(|w| w[0].0 == w[1].0) {
             return Err(format!("mtg spec: sealed.deck_choice.card_floor.counts names {} twice", db().def(w[0].0).name));
         }
-        Ok((share > 0.0).then_some(CardFloor { share: super::Share(share), eps, counts }))
+        Ok((share > 0.0).then_some(CardFloor { share: super::Share(share), target, counts }))
     }
 
     /// The object as JSON (what `parse` reads back to an equal floor; the counts by name).
     pub fn to_json(&self) -> Value {
         let db = db();
         let counts: serde_json::Map<String, Value> = self.counts.iter().map(|&(id, m, n)| (db.def(id).name.clone(), json!([m, n]))).collect();
-        json!({"share": self.share.0, "eps": self.eps, "counts": counts})
+        json!({"share": self.share.0, "target": self.target, "counts": counts})
     }
 
-    /// A card's coverage: (in decks + 1/2) / (pool copies + 1) - the share of its pool copies the decks played, with
-    /// Jeffreys' half a copy each way (no evidence: 1/2).
+    /// A card's coverage: the share of its pool copies the decks played, in decks / pool copies (0 without copies or
+    /// counts: never seen played).
     pub fn coverage(&self, id: DefId) -> f64 {
-        let (m, n) = match self.counts.binary_search_by_key(&id, |x| x.0) {
-            Ok(i) => (self.counts[i].1, self.counts[i].2),
-            Err(_) => (0, 0),
-        };
-        (m as f64 + 0.5) / (n as f64 + 1.0)
+        match self.counts.binary_search_by_key(&id, |x| x.0) {
+            Ok(i) if self.counts[i].2 > 0 => self.counts[i].1 as f64 / self.counts[i].2 as f64,
+            _ => 0.0,
+        }
     }
 
-    /// A card's weight in the target draw: 1 / (coverage + eps).
+    /// A card's weight in the target draw: its coverage deficit max(0, target - coverage); 1 for every card without
+    /// counts (ENGINE.md 285.2: the draw sends each card a share of the card seats proportional to its missing decks).
     pub fn weight(&self, id: DefId) -> f64 {
-        1.0 / (self.coverage(id) + self.eps)
+        if self.counts.is_empty() {
+            return 1.0;
+        }
+        (self.target - self.coverage(id)).max(0.0)
     }
 }
 
@@ -353,7 +359,8 @@ pub fn pair_pick(seed: u64, p: u8, floor: f64, colors: &[u8]) -> Option<u8> {
 
 /// The card floor's draw (ENGINE.md 285) for seat `p` of the game whose pools come from `seed`, its pool `pool`: with
 /// probability `floor.share` (a generator of its own) one of the pool's distinct cards, sorted, drawn with probability
-/// proportional to [`CardFloor::weight`] by the same generator; else None.
+/// proportional to [`CardFloor::weight`] by the same generator; else - or when no card of the pool weighs anything (none
+/// under the target) - None.
 pub fn card_pick(seed: u64, p: u8, floor: &CardFloor, pool: &[DefId]) -> Option<DefId> {
     let mut r = Rng::new(split64(seed ^ 0xCA2D_F100_0000 ^ ((p as u64) << 40)));
     let u = (r.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
@@ -364,7 +371,7 @@ pub fn card_pick(seed: u64, p: u8, floor: &CardFloor, pool: &[DefId]) -> Option<
     cards.sort_unstable();
     cards.dedup();
     let w: Vec<f64> = cards.iter().map(|&c| floor.weight(c)).collect();
-    Some(cards[super::decks::pick(&mut r, &w).expect("the card floor: an empty pool")])
+    super::decks::pick(&mut r, &w).map(|i| cards[i])
 }
 
 /// Forced build i's builder generator (the card floor, ENGINE.md 285) of seat `p` in the game whose pools come from `seed`.

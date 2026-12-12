@@ -2,8 +2,8 @@
 self-play, which the card floor (`sealed.deck_choice.card_floor`) draws its card seats' targets by.
 
 A card seat (the engine: `engine/src/az/sealed/mod.rs` `card_pick`) draws a target card from its pool's distinct cards
-with probability proportional to 1 / (coverage + eps), coverage = (in decks + 1/2) / (pool copies + 1), from the spec's
-`"counts": {"<card>": [in decks, pool copies], ...}`. Those counts are measured here, from the run's own games only -
+with probability proportional to its coverage deficit max(0, target - coverage), coverage = in decks / pool copies, from
+the spec's `"counts": {"<card>": [in decks, pool copies], ...}` (no counts: every card alike). Those counts are measured here, from the run's own games only -
 pure self-play (DESIGN.md 0): no human or 17lands data, nothing about the set but what our decks did, so the same code
 serves any set.
 
@@ -155,8 +155,8 @@ def load(path):
 
 
 def coverage(m, n):
-    """The engine's coverage of a card (CardFloor::coverage): (m + 1/2) / (n + 1)."""
-    return (m + 0.5) / (n + 1.0)
+    """The engine's coverage of a card (CardFloor::coverage): m / n (0 without copies)."""
+    return m / n if n else 0.0
 
 
 def summary(counts):
