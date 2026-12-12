@@ -4703,11 +4703,11 @@ fn history_cost() {
     let games: u64 = std::env::var("COST_GAMES").ok().and_then(|s| s.parse().ok()).unwrap_or(100);
     let names = engine::az::constructed::Decklist::izzet_delver().main_names();
     let delver = serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": names, "p1": names}}).to_string();
-    run::<MtgV9Az, MtgV8Az>("delver", &delver, games, seg::HISTORY..seg::N_V9 as u16);
-    run::<MtgV9Az, MtgV8Az>("cube", r#"{"max_turns": 60}"#, games, seg::HISTORY..seg::N_V9 as u16);
+    run::<MtgV9Az, MtgV8Az>("delver", &delver, games, seg::HISTORY_LINKS..seg::N_V9 as u16);
+    run::<MtgV9Az, MtgV8Az>("cube", r#"{"max_turns": 60}"#, games, seg::HISTORY_LINKS..seg::N_V9 as u16);
     let eoe = r#"{"sealed": {"set": "eoe", "collation": "arena", "best_share": 0.5}, "max_turns": 60}"#;
     let h = engine::az::encode::EOE_HISTORY;
-    run::<MtgEoeAz, MtgEoeV6Az>("eoe", eoe, games, h..h + 3);
+    run::<MtgEoeAz, MtgEoeV6Az>("eoe", eoe, games, h..h + 4);
 }
 
 /// The pass-only-priority leak (ENGINE.md 285.4): the engine answers a priority whose only option is a pass itself

@@ -355,6 +355,11 @@ fn linked_zone(z: Zone) -> bool {
 /// The `history_links` tokens: the now (slot 0), then each keyed live object of a zone with places (`linked_zone`)
 /// and each keyed stack item on the stack, by key (objects first at a key an object and an item share).
 fn write_links(cx: &Cx, keys: &HistKeys, n: usize, tail: &mut TailBuf, sg: u16) {
+    // (no entries, nothing to link: an empty history writes no token at all - a row before the game's first entry has
+    // no memory, as a layout without the history, ENGINE.md 286.2)
+    if n == 0 {
+        return;
+    }
     let g = cx.g;
     {
         let x = tail.token(sg, 0);

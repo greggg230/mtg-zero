@@ -50870,7 +50870,8 @@ ago, entries ago, and live references (an object's place now) were rewritten at 
   turn, squashed and in bits); then one token per keyed object live in a public zone (battlefield, stack, exile, phased
   out) - its key, its card code and its live reference (`rf`, the same reference the state's tokens use) - and one per
   keyed item on the stack (key, place). The links are how an entry about "object k" meets the state's token of that
-  object now.
+  object now. While the history is empty (before the game's first entry) the links write nothing either: such a row
+  has no memory tokens (and `Game.encode`, the head alone, still takes it).
 
 | segment (`mtg` id / EoE id) | width | kind | a token |
 |---|---|---|---|
@@ -50965,16 +50966,16 @@ re-recorded on purpose, 285.7's values -> now:
 
 | file | 285 (618abc84) | now |
 |---|---|---|
-| `digests.txt` | `206ab1896ba754f7` | `658ead884a3ec847` |
-| `digests_constructed.txt` | `4e55d60eddb2b247` | `0870d3389430775e` |
-| `digests_metagame.txt` | `b68cf499bdc6de5c` | `9e7dfbf2b82e94ac` |
-| `digests_eoe.txt` | `ee3903bcbd4a5db8` | `c66ee8a8f00a52f4` |
-| `digests_driver.txt` | `1aff65b45cb8a81a` | `0b239fcd142b30cd` |
-| `digests_dealt.txt` | `e0033d5e16941127` | `b1b9a184b857e122` |
-| `digests_dealt_per_seat.txt` | `9c45dc254afca5ac` | `ac6aac2def45adc4` |
-| `digests_pair.txt` | `892fed0fff58c9b9` | `efa8b0231476122b` |
-| `digests_pair_around.txt` | `9b7c08f7980c6027` | `745e9f67dd7b0525` |
-| `digests_pair_explore.txt` | `e04f2b326014bba3` | `8799e27696005fb4` |
+| `digests.txt` | `206ab1896ba754f7` | `9c96714af97783a9` |
+| `digests_constructed.txt` | `4e55d60eddb2b247` | `c42da37a7e711e37` |
+| `digests_metagame.txt` | `b68cf499bdc6de5c` | `b7669c0704ab168b` |
+| `digests_eoe.txt` | `ee3903bcbd4a5db8` | `c15f8ae33e94e725` |
+| `digests_driver.txt` | `1aff65b45cb8a81a` | `b8a93ace96d3dfc1` |
+| `digests_dealt.txt` | `e0033d5e16941127` | `a75b1b31516689fa` |
+| `digests_dealt_per_seat.txt` | `9c45dc254afca5ac` | `25191b7e343d1830` |
+| `digests_pair.txt` | `892fed0fff58c9b9` | `8c07a986e9a0298e` |
+| `digests_pair_around.txt` | `9b7c08f7980c6027` | `05c705f22222ebc8` |
+| `digests_pair_explore.txt` | `e04f2b326014bba3` | `bc9f2c62f6ee4376` |
 
 The layout v8 / EoE layout 6 digests (`DIGEST_ENCODING=v8`) are 285.7's, unchanged.
 

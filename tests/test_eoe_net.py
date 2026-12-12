@@ -44,12 +44,13 @@ def test_mtg_eoe_is_registered_with_its_layout_and_targets():
     # mtg_eoe's head is layout v6's; mtg's layout v7 appends a block the EoE table's mana can't fill (ENGINE.md 124.2)
     assert (a['num_features'], b['num_features'], G.info('mtg_eoe_v6')['num_features']) == (56384, 44212, 44212)
     assert P.PACKAGE.aux_of('mtg_eoe') == P.PACKAGE.aux_of('mtg') == P.PACKAGE.aux_of('mtg_eoe_v6')
-    # mtg_eoe: layout 7, layout 6 plus the game history's three segments (ENGINE.md 285); mtg_eoe_v6 keeps layout 6
+    # mtg_eoe: layout 7, layout 6 plus the game history's four segments (ENGINE.md 285, 286); mtg_eoe_v6 keeps layout 6
     h = P.PACKAGE.tokens_of('mtg_eoe')
     assert h is P.LAYOUT_EOE7 and h['name'] == 'eoe' and h['version'] == 7
     lay = P.PACKAGE.tokens_of('mtg_eoe_v6')
     assert h['segments'][:len(lay['segments'])] == lay['segments']
-    assert [s['name'] for s in h['segments'][len(lay['segments']):]] == ['history', 'history_items', 'history_relations']
+    assert [s['name'] for s in h['segments'][len(lay['segments']):]] == ['history_links', 'history', 'history_items',
+                                                                     'history_relations']
     assert lay is P.LAYOUT_EOE and lay['name'] == 'eoe' and lay['version'] == 6
     # layout v6 but its name and card names
     strip = lambda d: {k: v for k, v in d.items() if k not in ('name', 'cards')}  # noqa: E731

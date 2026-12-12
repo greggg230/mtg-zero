@@ -512,7 +512,7 @@ def test_a_network_widened_onto_the_history_layout_answers_as_before(tmp_path, o
     cube and the Delver mirror; EoE sealed), eager on the CPU:
     * on every old row the widened network's priors, value and margin are the old network's bit for bit;
     * on the new rows (every one holds history tokens: the game's first entries are the play/draw choice and the
-      keeps) the history weighs exactly 0 (gates 0) and the answers are the old network's to float32 rounding (zero-core
+      keeps) the history weighs exactly 0 (its memory reads' output maps 0, ENGINE.md 286.1) and the answers are the old network's to float32 rounding (zero-core
       docs/az.md 43.8; ENGINE.md 236.1), |diff| <= 1e-6.
     The history's three segments are appended gated at exactly 0; the old head and segments map one to one. The old
     network stays its game's (the encoding guard), refused by the new game until widened."""
@@ -539,9 +539,11 @@ def test_a_network_widened_onto_the_history_layout_answers_as_before(tmp_path, o
     assert new.config['game_layout'] == {'mtg': 9, 'mtg_eoe': 7}[new_game]
     assert encoding_mismatch(new.config, new_game) is None
     gates = new.gates()
-    hist = ('history', 'history_items', 'history_relations')
-    assert {k: gates[k] for k in hist} == dict.fromkeys(hist, 0.0)
+    hist = ('history_links', 'history', 'history_items', 'history_relations')
+    # (memory segments, ENGINE.md 286.1: no gate; each block's read of them starts at exactly 0)
+    assert not set(hist) & set(gates)
     assert all(gates[k] == v for k, v in old.gates().items())
+    assert all(float(xb.o.weight.abs().max()) == 0.0 for xb in new.xblocks)
     p = str(tmp_path / 'new.pt')
     save(new, p)
     load(p, game=new_game)
@@ -553,7 +555,7 @@ def test_a_network_widened_onto_the_history_layout_answers_as_before(tmp_path, o
     rows, hist_tokens, differ = 0, 0, []
     none = (np.zeros(0, np.int32), np.zeros(0, np.int64))
     hist_ids = [i for i, s in enumerate(new.config['layout']['segments']) if s['name'] in hist]
-    assert len(hist_ids) == 3
+    assert len(hist_ids) == 4
     for si, spec in enumerate(specs):
         for seed in range(2):
             a, b = E.Game(old_game, spec, 2, seed), E.Game(new_game, spec, 2, seed)
@@ -782,7 +784,7 @@ def test_old_runs_stay_layout_v7_and_new_runs_are_layout_v8(tmp_path):
     assert mtg_presets and all(p['game'] == 'mtg' and 'game_layout' not in p for p in mtg_presets)
     assert package.active().tokens_of('mtg_v7')['version'] == 7 and package.active().tokens_of('mtg_v8')['version'] == 8
     assert package.active().tokens_of('mtg')['version'] == 9
-    assert len(G.info('mtg_v7')['tails']) == 21 and len(G.info('mtg_v8')['tails']) == 27 and len(G.info('mtg')['tails']) == 30
+    assert len(G.info('mtg_v7')['tails']) == 21 and len(G.info('mtg_v8')['tails']) == 27 and len(G.info('mtg')['tails']) == 31
     info = G.info('mtg_v7')
     torch.manual_seed(1)
     old = TokenNet(info['num_features'], info['num_actions'], A.LAYOUT, d=16, layers=1, heads=2, ff=32, game='mtg_v7').eval()
