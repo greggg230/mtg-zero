@@ -2055,7 +2055,8 @@ impl Game {
                 // removed from the stack.
                 if item.modes.is_empty() && matches!(ar.slot, crate::db::AbilitySlot::Trigger(_)) {
                     self.note(|_| "no mode: the trigger is removed".to_string());
-                    self.stack.remove(pos);
+                    let gone = self.stack.remove(pos);
+                    self.hist_item_left(&gone, crate::history::leave::REMOVED);
                 }
                 return;
             }
@@ -2138,7 +2139,8 @@ impl Game {
             // Every mode was chosen before: no mode can be chosen, the
             // triggered ability is removed (CR 700.2b, 603.3c).
             self.note(|_| "no mode left: the trigger is removed".to_string());
-            self.stack.remove(pos);
+            let gone = self.stack.remove(pos);
+            self.hist_item_left(&gone, crate::history::leave::REMOVED);
             return;
         }
         self.ask(Task::ChooseModes { id }, p, DecisionKind::ChooseMode, opts);
@@ -2756,6 +2758,7 @@ impl Game {
         // Cast from a graveyard by its own warp ability: for its warp cost,
         // no other (no choice; ENGINE.md 99.4).
         let forced_warp = if self.warp_only(p, card, from) { self.def_of(card).alt_costs.iter().position(|a| a.warp) } else { None };
+        self.hist_cause = Some((card, crate::history::cause::CAST));
         self.move_card_to_stack(card, p);
         if exile_after {
             self.gy_exile.push(card);
@@ -2802,6 +2805,7 @@ impl Game {
             times: 0,
             spliced: Vec::new(),
         });
+        self.hist_item_pushed(id, crate::history::item_kind::SPELL);
         self.agenda.push(Task::CastDone { id });
         self.agenda.push(Task::CastPay { id });
         if self.def_of(card).casting.choose_creature_or_warped {

@@ -11,9 +11,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def test_mtg_smoke_iteration(tmp_path):
     run = tmp_path / 'smoke'
-    # (layout v7, ENGINE.md 125.12: the preset's token network and sparse v2 shards; no flag)
+    # (layout v7, ENGINE.md 125.12: the preset's token network and sparse v2 shards; no flag. Layout v9's game history,
+    # ENGINE.md 284.6, made the iteration ~6x longer: 828 s against layout v8's 131 s on the desktop, beside a live run)
     p = subprocess.run([sys.executable, '-m', 'mtgz.az.run', '--run', str(run), '--preset', 'mtg-smoke', '--iters', '1'],
-                       cwd=ROOT, capture_output=True, text=True, timeout=900,
+                       cwd=ROOT, capture_output=True, text=True, timeout=2400,
                        env=dict(os.environ, PYTHONIOENCODING='utf-8'))
     assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
     m = [json.loads(line) for line in open(run / 'metrics.jsonl')]
@@ -22,4 +23,4 @@ def test_mtg_smoke_iteration(tmp_path):
     assert m[1]['eval_yard']['opp'] == 'heuristic' and m[1]['eval_yard']['games'] == 8
     assert m[1]['eval_random']['games'] == 4
     cfg = json.load(open(run / 'config.json'))
-    assert cfg['game'] == 'mtg' and json.loads(cfg['spec'])['max_turns'] == 60     # (layout v8, ENGINE.md 236)
+    assert cfg['game'] == 'mtg' and cfg['game_layout'] == 9 and json.loads(cfg['spec'])['max_turns'] == 60   # (ENGINE.md 284)

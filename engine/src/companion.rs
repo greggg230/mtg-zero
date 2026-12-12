@@ -51,6 +51,12 @@ impl Game {
         self.turn.active = s;
         self.turn.priority = s;
         self.note(|_| format!("P{p} chooses: P{s} takes the first turn"));
+        {
+            let mut e = self.hist_ev(crate::history::HistKind::PlayDraw);
+            e.player = Some(p);
+            e.player2 = Some(s);
+            self.hist(e);
+        }
         self.agenda.push(Task::BeginTurn);
         // CR 103.6: after the mulligans, opening-hand actions in turn order.
         self.agenda.push(Task::Opening { p: s, exile: 0 });

@@ -41,10 +41,15 @@ def test_mtg_eoe_is_registered_with_its_layout_and_targets():
     a, b = G.info('mtg'), G.info('mtg_eoe')
     for k in ('num_actions', 'min_players', 'max_players', 'bots', 'aux_layout'):
         assert a[k] == b[k], k
-    # mtg_eoe keeps layout v6; mtg's layout v7 appends a block the EoE table's mana can't fill (ENGINE.md 124.2)
-    assert (a['num_features'], b['num_features']) == (56384, 44212)
-    assert P.PACKAGE.aux_of('mtg_eoe') == P.PACKAGE.aux_of('mtg')
-    lay = P.PACKAGE.tokens_of('mtg_eoe')
+    # mtg_eoe's head is layout v6's; mtg's layout v7 appends a block the EoE table's mana can't fill (ENGINE.md 124.2)
+    assert (a['num_features'], b['num_features'], G.info('mtg_eoe_v6')['num_features']) == (56384, 44212, 44212)
+    assert P.PACKAGE.aux_of('mtg_eoe') == P.PACKAGE.aux_of('mtg') == P.PACKAGE.aux_of('mtg_eoe_v6')
+    # mtg_eoe: layout 7, layout 6 plus the game history's three segments (ENGINE.md 284); mtg_eoe_v6 keeps layout 6
+    h = P.PACKAGE.tokens_of('mtg_eoe')
+    assert h is P.LAYOUT_EOE7 and h['name'] == 'eoe' and h['version'] == 7
+    lay = P.PACKAGE.tokens_of('mtg_eoe_v6')
+    assert h['segments'][:len(lay['segments'])] == lay['segments']
+    assert [s['name'] for s in h['segments'][len(lay['segments']):]] == ['history', 'history_items', 'history_relations']
     assert lay is P.LAYOUT_EOE and lay['name'] == 'eoe' and lay['version'] == 6
     # layout v6 but its name and card names
     strip = lambda d: {k: v for k, v in d.items() if k not in ('name', 'cards')}  # noqa: E731
@@ -75,7 +80,7 @@ def test_the_guard_refuses_a_cube_network_on_eoe_and_the_reverse():
     from zero.net import EncodingMismatch, check_encoding, encoding_mismatch, make_net
     cube = make_net(G.info('mtg'), 'mtg', 'tokens', 16, 1, heads=2)
     eoe = make_net(G.info('mtg_eoe'), 'mtg_eoe', 'tokens', 16, 1, heads=2)
-    assert eoe.config['layout']['name'] == 'eoe' and eoe.config['layout']['version'] == 6
+    assert eoe.config['layout']['name'] == 'eoe' and eoe.config['layout']['version'] == 7
     assert 'name' not in cube.config['layout']
     assert encoding_mismatch(cube.config) is None and encoding_mismatch(eoe.config) is None
     with pytest.raises(EncodingMismatch, match="game 'mtg' -> 'mtg_eoe'"):
@@ -102,11 +107,11 @@ def test_the_belief_target_names_eoe_cards_and_hides_nothing():
         assert deck.sum() > 0 and all(nm[i] is not None and i < B.EOE_CAP for i in np.flatnonzero(deck))
         assert collections.Counter({nm[i]: int(t[i]) for i in np.flatnonzero(t)}) == \
             collections.Counter(c['name'] for c in opp['hand'])
-        x = np.asarray(g.encode(me))
+        x = G.row(g, me)        # (the whole row: the game history's tokens too, ENGINE.md 284)
         for k in range(2):
             d = g.clone()
             d.determinize(me, 1000 + k)
-            assert np.array_equal(np.asarray(d.encode(me)), x)
+            assert np.array_equal(G.row(d, me), x)
             differ += not np.array_equal(np.asarray(d.aux_target(me))[:1024], t)
     assert differ > 10
     out = B.render_eoe({'belief': np.full(1024, 1 / 1024)}, {'players': [{'id': 1, 'hand': [{}] * 4}]}, 0, {})
@@ -176,7 +181,7 @@ def test_the_eoe_deck_reader_reads_the_eoe_identities_of_the_declared_inputs():
     seen = 0
     for g in positions(20, 3):
         for v in (0, 1):
-            x = np.asarray(g.encode(v))
+            x = np.asarray(g.encode_row(v)[0])   # (the head; the game history is tail tokens, ENGINE.md 284)
             assert not x[lost].any(), 'an EoE encoding has a declared feature outside the EoE reader\'s inputs'
             seen += int((x[read] != 0).sum())
     assert seen > 0

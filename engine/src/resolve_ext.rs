@@ -1199,7 +1199,10 @@ impl Game {
             }
             Ext::GetEnergy { n } => {
                 let total = self.players[f.controller as usize].energy as crate::num::Wide + *n as crate::num::Wide;
+                let before = self.players[f.controller as usize].energy;
                 self.players[f.controller as usize].energy = self.exact_count(total, "energy counters");
+                let d = self.players[f.controller as usize].energy as i64 - before as i64;
+                self.hist_player(crate::history::HistKind::PlayerCounters, f.controller, d, 1);
                 Flow::Next
             }
             Ext::PayEnergyDamage { tgt } => {
@@ -1219,6 +1222,7 @@ impl Game {
                             // (At most the energy the player has: a count.)
                             let k = k as crate::num::Count;
                             self.players[p as usize].energy -= k;
+                            self.hist_player(crate::history::HistKind::PlayerCounters, p, -(k as i64), 1);
                             let src = self.frame_damage_source(f);
                             for t in self.targets_of(f, *tgt) {
                                 self.deal_damage(src, t, crate::num::count_amount(k));
@@ -1238,6 +1242,7 @@ impl Game {
                 match self.answer.take() {
                     Some(Choice::Yes) => {
                         self.players[p as usize].energy -= *n as crate::num::Count;
+                        self.hist_player(crate::history::HistKind::PlayerCounters, p, -(*n as i64), 1);
                         Flow::Next
                     }
                     Some(_) => Flow::Jump(*skip),

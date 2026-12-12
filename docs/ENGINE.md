@@ -50532,3 +50532,290 @@ before, and a run's series stays continuous when it adopts the floor. The deck-c
 without it. The self-play spec keeps the key. Tests: `deck_scorer.rs` `the_evaluation_spec_drops_the_pair_floor` and
 `tests/test_deck_scorer.py` `test_the_evaluation_spec_drops_the_pair_floor` (the package's `eval_spec_of('mtg_eoe')`
 included).
+
+## 284. The game history in the layout: layout v9 (`mtg`) and the EoE layout 7 (`mtg_eoe`) (branch `feat/game-history`, 2026-12-11)
+
+### 284.1 Why
+
+The user's decision of 2026-12-11: "Add full game history as a standard part of the layout for mtg games. We tried it
+previously with Delver and it was not found to be helpful, but it's intrinsically good information that should form
+the basis of decisions. Add it without first experimenting." Until now a row showed the state and a few per-turn
+counters, never what happened: which spells the opponent cast and when, what it pitched, what it attacked with, what
+it chose not to block, which cards it looked at, how many mulligans it took. A player reads all of that, and the rules
+let them (it is public). It is added as a standard part of the layout, for both of the project's games: constructed
+`mtg` and EoE sealed `mtg_eoe`. The A/B on the EoE sealed run is a later, separate step (284.9 gives the commands).
+
+### 284.2 What: the entries (`engine/src/history.rs`)
+
+The engine keeps `Game::history`, one entry per public event since the game began, in the order they happened. No rule
+reads it: the behaviour digests are unchanged (284.7). Entries are recorded where the state changes publicly, never at
+a decision (284.4). Each entry has a kind, a `how`, the turn number, the step, the active player and, as the kind
+needs, a player and a second player, a card's identity with who knew it, up to two objects, the zones of a move, a
+library place, an amount, a kind of counters and a stack item.
+
+| kind | when (hook) | fields | `how` |
+|---|---|---|---|
+| `PlayDraw` | the play/draw choice (`companion.rs`) | `player` chose, `player2` starts | - |
+| `Mulligan` | a mulligan (`flow.rs`) | `player`, `amount` = its mulligans so far | - |
+| `Keep` | a keep, chosen or automatic | `player`, `amount` = its mulligans | - |
+| `Turn` | a turn begins (`start_turn`) | `player` = the active player | - |
+| `Phase` | main 1, beginning of combat, main 2, end step begin (`begin_step`; untap/upkeep/draw are `BEGINNING`, implied by `Turn`) | - | `phase::*` |
+| `Move` | any zone change (`move_card_ctl`) | `card` + identity + `known`, `obj` (the new object, while public), `from`, `to`, `place` (into a library: top, bottom, n from the top), the owner | `cause::*`: draw, land play, cast, discard, sacrifice, destroy, mill, resolved, countered, fizzled, mulligan, token, other |
+| `Shuffle` | a library shuffled | `player` | - |
+| `Look` | a player learns a card in a hidden zone (`hidden.rs` `learn`: looks, reveals, searches) | `player` = the looker, `player2` = the owner, identity + `known` (who knows it now), `from`; recorded only when the looker did not know it already | - |
+| `StackPush` | a spell, ability, trigger or copy put on the stack | `item` (its stack id), `player` = controller, `obj` = the source | `item_kind::*` |
+| `Resolving` | an item begins to resolve | `item` | - |
+| `StackLeave` | an item leaves the stack | `item`, `snap` = the item as it left (targets, modes, X, costs paid: the stack slot's floats) | resolved, countered, fizzled, removed |
+| `ManaAbility` | a mana ability activated (`pay.rs`) | `obj` or hand `card`, `from` | - |
+| `Attack` | an attacker declared (after tapping) | `obj`, `obj2` = the planeswalker or `player2` = the player | - |
+| `Block` | a blocker declared | `obj` blocks `obj2` | - |
+| `Damage` | damage dealt (`deal_damage`, before lifelink) | `obj` + identity = source, `player2` or `obj2` = recipient, `amount` | 1 = combat |
+| `Life` | a life total changed (`sub_life`, gains) | `player`, `amount` = the change | - |
+| `Counters` | counters put on / removed from a permanent | `obj`, `counter`, `amount` (+/-) | - |
+| `PlayerCounters` | poison (infect, toxic) or energy | `player`, `amount` | 0 poison, 1 energy |
+
+Draws are entries (`Move`, cause draw) whose card identity is shown only to the drawer: the other player sees a card
+moved from that library to that hand, which is the count. Tokens created are `Move` entries from `Nowhere` with cause
+token. Tap and untap, control changes and continuous effects are not entries: the state's own tokens show them now,
+and their events are the entries above (an attack taps, a spell's resolution changes control). A `Life` entry comes
+before the `Damage` entry of the same damage (the life change is applied inside `deal_damage`'s call).
+
+**Identities and who knew them.** An entry naming a card holds its identity as of the event and `known` (bit p:
+player p knew it then), by the rule of `Game::ref_lki` (ENGINE.md 236): a public move or a card in a public zone:
+everyone (also a player who had lost track of which library card it was, ENGINE.md 235: that concerns references
+to the object it was, not the card seen moving; found by the dealt Delver fuzz, a fetched land one world's player had
+put back with Brainstorm); hidden to hidden: what each player knew of it; a card moving to its owner's hand: the owner too (CR 402.3).
+The encoding shows the identity to a viewer whose bit is set and nothing to the other. In a world `determinize` dealt
+for a viewer (`Game::observer`), an entry the viewer did not know shows the other player the identity the deal gave
+that card (`Game::hist_def`, the rule of `after_deal`): what the other player knew is dealt with the world.
+
+**References.** `obj`/`obj2` are the engine's `ObjRef`s (CR 400.7). The encoder writes a live object by its zone and
+place (`rf::*`, as every other token refers to an object) and a gone one by its stale key, so an entry about a creature
+that later died still points at the same key as the other entries about it. History references are only to objects
+in public zones (`Game::hist` drops a reference into a hand, a library, the face-down pile or nowhere: those would name
+a hidden slot). They are not references of the public state (`for_each_public_ref`, `named_objects`): no rule reads
+them, so they keep no object alive and split no payment class. A face-down spell's snapshot is written only for a
+viewer who knew it.
+
+**Storage.** `HistLog`: append-only chunks of 16 entries shared between clones (`Arc`), so cloning a game (every
+search world) copies at most one partial chunk.
+
+### 284.3 What: the encoding (`engine/src/az/history_encode.rs`)
+
+Three tail-only gated segments, after every other token of the row (their stale keys come after the others'):
+
+| segment | slot | width | a token |
+|---|---|---|---|
+| `history` | the entry's index since the game began | 651 = card code (CODE) + 619 | present; kind one-hot (18); `how` one-hot (16); has-identity; turn (squashed, 16 bits); turns ago (squashed, 16 bits); entries ago (squashed, 32 bits); step one-hot (14); active player me/opponent; player me/opp; second player me/opp; known by me / by the opponent; from zone, to zone (one-hot, `Move`/`Look`/`ManaAbility` only); library place (top, bottom, n: squashed + 32 bits); amount (squashed with sign, negative, 64 bits of the magnitude: exact); `obj`, `obj2` (`rf::*` references); stack item (present, id's 32 bits, a reference to it while on the stack); a kind of counters (`ct::*`) |
+| `history_items` | the `StackLeave` entry's index | 471 = a stack slot (STACK_W) + 33 | the item as it left, as a stack slot shows an item (modes, X, costs, alternative cost, delve, targets' places), and the entry's index (squashed + 32 bits) |
+| `history_relations` | a running index | 210 = SR_W + 33 | that item's targets, divisions, noted objects and spliced cards as `stack_relations` tokens show an item's, each with the entry's index |
+
+Every entry is a token, the whole game, uncapped. `MAX_ROW_TOKENS` is 65,536 for both new layouts (the driver's abort
+limit, zero-core); 284.6's maximum is far below it.
+
+**Layouts.**
+
+* **`mtg`, layout v9** (`mtgz/az/layout_v9.json`, `encode::layout_json_v9`, version 9, revision 1): layout v8 exactly
+  (head 56,384 features, v8's 31 segments) plus `history` (31), `history_items` (32), `history_relations` (33):
+  `TAILS_V9`, `engine::az::v9::MtgV9Az`. Its merge key (ENGINE.md 233) is layout v8's XOR a hash of both seats'
+  history tokens, so two states with equal v8 rows but different histories are never merged (it encodes both seats'
+  rows: a cost only where the information-set merge is on).
+* **`mtg_v8`, layout v8**: `MtgV8Az` renamed. What names `mtg` with `game_layout` 8 is `mtg_v8` (284.8).
+* **`mtg_eoe`, the EoE layout 7** (`layout_eoe7.json`, `encode::layout_json_eoe7`, version 7, revision 1): layout 6's
+  head (44,212 features, its 11 segments) plus the same three segments (ids 11-13: `TAILS_EOE7`). Layout 6 had no tail
+  segments, so the EoE layout 7 gains only these.
+* **`mtg_eoe_v6`, the EoE layout 6**: the game `mtg_eoe` was, unchanged. A record naming `mtg_eoe` without a
+  `game_layout` (every EoE run so far, run 3 among them) is `mtg_eoe_v6` (284.8).
+
+### 284.4 Hidden information: the pass-only-priority leak and the gates
+
+The history must show only what each player saw. Two rules make it so:
+
+1. **No decision is ever an entry.** The engine answers a priority decision whose only option is a pass itself
+   (`auto_single`, ENGINE.md 10, 149). A player holding a castable instant is asked, one without is not. An entry for
+   "P1 had priority" or "P1 passed" would tell the other player whether P1 holds a response. Entries are written only
+   where the public state changes. `Game::refresh_pending` asserts (debug builds) that deciding writes none.
+2. **Identities by knowledge, references by public zone** (284.2).
+3. **Who knew a card, only where the viewer can follow it** (`Game::hist_known`). A card that stays hidden, which the
+   viewer does not know, may be either of several: P0 looks at its top two cards (one it knew already), then puts one
+   back on top; which one is P0's hidden choice, and whether P0 "knew" the card put back would tell it. Such an entry
+   shows another player's bit only where that player knew it by the entry's own kind (its look, a card from or into its
+   hand). Found by `root_view_leaves_encode_alike_whatever_the_deciders_options` once it compared v9 rows.
+4. **Simultaneous hidden moves in the viewer's order** (`history_encode::hist_order`). A run of entries alike but for
+   the card (a hand put on the bottom, the face-down pile's cards, several cards put back) is recorded in the engine's
+   slot order, which differs between worlds. The encoder sorts such a run (consecutive `Move`/`Look` entries from a
+   hidden zone, equal in kind, cause, turn, step, players and zones) by what the viewer sees of each entry, so the
+   slots carry no slot order. Found by `v7_tails::memory_jars_face_down_pile_shows_no_hand_order`.
+5. **A departed item's references** (`Cx::history_item`). A `history_items` token writes the item as it left; a
+   reference of it to an object still in a hidden zone (an ability's source back in a hand) is written as no reference,
+   since a live hidden slot is told apart by nothing public (ENGINE.md 156's assertion caught it).
+
+Checks:
+
+* **The explicit test** `tests/az.rs::the_history_does_not_show_a_pass_only_priority`: P0 Bolts P1. In one world P1
+  holds Force of Will and Counterspell (it is asked, and passes); in the other two Islands and no permanent, so no mana
+  ability either (its pass is forced). Both decks are the same 60 cards (the other world's cards are in the library: the
+  open decklist bags are equal). After the Bolt resolves (P0 keeps a Mountain and a second Bolt, so it is asked next in
+  both), P0's history tokens, its whole v9 row and its view are equal in both worlds.
+* **The public-state gate** (`public_state_reaches_the_encoding`, `public_states_encode_apart`; ENGINE.md 58, 142):
+  `Game.history` is a public field; `Game.hist_cause` and `Game.hist_leave` (the pending cause of the next move, the
+  next leave) are derived. Three perturbations (an entry more, the last entry's amount, its turn) must change both
+  viewers' views and v9 rows, and the pairwise pass now hashes v9 rows. The known gap "layouts v7, v8 and the EoE
+  layout 6 lack the game history" covers those layouts' rows. The view (`Game::view_of`) includes the history as each
+  viewer observes it (`history_encode::history_view`), so every hidden-information check that compares views (the
+  determinize checks, the information-set walks) covers it too. A position built from a description
+  (`az::build`, ENGINE.md 95) has no past: its round trips compare `Game::view_of_before_history` and rows without the
+  history's tokens (`mtgz.az.games.row(..., history=False)`).
+* **The encoding fuzz** (`engine/src/fuzz/games.rs`): every row check is on v9 rows (`check_row` checks the v8 part
+  equals layout v8's row and one `history` token per entry); the information-set walks (ENGINE.md 148: two worlds of a
+  viewer, the same actions, equal keys -> equal views and whole rows) compare v9 rows. The walk now also **follows a
+  pass chosen in one world and forced in the other**: where the other player holds priority in one world only, it
+  passes there, keyed as the other world keyed its forced pass, and the walk goes on comparing (before, a differing
+  decider ended the walk, so the pass-only case was never compared). The report counts those passes.
+
+Results: the explicit test passes; `public_state_reaches_the_encoding`, `public_states_encode_apart`,
+`root_view_leaves_encode_alike_whatever_the_deciders_options` (now on whole v9 rows), `the_v5_facts_encode_no_hidden_information`,
+`v7_tails`, `hidden` and the whole engine suite pass. Fuzz (300 games a pool on the desktop before the gate's 2,000):
+`default+hidden`, `meta_pair` and `delver_dealt` pass their row and information-set checks; the walks met 80-160
+passes chosen in one world and forced in the other per shard of ~500 walks, compared after each. The rules of 3 and 4
+above and the public-move rule of 284.2 were each found by these checks failing, then fixed.
+
+### 284.5 Exact widen
+
+A previous-layout network widens onto the new layout exactly: zero-core's widen appends the three segments gated at
+exactly 0 (docs/az.md 43.8), and the head and the old segments map one to one.
+
+Tests:
+
+* `tests/test_mtg_az.py::test_a_network_widened_onto_the_history_layout_answers_as_before` (both games, random 64x2
+  networks with random policy heads, eager on the CPU, the same states played in lockstep in the old and the new game):
+  every old row through the widened network answers bit for bit; a new row answers to float32 rounding. `mtg_v8` ->
+  `mtg`: 800 rows (298,094 history tokens), 1,686 of 2,400 answers not bit for bit, worst |diff| 6.3e-7. `mtg_eoe_v6` ->
+  `mtg_eoe`: 400 rows (137,510 tokens), 803 of 1,200 not bit for bit, worst 4.8e-7.
+* EoE run 3's iteration 388 (a copy; d128 x 8), forked with `tools/fork_run.py <copy> <new run> --game mtg_eoe`: "new
+  segments history (gate 0), history_items (gate 0), history_relations (gate 0)", the config `mtg_eoe_v6` -> `mtg_eoe`
+  layout 7. 778 rows of 4 EoE games (272,412 history tokens): the old rows bit for bit through the fork; the new rows
+  worst |diff| 9.7e-6 (543 of 2,334 answers bit for bit), inside zero-core's bound for a gated widen (az.md 43.8,
+  "< 1e-5"): attention over a few hundred more keys, each weighted exactly 0, changes the softmax's float32 sums.
+
+### 284.6 Cost
+
+Not capped, as decided; the numbers, for the decision to come.
+
+**Tokens** (`tests/az.rs::history_cost`, `--ignored`: 60 heuristic games a pool, the decider's row at every decision,
+the new layout and the old one in lockstep):
+
+| pool | rows | history tokens a row: mean / median / p95 / max | entries at a game's end: median / p95 / max | tail tokens a row old -> new | floats a row old -> new | encode a row old -> new |
+|---|---|---|---|---|---|---|
+| Delver mirror (`mtg`) | 24,352 | 334 / 321 / 673 / 1,105 | 462 / 713 / 965 | 3.5 -> 337 | 57,120 -> 266,151 (x4.7) | 14.6 -> 89.7 us (x6.2) |
+| cube (`mtg`) | 17,198 | 232 / 219 / 475 / 842 | 340 / 559 / 744 | 5.2 -> 237 | 57,488 -> 204,197 (x3.6) | 13.9 -> 81.9 us (x5.9) |
+| EoE sealed (`mtg_eoe`) | 17,722 | 238 / 224 / 494 / 771 | 377 / 549 / 695 | 0 -> 238 | 44,212 -> 195,305 (x4.4) | 11.1 -> 58.4 us (x5.3) |
+
+A row's tokens grow with the game: a game's rows hold O(n^2) history tokens in all, n its entries.
+
+**Self-play, EoE** (same machine, same settings, interleaved windows old, new, new, old, each side the same two seeds:
+4 games a window, run 3's search settings - 64 / 16 sims, p_full 0.25, minor 4, temp 60 - and its network, iteration
+388 against its fork, CPU inference with 4 torch threads, 4 search threads, below-normal priority beside the live run;
+the games are identical, the fork computing what its source did): old 105.6 games/h (2.43 samples/s), new 31.0
+games/h (0.71 samples/s): **x0.29**. The network's attention over ~240 more tokens a row is most of it (run 3's farm
+plays on CPU workers through ONNX: the same kind of cost; CUDA inference not measured, the GPU being the live run's).
+
+**The whole loop, `mtg`** (preset `mtg-smoke`, one iteration on the desktop, CPU, beside the live run):
+
+| | layout v8 (`--game-layout 8`) | layout v9 |
+|---|---|---|
+| self-play leaves/s | 1,125 | 163 (x0.14) |
+| self-play games/h | 1,307 | 187 |
+| shard bytes, 16 games (~3,600 samples) | 16.1 MB | 2,292 MB (x142) |
+| training samples/s (CPU) | 1,693 | 38 |
+| the iteration, wall | 131 s | 828 s |
+
+**The shard size is the cost that matters first.** A sample stores its row's tail tokens whole, so a game's samples
+store its history again and again: ~630 KB a sample against ~4.5 KB. At run 3's volume this is far beyond the disk and
+the training window as they are; a run on these layouts needs the shards to store a game's history once (a prefix the
+game's rows share) - a zero-core shard-format change, not made here (284.10). Tests that play the loop take longer:
+`tests/test_smoke.py`'s timeout 900 -> 2,400 s, `test_mac_remote.py`'s worker waits 600 -> 2,400 s.
+
+### 284.7 Digests
+
+No rule reads the history, so play is unchanged: `DIGEST_ENCODING=0` stays `be0626d4b97cebae`, and the old layout's
+rows hash as before (`DIGEST_ENCODING=v8`: the cube `5a09242cf4f2cbab`, constructed `33fd025bacb21413`, metagame
+`f1ca224f901d809d`, EoE `33c72b73eef05cb6` (now `mtg_eoe_v6`), the driver `cab97c01912f7e3f`, pair `9611d13bb054de40`,
+pair_around `ebaa7f7e45dc8e32`, pair_explore `b2a4ed50ae9c0d4f`, all as recorded on main). The default digests now hash
+layout v9 rows (EoE: layout 7), re-recorded on purpose, old -> new:
+
+| file | old | new |
+|---|---|---|
+| `digests.txt` (2,499 of 2,500 lines) | `5a09242cf4f2cbab` | `206ab1896ba754f7` |
+| `digests_constructed.txt` | `33fd025bacb21413` | `4e55d60eddb2b247` |
+| `digests_metagame.txt` | `f1ca224f901d809d` | `b68cf499bdc6de5c` |
+| `digests_eoe.txt` | `33c72b73eef05cb6` | `ee3903bcbd4a5db8` |
+| `digests_driver.txt` | `cab97c01912f7e3f` | `1aff65b45cb8a81a` |
+| `digests_dealt.txt` | `4c28ec816ed1245f` | `e0033d5e16941127` |
+| `digests_dealt_per_seat.txt` | `9973e2e667f5ce41` | `9c45dc254afca5ac` |
+| `digests_pair.txt` | `9611d13bb054de40` | `892fed0fff58c9b9` |
+| `digests_pair_around.txt` | `ebaa7f7e45dc8e32` | `9b7c08f7980c6027` |
+| `digests_pair_explore.txt` | `b2a4ed50ae9c0d4f` | `e04f2b326014bba3` |
+
+`DIGEST_ENCODING=v8` hashes layout v8's rows (and EoE layout 6's), `v7` layout v7's.
+
+### 284.8 Names, aliases, the farm
+
+* zero-core `feat/game-revisions` (docs/az.md 73.3): game aliases gain older **revisions**. `mtgz.az.GAME_ALIASES` =
+  `{'mtg': {'layout': 9, 'before': 'mtg_v7', 'revisions': {8: 'mtg_v8'}}, 'mtg_eoe': {'layout': 7, 'before':
+  'mtg_eoe_v6'}}`. A run, checkpoint, shard, graph, records header or farm job naming `mtg` with `game_layout` 8 is
+  `mtg_v8`; `mtg` without one is `mtg_v7` as before; `mtg_eoe` without one is `mtg_eoe_v6`. Every live run resumes in
+  its own layout, byte for byte, with no file rewritten. New runs record `mtg` + 9 or `mtg_eoe` + 7.
+* The engine module registers `mtg_v7`, `team_draft`, `mtg_eoe_v6`, `mtg_eoe`, `mtg_v8`, `mtg`; the worker
+  (`worker/src/main.rs`) the same, with `mtg_v8` as `revision_of("mtg", 8)` and `mtg_eoe_v6` as `before_of("mtg_eoe")`.
+* Every package table keyed by game name (aux, replay_aux, evals, remote eval files and inputs, self-play specs, row
+  selectors, spec assets, specs, tokens, eval specs, single games, deck readers) has the new names.
+* EoE tools that load a checkpoint (`mtgz.sealed.cardcredit`, `evaluator`, `compare`, `realdecks`, `tools/deck_tilt.py`)
+  play the checkpoint's own EoE game (`layouts.checkpoint_eoe_game`) and value rows with their tail
+  (`layouts.value_rows`). `cardcredit`'s mid-game rows now use `encode_row`.
+* **The stew** (`mtgz/stew/config.py`, ENGINE.md 239): `recipe.game` gains `recipe.game_layout`. A new stew's `mtg` is
+  layout v9 and its `stew.json` keeps the record (9); a stored `stew.json` naming `mtg` without one - every stew made
+  so far, all layout v8 - is `mtg_v8`, so a stew re-pinned here keeps forking and widening onto layout v8.
+* **The metagame row selector** (`mtgz/az/rowselect.py`) reads shards of all three MTG layouts (their bags are alike).
+
+**The farm needs a release before anything moves onto this commit.** The published worker knows neither the new
+names nor the new layouts: a run on layout v9 or the EoE layout 7 is refused by it (zero-core's job check, by game and
+layout), and so is a layout v8 run re-pinned here, whose jobs now name `mtg_v8`. Live runs on their own pins are
+untouched. The worker built here plays and encodes all six games; the engine tier's `farm-compat` step (the worker's
+self-play against zero-core's Python remote worker on the Delver best-of-three dealt preset, now layout v9, and its
+records replayed by the trainer's path, byte for byte) covers it. Its ONNX export takes the history segments as any
+tail segments (variable-length rows, `max_row_tokens` 65,536).
+
+### 284.9 Forking an EoE run 3 checkpoint onto the history layout (the A/B)
+
+A fresh fork from a checkpoint (the continuation form, `--source ... --net`, loads the network as the source run's game
+and refuses a network of another layout; a continuation would also train on the source's window, rows without a
+history - so both arms start fresh from the same checkpoint, each with its own farm run):
+
+```
+# treatment: run 3's checkpoint K widened onto the EoE layout 7 (history gated at 0)
+python tools/fork_run.py <runs>/eoe3/models/iter_K.pt <runs>/eoe3-hist --game mtg_eoe
+# control: the same checkpoint on the EoE layout 6
+python tools/fork_run.py <runs>/eoe3/models/iter_K.pt <runs>/eoe3-ctl --game mtg_eoe_v6
+```
+
+Both only read run 3's checkpoint. Then start each with run 3's settings (its `config.json` without `game` /
+`game_layout`, which the fork recorded, and with `selfplay_remote pool:<the arm's own farm run>`), from a pinned
+worktree of this commit after the farm release above.
+
+### 284.10 Left out, and why
+
+* **Storing a game's history once in the shards** (284.6): left for a zero-core shard-format change; without it a run
+  on these layouts writes ~140x the bytes.
+* **`mtgz.sealed.batch.RowExact`** (the batched races' row-exact evaluator) reads a row's head only; it now refuses a
+  network with tail segments (an EoE layout 7 network) instead of answering without the history. The races run with
+  the usual evaluator on such a network.
+* **A continuation fork with `--net` onto another layout** (284.9): refused by zero-core, as before.
+* **Tap/untap, control changes, continuous effects** are not entries (284.2): the state's tokens show them, and the
+  events causing them are entries.
+
+### 284.11 Gates
+
+`suite` (the full engine suite and the sharded 2,000-game fuzz per pool) on the branch's commit, then `engine
+--tested-sha` (an encoding change, the farm-compat step included); the gate reports are `gates/<sha12>-suite.json` and
+`-engine.json`.

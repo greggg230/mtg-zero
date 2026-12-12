@@ -35,7 +35,8 @@ def net(tmp_path_factory):
     os.makedirs(d / 'models')
     torch.manual_seed(0)
     ck = str(d / 'models' / 'iter_0000.pt')
-    save(make_net(G.info('mtg_eoe'), 'mtg_eoe', 'tokens', 16, 1, heads=2), ck)
+    # (EoE layout 6, `mtg_eoe_v6`: RowExact reads heads only and refuses a network of tail tokens, docs/ENGINE.md 284)
+    save(make_net(G.info('mtg_eoe_v6'), 'mtg_eoe_v6', 'tokens', 16, 1, heads=2), ck)
     (d / 'config.json').write_text(json.dumps({'sims': 4, 'sims_fast': 2, 'p_full': 0.25, 'sims_minor': 1}),
                                    encoding='utf-8')
     return ck

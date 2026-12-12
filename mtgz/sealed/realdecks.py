@@ -273,8 +273,9 @@ class Player:
     settings (threads, groups, max_steps, sparse, concurrency cap) and a `check` called while driving (a run's PAUSE)."""
 
     def __init__(self, seat, evaluators, threads=4, groups=2, max_steps=20_000, sparse=False, conc=None, check=None,
-                 describe=None):
-        self.seat, self.evaluators = seat, dict(evaluators)
+                 describe=None, game='mtg_eoe'):
+        # (`game`: the EoE game its network plays - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 284)
+        self.seat, self.evaluators, self.game = seat, dict(evaluators), game
         self.threads, self.groups, self.max_steps, self.sparse = int(threads), int(groups), int(max_steps), bool(sparse)
         self.conc, self.check, self.description = conc, check, describe
 
@@ -286,7 +287,7 @@ class Player:
         js = [json.dumps(s, separators=(',', ':')) for s in specs]
         kw = {'sparse': True} if self.sparse else {}
         conc = max(1, min(len(js), int(self.conc or len(js))))
-        drv = G.Driver('mtg_eoe', [[self.seat, self.seat]], spec=js[0], concurrency=conc, seed=int(driver_seed),
+        drv = G.Driver(self.game, [[self.seat, self.seat]], spec=js[0], concurrency=conc, seed=int(driver_seed),
                        threads=self.threads, groups=self.groups if self.evaluators else 1, record=False,
                        max_steps=self.max_steps, rolling=True, queue_only=True, **kw)
         drv.resume(K.BIG, 0)
@@ -464,7 +465,8 @@ def run_eval(run, it):
     settings. Compact: no per-pool detail (the command line has it). A yardstick only (module docs): its games are not
     written to the run's game log (`no_game_log`)."""
     c = run.cfg
-    if c['game'] != 'mtg_eoe':
+    from mtgz.az import layouts
+    if c['game'] not in layouts.EOE_GAMES:
         return None
     from zero import package
     from zero.run import model_path
@@ -472,7 +474,7 @@ def run_eval(run, it):
     seat = run.nn_seat('m', c['eval_sims'])
     evs = {'m': run.evaluator(model_path(run.run, it))}
     player = Player(seat, evs, threads=c['threads'], groups=c['groups'], max_steps=c['max_steps'],
-                    sparse=bool(c.get('sparse')), conc=c['conc'], check=lambda: run.check('real decks'))
+                    sparse=bool(c.get('sparse')), conc=c['conc'], check=lambda: run.check('real decks'), game=c['game'])
     extra, kw = {}, {}
     if bname == RUN_EVALUATOR:
         (path, sha), kw['k'] = run_evaluator(run, it)
@@ -515,13 +517,15 @@ def net_player(ckpt, cfg, sims, device, threads, groups):
     from zero.infer import NetEvaluator
     from zero.net import load
     from zero.run import Run
+    from mtgz.az import layouts
     seat = Run.nn_seat(SimpleNamespace(cfg=cfg), 'net', sims)
-    m, _ = load(ckpt, device, game='mtg_eoe')
+    game = layouts.checkpoint_eoe_game(ckpt)
+    m, _ = load(ckpt, device, game=game)
     ev = NetEvaluator(m, device)
     return Player(seat, {'net': ev}, threads=threads, groups=groups, max_steps=cfg['max_steps'],
                   sparse=bool(cfg.get('sparse')) and device != 'cpu', conc=cfg.get('conc'),
                   describe={'checkpoint': os.path.abspath(ckpt), 'sims': sims, 'device': device,
-                            'seat': 'the run\'s evaluation seat (zero.run.Run.nn_seat)'})
+                            'seat': 'the run\'s evaluation seat (zero.run.Run.nn_seat)'}, game=game)
 
 
 def heuristic_player(threads, max_steps=20_000):
@@ -568,7 +572,8 @@ def main(argv=None):
     outs = []
     for ck in a.checkpoints:
         cfg, found = run_config(ck)
-        if cfg['game'] != 'mtg_eoe':
+        from mtgz.az import layouts
+        if cfg['game'] not in layouts.EOE_GAMES:
             raise SystemExit(f'{ck}: game {cfg["game"]!r}, not mtg_eoe')
         sims = a.sims or cfg['eval_sims']
         player = net_player(ck, cfg, sims, a.device, a.threads, a.groups)

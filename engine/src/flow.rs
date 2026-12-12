@@ -567,11 +567,21 @@ impl Game {
         let pl = &self.players[p as usize];
         if !pl.kept {
             match self.answer.take() {
-                Some(Choice::Yes) => self.players[p as usize].mulligan_declared = true,
-                Some(_) => self.players[p as usize].kept = true,
+                Some(Choice::Yes) => {
+                    self.players[p as usize].mulligan_declared = true;
+                    let n = self.players[p as usize].mulligans as i64 + 1;
+                    self.hist_player(crate::history::HistKind::Mulligan, p, n, 0);
+                }
+                Some(_) => {
+                    self.players[p as usize].kept = true;
+                    let n = self.players[p as usize].mulligans as i64;
+                    self.hist_player(crate::history::HistKind::Keep, p, n, 0);
+                }
                 None => {
                     if pl.mulligans >= self.spec.hand_size {
                         self.players[p as usize].kept = true;
+                        let n = self.players[p as usize].mulligans as i64;
+                        self.hist_player(crate::history::HistKind::Keep, p, n, 0);
                     } else {
                         let opts = vec![
                             Opt { action: act::PASS, choice: Choice::Pass },
@@ -603,6 +613,7 @@ impl Game {
             pl.mulligans += 1;
             let hand = pl.hand.clone();
             for c in hand {
+                self.hist_cause = Some((c, crate::history::cause::MULLIGAN));
                 self.move_card(c, Zone::Library, Pos::Top);
             }
             self.shuffle_library(p);
@@ -622,6 +633,7 @@ impl Game {
     fn mulligan_bottom(&mut self, p: PlayerId, left: u8) {
         if let Some(Choice::Card(c)) = self.answer.take() {
             self.scramble(p, &[], true, false); // a private choice (ENGINE.md 10)
+            self.hist_cause = Some((c, crate::history::cause::MULLIGAN));
             self.move_card(c, Zone::Library, Pos::Bottom);
             if left > 1 {
                 self.agenda.push(Task::MulliganBottom { p, left: left - 1 });
@@ -697,6 +709,7 @@ impl Game {
         self.turn.after_combat = Step::Main2;
         self.turn.step = Step::Untap;
         let n = self.turn.number;
+        self.hist_player(crate::history::HistKind::Turn, next, 0, 0);
         for pl in &mut self.players {
             pl.attacked_with.clear();
             pl.draw_step_draws = 0;
@@ -774,6 +787,17 @@ impl Game {
         let ap = self.turn.active;
         self.turn.priority = ap;
         self.turn.passes = 0;
+        // (The history's phase markers, ENGINE.md 284: the beginning phase is the turn's entry.)
+        let phase = match self.turn.step {
+            Step::Main1 => Some(crate::history::phase::MAIN1),
+            Step::BeginCombat => Some(crate::history::phase::COMBAT),
+            Step::Main2 => Some(crate::history::phase::MAIN2),
+            Step::End => Some(crate::history::phase::ENDING),
+            _ => None,
+        };
+        if let Some(ph) = phase {
+            self.hist_player(crate::history::HistKind::Phase, ap, 0, ph);
+        }
         match self.turn.step {
             Step::Setup => unreachable!("setup is not a step"),
             Step::Untap => {

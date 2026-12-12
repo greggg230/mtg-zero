@@ -33,7 +33,7 @@ def acks(fake):
 
 def test_every_mtg_game_declares_the_hook_and_the_draft_does_not():
     pkg = A.PACKAGE
-    assert set(pkg.id_games) == {'mtg', 'mtg_v7', 'mtg_eoe'} == set(pkg.specs) - {'team_draft'}
+    assert set(pkg.id_games) == {'mtg', 'mtg_v8', 'mtg_v7', 'mtg_eoe', 'mtg_eoe_v6'} == set(pkg.specs) - {'team_draft'}
     # (every game the engine module registers is one of the package's, or zero-core's toy)
     with open(os.path.join(ROOT, 'py', 'src', 'lib.rs'), encoding='utf-8') as f:
         src = f.read()

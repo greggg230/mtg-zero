@@ -59,6 +59,11 @@ class RowExact:
         from zero.net import TokenNet
         if not isinstance(model, TokenNet):
             raise TypeError(f'RowExact: a token network (zero.net.TokenNet), not {type(model).__name__}')
+        if model.tails or model.option_pointers:
+            # (it reads a row's head alone: a network of variable-length rows - the EoE layout 7's game history,
+            # docs/ENGINE.md 284 - would answer without its tail; the usual evaluator takes them)
+            raise ValueError('RowExact: a network of variable-length rows (tail tokens or option pointers: '
+                             f"{[s['name'] for s in (model.segs[j] for j in model.tails)]}); use the usual evaluator")
         self.device = torch.device(device)
         # (default: 512 rows on CUDA - fewer, bigger graph launches: measured 39k rows/s against 27k at 256 and 13k at
         # 64 on the shared RTX 5090; 16 on the CPU, where a short chunk's padding costs)

@@ -226,7 +226,9 @@ fn mtg_eoe_is_mtg_on_the_eoe_table() {
                 // (`mtg_eoe`'s layout v6 encoding, and the v7 row's head of the same game: its v6
                 // projection is that encoding, ENGINE.md 125; the Cavern block is zero.)
                 let mut xb = vec![0.0; encode::NUM_FEATURES_V6];
-                a.encode(v, &mut xb);
+                // (the EoE layout 7's head: layout 6's encoding, ENGINE.md 284)
+                let mut tb = zero_search::tail::TailBuf::new(<MtgEoeAz as SearchGame>::TAILS);
+                a.encode_row(v, &mut xb, &mut tb);
                 let xa = engine::az::tail_encode::Row::of_az(&b, v).head;
                 assert_eq!(xa.len(), NUM_FEATURES);
                 assert!(encode::v6_projection().iter().zip(&xb).all(|(&j, &y)| xa[j] == y), "seed {seed}: the encodings differ");
@@ -270,4 +272,41 @@ fn a_shared_card_takes_its_eoe_identity_on_the_eoe_table() {
     assert_eq!(identity::eoe_registry()[ie], n);
     assert_eq!(identity::cube_names()[ic], n);
     assert_ne!(ie, ic);
+}
+
+/// The EoE layout 7 (ENGINE.md 284, the game `mtg_eoe`): `mtgz/az/layout_eoe7.json` = `encode::layout_json_eoe7`
+/// (MTGZ_WRITE_LAYOUT=1 rewrites it): `layout_eoe.json` (layout 6, the game `mtg_eoe_v6`) with the same features,
+/// segments, bags and globals, then the game history's three tail-only gated segments (ids 11-13, `TAILS_EOE7`), a row
+/// limit, version 7 - so a layout 6 network widens onto it exactly (the new segments' gates 0).
+#[test]
+fn eoe_layout7_is_checked_in_and_widens_layout6_exactly() {
+    use engine::az::eoe::MtgEoeV6Az;
+    let want = encode::layout_json_eoe7(CardDb::eoe());
+    let path = manifest().join("../mtgz/az/layout_eoe7.json");
+    if std::env::var("MTGZ_WRITE_LAYOUT").is_ok_and(|v| v == "1") {
+        std::fs::write(&path, &want).unwrap();
+    }
+    let have = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+    assert!(have == want, "{} differs from encode::layout_json_eoe7 (MTGZ_WRITE_LAYOUT=1 cargo test -p engine --test misc_suite eoe_net::eoe_layout7)", path.display());
+    let j6: serde_json::Value = serde_json::from_str(&encode::layout_json(CardDb::eoe())).unwrap();
+    let j7: serde_json::Value = serde_json::from_str(&want).unwrap();
+    assert_eq!((j7["name"].as_str(), j7["version"].as_u64()), (Some("eoe"), Some(7)));
+    for k in ["features", "vocab", "bags", "globals", "cards"] {
+        assert_eq!(j6[k], j7[k], "{k}");
+    }
+    let (s6, s7) = (j6["segments"].as_array().unwrap(), j7["segments"].as_array().unwrap());
+    assert_eq!(s7[..11], s6[..], "layout 6's segments, unchanged");
+    assert!(s6.iter().all(|s| s.get("tail").is_none()), "layout 6 has no tail");
+    let names: Vec<&str> = s7[11..].iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["history", "history_items", "history_relations"]);
+    for (t, s) in engine::az::tail_encode::TAILS_EOE7.iter().zip(&s7[11..]) {
+        assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["gate"].as_bool()), (Some(0), Some(true), Some(true)));
+        assert_eq!((t.name, t.width), (s["name"].as_str().unwrap(), s["width"].as_u64().unwrap() as usize));
+        assert_eq!(&s7[t.seg as usize], s);
+    }
+    assert_eq!(j7["max_row_tokens"].as_u64(), Some(engine::az::tail_encode::MAX_ROW_TOKENS_HISTORY as u64));
+    assert!(j7.get("option_pointers").is_none());
+    assert_eq!(<MtgEoeAz as SearchGame>::TAILS, &engine::az::tail_encode::TAILS_EOE7[..]);
+    assert!(<MtgEoeV6Az as SearchGame>::TAILS.is_empty());
+    assert_eq!(<MtgEoeV6Az as SearchGame>::NAME, "mtg_eoe_v6");
 }

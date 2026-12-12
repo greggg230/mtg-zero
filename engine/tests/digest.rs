@@ -35,7 +35,9 @@
 //! (b63f643e97a30a61, main c3abdb8a and 64c86cc2) while every v6 float of layout v7 is
 //! v6's (ENGINE.md 125). `DIGEST_ENCODING=v7` hashes layout v7's whole row (the game `mtg_v7`'s:
 //! head, tail tokens, overrides): layout v7's recorded full digest (9473f7debc4bceb3, main e445ba27)
-//! while v8 only adds segments (ENGINE.md 236). The recorded file is layout v8's full digest (ENGINE.md 236).
+//! while v8 only adds segments (ENGINE.md 236). `DIGEST_ENCODING=v8` hashes layout v8's whole row (the game `mtg_v8`'s):
+//! layout v8's recorded full digest (5a09242cf4f2cbab, main 7e7382af) while v9 only adds the game history's segments
+//! (ENGINE.md 284). The recorded file is layout v9's full digest (ENGINE.md 284).
 //!
 //! `DIGEST_IDS=choices` (ENGINE.md 65.11): an id-agnostic trace of the same
 //! games, to compare across a change that renames action ids and nothing
@@ -202,10 +204,14 @@ fn hash_encoding(h: &mut H, g: &Game, buf: &mut [f32]) {
         return;
     }
     let Some(viewer) = g.to_move() else { return };
-    // Layout v8's whole row (ENGINE.md 236: v7's, ENGINE.md 125, and v8's segments): the head, the tail, the
-    // overrides; `DIGEST_ENCODING=v7` (and the projections below): layout v7's row (the game `mtg`'s).
-    let v8 = std::env::var("DIGEST_ENCODING").is_err();
-    let row = engine::az::tail_encode::Row::of_layout(g, viewer, v8);
+    // Layout v9's whole row (ENGINE.md 284: v8's, ENGINE.md 236, and the game history's segments): the head, the
+    // tail, the overrides; `DIGEST_ENCODING=v8`: layout v8's row (the game `mtg_v8`'s); `DIGEST_ENCODING=v7` (and the
+    // projections below): layout v7's row (the game `mtg_v7`'s).
+    let row = match std::env::var("DIGEST_ENCODING").as_deref() {
+        Err(_) => engine::az::tail_encode::Row::of_v9(g, viewer),
+        Ok("v8") => engine::az::tail_encode::Row::of_layout(g, viewer, true),
+        Ok(_) => engine::az::tail_encode::Row::of_layout(g, viewer, false),
+    };
     buf.copy_from_slice(&row.head);
     let mut x = H::new();
     // `DIGEST_ENCODING=v4`: hash the layout v4 part of each encoding (the
@@ -353,7 +359,7 @@ fn behaviour_digests() {
     if let Ok(p) = std::env::var("DIGEST_LINES") {
         std::fs::write(&p, lines.join("\n") + "\n").unwrap();
     }
-    if std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "0" || v == "v4" || v == "v5" || v == "v6" || v == "v7") || by_choice() {
+    if std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "0" || v == "v4" || v == "v5" || v == "v6" || v == "v7" || v == "v8") || by_choice() {
         return;
     }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/digests.txt");

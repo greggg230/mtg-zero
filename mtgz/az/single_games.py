@@ -44,10 +44,19 @@ def mtg_v7(spec):
     return id_games('mtg_v7', spec)
 
 
+def mtg_v8(spec):
+    return id_games('mtg_v8', spec)
+
+
 def mtg_eoe(spec):
     return id_games('mtg_eoe', spec)
 
 
+def mtg_eoe_v6(spec):
+    return id_games('mtg_eoe_v6', spec)
+
+
 # (`GamePackage(id_games=...)`: every game of `mtg`'s rules; `team_draft` is left out on purpose)
-ID_GAMES = {'mtg': 'mtgz.az.single_games:mtg', 'mtg_v7': 'mtgz.az.single_games:mtg_v7',
-            'mtg_eoe': 'mtgz.az.single_games:mtg_eoe'}
+ID_GAMES = {'mtg': 'mtgz.az.single_games:mtg', 'mtg_v8': 'mtgz.az.single_games:mtg_v8',
+            'mtg_v7': 'mtgz.az.single_games:mtg_v7', 'mtg_eoe': 'mtgz.az.single_games:mtg_eoe',
+            'mtg_eoe_v6': 'mtgz.az.single_games:mtg_eoe_v6'}

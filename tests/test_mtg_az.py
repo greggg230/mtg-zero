@@ -24,11 +24,13 @@ def nf():
 
 def test_engine_module_registers_the_games():
     from mtgz import _engine as E
-    assert G.engine() is E and E.game_names() == ['toy', 'mtg_v7', 'team_draft', 'mtg_eoe', 'mtg']
-    assert G.info('mtg')['num_features'] == 56384 and G.info('mtg')['num_actions'] == 1024   # layout v8: v7's head (ENGINE.md 236)
+    assert G.engine() is E and E.game_names() == ['toy', 'mtg_v7', 'team_draft', 'mtg_eoe_v6', 'mtg_eoe', 'mtg_v8', 'mtg']
+    assert G.info('mtg')['num_features'] == 56384 and G.info('mtg')['num_actions'] == 1024   # layout v9: v7's head (ENGINE.md 284)
+    assert G.info('mtg_v8')['num_features'] == 56384                                       # layout v8 (ENGINE.md 236)
     info = G.info('mtg_v7')
     assert info['num_actions'] == 1024 and info['num_features'] == 56384      # layout v7 (ENGINE.md 125)
-    assert G.info('mtg_eoe')['num_features'] == 44212                        # mtg_eoe: layout v6 (ENGINE.md 100.5)
+    assert G.info('mtg_eoe')['num_features'] == 44212                        # mtg_eoe: layout 6's head + history (ENGINE.md 284)
+    assert G.info('mtg_eoe_v6')['num_features'] == 44212                     # mtg_eoe_v6: layout v6 (ENGINE.md 100.5)
     assert info['min_players'] == info['max_players'] == 2
     assert info['bots'] == ['random', 'heuristic']
 
@@ -395,7 +397,7 @@ def _eval_one(ev, row, legal, to_move, v, tail_widths):
 
 def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
     """ENGINE.md 236: a layout v7 token network (the game `mtg`; random weights, its policy heads too) widened
-    onto layout v8 (the game `mtg`: `zero.net.widen`, tools/fork_run.py's route) computes exactly what it
+    onto layout v8 (the game `mtg_v8` since layout v9, ENGINE.md 284: `zero.net.widen`, tools/fork_run.py's route) computes exactly what it
     computed. On the same states, played in lockstep in both games (the cube's random decks and the Delver
     mirror), eager on the CPU:
     * on every v7 row (the v7 network's input) the widened network's priors, value and margin are the v7
@@ -413,7 +415,7 @@ def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
     from zero import rows as R
     from zero.infer import NetEvaluator
     from zero.net import EncodingMismatch, TokenNet, check_encoding, encoding_mismatch, save, load, widen
-    info7, info8 = G.info('mtg_v7'), G.info('mtg')
+    info7, info8 = G.info('mtg_v7'), G.info('mtg_v8')
     torch.manual_seed(7)
     old = TokenNet(info7['num_features'], info7['num_actions'], A.LAYOUT, d=64, layers=2, heads=4, ff=128, game='mtg_v7').eval()
     with torch.no_grad():
@@ -422,18 +424,18 @@ def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
             lin.bias.normal_(0, 0.3)
     check_encoding(old.config, 'mtg_v7')
     with pytest.raises(EncodingMismatch):
-        check_encoding(old.config, 'mtg')
+        check_encoding(old.config, 'mtg_v8')
     new = widen(old, info8['num_features'], info8['num_actions'], layout=A.LAYOUT_V8)
     from zero import package
-    package.set_game(new.config, 'mtg')               # (fork_run's: the name with game_layout 8, ENGINE.md 236.9)
-    assert new.config['layout']['version'] == 8 and encoding_mismatch(new.config, 'mtg') is None
+    package.set_game(new.config, 'mtg_v8')            # (fork_run's: the name with game_layout 8, ENGINE.md 236.9)
+    assert new.config['layout']['version'] == 8 and encoding_mismatch(new.config, 'mtg_v8') is None
     g8 = new.gates()
     assert {k: g8[k] for k in ('payment', 'pay_options', 'lki', 'lki_spells', 'lki_relations', 'find_groups')} == dict.fromkeys(
         ('payment', 'pay_options', 'lki', 'lki_spells', 'lki_relations', 'find_groups'), 0.0)
     assert all(g8[k] == v for k, v in old.gates().items())
     p = str(tmp_path / 'v8.pt')
     save(new, p)
-    load(p, game='mtg')
+    load(p, game='mtg_v8')
     eo, en = NetEvaluator(old, graphs=False), NetEvaluator(new, graphs=False)
     w7, w8 = R.layout_tails(old.config['layout']), R.layout_tails(new.config['layout'])
     E = G.engine()
@@ -443,7 +445,7 @@ def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
     specs = [SPEC, decklists.mirror_spec(decklists.IZZET_DELVER, max_turns=60)]
     for si, spec in enumerate(specs):
         for seed in range(3):
-            a, b = E.Game('mtg_v7', spec, 2, seed), E.Game('mtg', spec, 2, seed)
+            a, b = E.Game('mtg_v7', spec, 2, seed), E.Game('mtg_v8', spec, 2, seed)
             k = 0
             while not a.over and k < 400:
                 legal = np.asarray(a.legal(), np.int64)
@@ -479,6 +481,111 @@ def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
           f'worst |diff| {worst:.3g}')
     assert seen['same row'] > 50 and seen['v8 tokens'] > 20 and seen['v8 overrides'] > 0, seen
     assert all(x[5] > 0 or x[6] > 0 for x in differ), [x for x in differ if not (x[5] or x[6])][:10]
+    assert worst <= 1e-6, worst
+
+
+def _eval_row(ev, model, row, legal, to_move, v):
+    """`ev`'s priors, value and margin on one row (eager, a batch of one; ENGINE.md 284): its tail for a network with
+    tail segments, its pointer overrides for one with option pointers."""
+    from zero import rows as R
+    x, t, o, tok = row
+    acts = legal if v == to_move else np.zeros(0, np.int64)
+    off = np.array([0, len(acts)], np.int64)
+    n = np.full(1, 2, np.int64)
+    tail = ov = None
+    if getattr(model, 'tails', None):
+        tail = R.Tail(np.array([0, len(t['t_seg'])], np.int64), np.asarray(t['t_seg'], np.uint16),
+                      np.asarray(t['t_slot'], np.uint32), np.asarray(t['t_val'], np.float32),
+                      R.layout_tails(model.config['layout']))
+    else:
+        assert len(t['t_seg']) == 0
+    if getattr(model, 'option_pointers', False):
+        ov = R.Overrides(np.array([0, len(o)], np.int64), o, tok)
+    return ev.evaluate(np.asarray(x, np.float32)[None], n, off, acts, None, tail, ov)
+
+
+@pytest.mark.parametrize('old_game, new_game', [('mtg_v8', 'mtg'), ('mtg_eoe_v6', 'mtg_eoe')])
+def test_a_network_widened_onto_the_history_layout_answers_as_before(tmp_path, old_game, new_game):
+    """ENGINE.md 284: a layout v8 token network (the game `mtg_v8`) widened onto layout v9 (`mtg`), and an EoE layout 6
+    network (`mtg_eoe_v6`) widened onto the EoE layout 7 (`mtg_eoe`) - random weights, policy heads too; zero.net.widen,
+    tools/fork_run.py's route - compute what they computed. On the same states played in lockstep in both games (the
+    cube and the Delver mirror; EoE sealed), eager on the CPU:
+    * on every old row the widened network's priors, value and margin are the old network's bit for bit;
+    * on the new rows (every one holds history tokens: the game's first entries are the play/draw choice and the
+      keeps) the history weighs exactly 0 (gates 0) and the answers are the old network's to float32 rounding (zero-core
+      docs/az.md 43.8; ENGINE.md 236.1), |diff| <= 1e-6.
+    The history's three segments are appended gated at exactly 0; the old head and segments map one to one. The old
+    network stays its game's (the encoding guard), refused by the new game until widened."""
+    import torch
+    import mtgz.az as A
+    from mtgz.az import decklists
+    from zero import package
+    from zero.infer import NetEvaluator
+    from zero.net import EncodingMismatch, TokenNet, check_encoding, encoding_mismatch, save, load, widen
+    layouts = {'mtg_v8': A.LAYOUT_V8, 'mtg': A.LAYOUT_V9, 'mtg_eoe_v6': A.LAYOUT_EOE, 'mtg_eoe': A.LAYOUT_EOE7}
+    io, inn = G.info(old_game), G.info(new_game)
+    torch.manual_seed(284)
+    old = TokenNet(io['num_features'], io['num_actions'], layouts[old_game], d=64, layers=2, heads=4, ff=128,
+                   game=old_game).eval()
+    with torch.no_grad():
+        for lin in (old.gen, old.ptr):
+            lin.weight.normal_(0, 0.3)
+            lin.bias.normal_(0, 0.3)
+    check_encoding(old.config, old_game)
+    with pytest.raises(EncodingMismatch):
+        check_encoding(old.config, new_game)
+    new = widen(old, inn['num_features'], inn['num_actions'], layout=layouts[new_game])
+    package.set_game(new.config, new_game)            # (fork_run's: the name with its game_layout, 9 or 7)
+    assert new.config['game_layout'] == {'mtg': 9, 'mtg_eoe': 7}[new_game]
+    assert encoding_mismatch(new.config, new_game) is None
+    gates = new.gates()
+    hist = ('history', 'history_items', 'history_relations')
+    assert {k: gates[k] for k in hist} == dict.fromkeys(hist, 0.0)
+    assert all(gates[k] == v for k, v in old.gates().items())
+    p = str(tmp_path / 'new.pt')
+    save(new, p)
+    load(p, game=new_game)
+    eo, en = NetEvaluator(old, graphs=False), NetEvaluator(new, graphs=False)
+    E = G.engine()
+    rng = np.random.default_rng(284)
+    specs = ([A.SPEC_EOE] if new_game == 'mtg_eoe'
+             else [SPEC, decklists.mirror_spec(decklists.IZZET_DELVER, max_turns=60)])
+    rows, hist_tokens, differ = 0, 0, []
+    none = (np.zeros(0, np.int32), np.zeros(0, np.int64))
+    hist_ids = [i for i, s in enumerate(new.config['layout']['segments']) if s['name'] in hist]
+    assert len(hist_ids) == 3
+    for si, spec in enumerate(specs):
+        for seed in range(2):
+            a, b = E.Game(old_game, spec, 2, seed), E.Game(new_game, spec, 2, seed)
+            k = 0
+            while not a.over and k < 300:
+                legal = np.asarray(a.legal(), np.int64)
+                assert legal.tolist() == list(b.legal())
+                if k % 3 == 0:
+                    for v in range(2):
+                        xa, ta = a.encode_row(v)
+                        xb, tb = b.encode_row(v)
+                        mine = v == a.to_move and getattr(old, 'option_pointers', False)
+                        oa = a.option_overrides(v) if mine else none
+                        ob = b.option_overrides(v) if mine else none
+                        rows += 1
+                        hist_tokens += int(np.sum(np.isin(np.asarray(tb['t_seg']), hist_ids)))
+                        ra = _eval_row(eo, old, (xa, ta, *oa), legal, a.to_move, v)
+                        rb = _eval_row(en, new, (xb, tb, *ob), legal, b.to_move, v)
+                        rc = _eval_row(en, new, (xa, ta, *oa), legal, a.to_move, v)
+                        for name, u, w, z in zip(('priors', 'value', 'margin'), ra[:3], rb[:3], rc[:3]):
+                            assert np.array_equal(np.asarray(u), np.asarray(z)), (si, seed, k, v, name, 'the old row')
+                            d = float(np.max(np.abs(np.asarray(u, np.float64) - np.asarray(w, np.float64)), initial=0.0))
+                            if d:
+                                differ.append(d)
+                x = int(legal[rng.integers(len(legal))])
+                a.step(x)
+                b.step(x)
+                k += 1
+    worst = max(differ, default=0.0)
+    print(f'widen {old_game} -> {new_game}: {rows} rows, {hist_tokens} history tokens; answers not bit for bit '
+          f'{len(differ)} of {3 * rows}, worst |diff| {worst:.3g}')
+    assert rows > 100 and hist_tokens > 5 * rows, (rows, hist_tokens)
     assert worst <= 1e-6, worst
 
 
@@ -660,7 +767,8 @@ def test_old_runs_stay_layout_v7_and_new_runs_are_layout_v8(tmp_path):
     preset's `mtg` never lends it a layout record - its game's layout is v7 and its checkpoint loads; loading that
     checkpoint as `mtg` is refused (the encoding guard), and so is moving the run by `--game-layout 8`. A new run of the same
     preset is `mtg` with `game_layout` 8, layout v8, and its networks record it. A tool loads a checkpoint as the game it
-    records (`mtgz.az.layouts`) and refuses a second layout in one process."""
+    records (`mtgz.az.layouts`) and refuses a second layout in one process. Since layout v9 (ENGINE.md 284) `mtg` is layout
+    v9 (`game_layout` 9) and what recorded `mtg` with `game_layout` 8 reads as `mtg_v8` (the alias's revisions)."""
     import os
     import torch
     import mtgz.az as A
@@ -668,11 +776,13 @@ def test_old_runs_stay_layout_v7_and_new_runs_are_layout_v8(tmp_path):
     from zero import package
     from zero.net import EncodingMismatch, TokenNet, check_checkpoint, make_net, save
     assert A.PACKAGE.game == 'mtg' and L.GAME == 'mtg' and L.GAME_V7 == 'mtg_v7'
-    assert A.PACKAGE.game_aliases == {'mtg': {'layout': 8, 'before': 'mtg_v7'}}
+    assert A.PACKAGE.game_aliases == {'mtg': {'layout': 9, 'before': 'mtg_v7', 'revisions': {8: 'mtg_v8'}},
+                                      'mtg_eoe': {'layout': 7, 'before': 'mtg_eoe_v6'}}
     mtg_presets = [p for p in A.PRESETS.values() if p.get('game') in L.GAMES]
     assert mtg_presets and all(p['game'] == 'mtg' and 'game_layout' not in p for p in mtg_presets)
-    assert package.active().tokens_of('mtg_v7')['version'] == 7 and package.active().tokens_of('mtg')['version'] == 8
-    assert len(G.info('mtg_v7')['tails']) == 21 and len(G.info('mtg')['tails']) == 27
+    assert package.active().tokens_of('mtg_v7')['version'] == 7 and package.active().tokens_of('mtg_v8')['version'] == 8
+    assert package.active().tokens_of('mtg')['version'] == 9
+    assert len(G.info('mtg_v7')['tails']) == 21 and len(G.info('mtg_v8')['tails']) == 27 and len(G.info('mtg')['tails']) == 30
     info = G.info('mtg_v7')
     torch.manual_seed(1)
     old = TokenNet(info['num_features'], info['num_actions'], A.LAYOUT, d=16, layers=1, heads=2, ff=32, game='mtg_v7').eval()
@@ -699,13 +809,13 @@ def test_old_runs_stay_layout_v7_and_new_runs_are_layout_v8(tmp_path):
     with pytest.raises(EncodingMismatch):
         check_checkpoint(ck, 'mtg')
     moved = run.resolve_config(run.parse(['--run', str(run_dir), '--game-layout', '8']), saved)
-    assert moved['game'] == 'mtg'
+    assert moved['game'] == 'mtg_v8'
     with pytest.raises(EncodingMismatch):
         check_checkpoint(ck, moved['game'])          # (a layout move is a fork, never a resume)
     new = run.resolve_config(run.parse(['--run', str(tmp_path / 'new-run'), '--preset', 'delver-mirror']), {})
-    assert (new['game'], new['game_layout']) == ('mtg', 8) and package.active().tokens_of(new['game'])['version'] == 8
+    assert (new['game'], new['game_layout']) == ('mtg', 9) and package.active().tokens_of(new['game'])['version'] == 9
     net8 = make_net(G.info('mtg'), 'mtg', 'tokens', 16, 1, heads=2)
-    assert (net8.config['game'], net8.config['game_layout']) == ('mtg', 8)
+    assert (net8.config['game'], net8.config['game_layout']) == ('mtg', 9)
     ck8 = str(tmp_path / 'v8.pt')
     save(net8, ck8, {'iter': 0})
     assert L.checkpoint_game(ck8) == 'mtg'
@@ -714,10 +824,11 @@ def test_old_runs_stay_layout_v7_and_new_runs_are_layout_v8(tmp_path):
     assert L.checkpoint_game(ck) == 'mtg_v7'
     m, _ = L.load(ck)
     assert L.model_game(m) == 'mtg_v7' and L.record_game({}) == 'mtg_v7' and L.record_game({'game': 'mtg'}) == 'mtg_v7'
-    assert L.record_game({'game': 'mtg', 'game_layout': 8}) == 'mtg' and L.record_game({'game': 'mtg_v7'}) == 'mtg_v7'
-    assert L.stamp('mtg') == {'game': 'mtg', 'game_layout': 8} and L.stamp('mtg_v7') == {'game': 'mtg_v7'}
+    assert L.record_game({'game': 'mtg', 'game_layout': 8}) == 'mtg_v8' and L.record_game({'game': 'mtg_v7'}) == 'mtg_v7'
+    assert L.record_game({'game': 'mtg', 'game_layout': 9}) == 'mtg' and L.record_game({'game': 'mtg_v8'}) == 'mtg_v8'
+    assert L.stamp('mtg') == {'game': 'mtg', 'game_layout': 9} and L.stamp('mtg_v7') == {'game': 'mtg_v7'}
     with pytest.raises(package.GameAliasError):
-        L.record_game({'game': 'mtg', 'game_layout': 9})
+        L.record_game({'game': 'mtg', 'game_layout': 10})
     L._USED = None
     try:
         L.use('mtg_v7')

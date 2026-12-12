@@ -233,14 +233,18 @@ def evaluate(parsed, o, cand, n_decks):
 
 
 def row_select(select, shard, ctx):
-    """zero-core's row selector hook (`GamePackage.row_selectors['mtg']`, docs/az.md 76): the shard's rows the
+    """zero-core's row selector hook (`GamePackage.row_selectors` of the MTG games, docs/az.md 76): the shard's rows the
     selector takes (module docstring). Raises (ValueError) on a key or deck it does not know, a shard of another
     spec, and any row it cannot decide."""
     mg = metagame_of(ctx.get('config'))
     parsed = parse(select, mg)
     meta = ctx.get('meta') or {}
-    if meta.get('game', 'mtg') != 'mtg':
-        raise ValueError(f'shard {shard}: game {meta.get("game")!r} (the MTG row selector reads game mtg)')
+    # (any MTG layout's shard - v7 `mtg_v7`, v8 `mtg_v8`, v9 `mtg`, docs/ENGINE.md 284: the bags it reads are the head's,
+    # alike in all three; a shard without a game is an old `mtg` run's)
+    from mtgz.az import MTG_GAMES, layouts
+    game = layouts.record_game(meta) if 'game' in meta else 'mtg'
+    if game not in MTG_GAMES:
+        raise ValueError(f'shard {shard}: game {meta.get("game")!r} (the MTG row selector reads the games {MTG_GAMES})')
     bags = ShardBags(shard)
     N = bags.N
     out = np.zeros(N, bool)

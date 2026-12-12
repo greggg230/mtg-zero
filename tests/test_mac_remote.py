@@ -134,7 +134,7 @@ def test_a_resolver_mirror_is_evaluated_after_the_same_check(tmp_path):
     from zero.net import save
     from zero.run import DEFAULTS, PRESETS, Run, model_path
     rc = resolver_config(first_start(dict(DEFAULTS, **PRESETS['team_draft-smoke'])))
-    assert rc['game'] == 'mtg' and rc['game_layout'] == 8 and rc['resolver'] == '' and rc['eval_remote'] == ''
+    assert rc['game'] == 'mtg' and rc['game_layout'] == 9 and rc['resolver'] == '' and rc['eval_remote'] == ''
     mirror = tmp_path / 'mtgz-remote' / 'td.resolver'
     (mirror / 'models').mkdir(parents=True)
     cfg = dict(rc, eval_games=2, eval_random_games=2, ref_games=2, elo_games=2)
@@ -200,7 +200,7 @@ def test_a_remote_eoe_evaluation_logs_its_games(tmp_path):
     from zero.run import DEFAULTS, PRESETS, Run, model_path
     assert package.active().remote_eval_files_of('mtg_eoe', 1) == ['games/eval-iter_0001-*.jsonl']
     assert package.active().remote_eval_files_of('mtg', 1) == []
-    cfg = dict(DEFAULTS, **PRESETS['eoe-smoke'])
+    cfg = first_start(dict(DEFAULTS, **PRESETS['eoe-smoke']))
     cfg.update(eval_games=2, eval_random_games=2, ref_games=2, elo_games=2, elo_paired=1, elo_opponents=1, threads=2)
     mirror = tmp_path / 'mtgz-remote' / 'eoe'
     (mirror / 'models').mkdir(parents=True)
@@ -277,8 +277,9 @@ def test_a_selfplay_worker_refuses_other_code(tmp_path):
 
 def first_start(cfg):
     """`cfg` (DEFAULTS + a preset) as a run's first start writes it, and so its mirrors (zero.run.resolve_run_game:
-    each game the name's current revision with its layout record - `mtg` layout 8). A mirror config naming `mtg`
-    without a record is a run's of before layout v8, the game `mtg_v7` (zero-core docs/az.md 73.2)."""
+    each game the name's current revision with its layout record - `mtg` layout 9, `mtg_eoe` layout 7). A mirror config
+    naming `mtg` without a record is a run's of before layout v8, the game `mtg_v7`, and `mtg_eoe` without one a run's
+    of before the game history, `mtg_eoe_v6` (zero-core docs/az.md 73.2, docs/ENGINE.md 284)."""
     from zero.run import resolve_run_game
     return resolve_run_game(cfg, {}, {})
 
@@ -341,10 +342,11 @@ def test_a_worker_plays_mtg(tmp_path, mode):
         if mode == 'matches':
             for k in range(3):
                 send(cmd='enqueue', tag=f'7/{k}', spec=json.dumps(dict(json.loads(SPEC_BO3), seed=100 + k)))
-            wait_for(lambda e: sum(x['ev'] == 'row' for x in events) >= 3, 600)    # in any order
+            # (in any order; ~7x the time of layout v8's rows since the game history, ENGINE.md 284.6)
+            wait_for(lambda e: sum(x['ev'] == 'row' for x in events) >= 3, 2400)
         else:
             send(cmd='cap', n=3)
-            wait_for(lambda e: sum(x.get('n', 0) for x in events if x['ev'] == 'fin') >= 2, 600)
+            wait_for(lambda e: sum(x.get('n', 0) for x in events if x['ev'] == 'fin') >= 2, 2400)
             fin = sum(x.get('n', 0) for x in events if x['ev'] == 'fin')
             send(cmd='accept', iter=1, n=fin)       # the run's answer: these count for its iteration
         send(cmd='end', iter=1)

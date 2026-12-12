@@ -85,11 +85,22 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_v7.js
 # segments' gates exactly 0).
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_v8.json'), encoding='utf-8') as _f:
     LAYOUT_V8 = json.load(_f)
-# (the games of `mtg`'s rules and identity space: v8's rows, the default, and v7's, the compatibility layout)
-MTG_GAMES = ('mtg', 'mtg_v7')
-# zero-core's game alias (docs/az.md 73, ENGINE.md 236.9): the game `mtg` is layout revision 8; a run config, network
-# config, graph, shard, records header, farm job or record naming `mtg` without a layout record is `mtg_v7`
-GAME_ALIASES = {'mtg': {'layout': 8, 'before': 'mtg_v7'}}
+# Layout v9 (ENGINE.md 284, the user's decision of 2026-12-11) is the game `mtg` from now on: layout v8's rows plus the
+# whole game's public history, one token per entry since the game began (three tail-only gated segments: `history`,
+# `history_items`, `history_relations`; uncapped). Layout v8 is the game `mtg_v8`: every run, checkpoint and record
+# made since layout v8 names `mtg` with `game_layout` 8, which zero-core's alias revisions (docs/az.md 73.3) resolve to
+# `mtg_v8`, byte for byte as before. A v8 run moves by `python tools/fork_run.py <checkpoint> <new run> --game mtg`
+# (the history's gates exactly 0).
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_v9.json'), encoding='utf-8') as _f:
+    LAYOUT_V9 = json.load(_f)
+# (the games of `mtg`'s rules and identity space: v9's rows, the default, and v8's and v7's, the compatibility layouts)
+MTG_GAMES = ('mtg', 'mtg_v8', 'mtg_v7')
+# zero-core's game alias (docs/az.md 73, 73.3; ENGINE.md 236.9, 284): the game `mtg` is layout revision 9; a record
+# naming `mtg` with layout record 8 is `mtg_v8`, and without one `mtg_v7`. The game `mtg_eoe` is the EoE layout 7 (layout
+# 6 plus the history, ENGINE.md 284); a record naming `mtg_eoe` without a layout record (every EoE run, checkpoint and
+# record made before it: EoE run 3 among them) is `mtg_eoe_v6`, the EoE layout 6, exactly as before.
+GAME_ALIASES = {'mtg': {'layout': 9, 'before': 'mtg_v7', 'revisions': {8: 'mtg_v8'}},
+                'mtg_eoe': {'layout': 7, 'before': 'mtg_eoe_v6'}}
 # The team draft's objects (DESIGN.md 2.3.5, docs/ENGINE.md 41, 47: layout draft_v2, the pack and pool
 # slots and 13 bags; `id_actions`: a slot scores its card's identity, the pick or adding it to the deck
 # next, zero-core's TokenNet since M6 part 3, ENGINE.md 45)
@@ -414,6 +425,13 @@ PRESETS['legacy-pair-bo3-varied-smoke'] = dict(dict(PRESETS['mtg-smoke'], **_DEL
 # finished game's decks, modes and result go to the run's game log (<run>/games/, mtgz.sealed.games).
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_eoe.json'), encoding='utf-8') as _f:
     LAYOUT_EOE = json.load(_f)
+# The EoE layout 7 (ENGINE.md 284): layout 6's head and the game history's three tail-only gated segments - the game
+# `mtg_eoe` from now on; layout 6 is `mtg_eoe_v6` (the alias above), and a layout 6 network widens onto 7 exactly
+# (`python tools/fork_run.py <checkpoint> <new run> --game mtg_eoe`).
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_eoe7.json'), encoding='utf-8') as _f:
+    LAYOUT_EOE7 = json.load(_f)
+# (the EoE games: layout 7, the default, and layout 6, the compatibility layout)
+EOE_GAMES = ('mtg_eoe', 'mtg_eoe_v6')
 SPEC_EOE = ('{"sealed": {"set": "eoe", "collation": "arena", "best_share": 0.5}, "max_turns": 60, "eval_decks": 64, '
             '"eval_seed": 1}')
 EVAL_SPEC_EOE = eval_spec(SPEC_EOE)
@@ -490,8 +508,11 @@ PRESETS['eoe-2e-smoke'] = dict(PRESETS['eoe-smoke'], spec=json.dumps(dict(json.l
 # presets, mtg-1 and mtg-2-mlp, layout v6's, are refused on v7 at the start: an MLP takes no tail tokens, R4.)
 # Layout v8 (ENGINE.md 236) is every MTG preset's: `game='mtg'` - a new run records `game_layout` 8 at its first start (a
 # run made before saved `mtg` without one: it stays `mtg_v7`, zero.run's resolve_run_game; presets never set game_layout).
+# Layout v9 (ENGINE.md 284: v8 plus the game history) the same way: a new `mtg` run records `game_layout` 9, a new
+# `mtg_eoe` run 7 (EoE's layout with the history, whose tail tokens need sparse shards too; a run made before saved
+# `mtg_eoe` without a record and stays `mtg_eoe_v6`).
 for _p in PRESETS.values():
-    if _p.get('game') in MTG_GAMES:
+    if _p.get('game') in MTG_GAMES + EOE_GAMES:
         _p['shard_sparse'] = 1
 
 # a rented GPU box's self-play settings (tools/vast.py, docs/ENGINE.md 97): one worker process, CUDA inference with
@@ -562,9 +583,14 @@ PACKAGE = register(GamePackage(
                  {'name': 'deck', 'width': 1024, 'loss': 'multinomial'}],
          'mtg_v7': [{'name': 'belief', 'width': 1024, 'loss': 'multinomial'},
                     {'name': 'deck', 'width': 1024, 'loss': 'multinomial'}],
+         'mtg_v8': [{'name': 'belief', 'width': 1024, 'loss': 'multinomial'},
+                    {'name': 'deck', 'width': 1024, 'loss': 'multinomial'}],
          'mtg_eoe': [{'name': 'belief', 'width': 1024, 'loss': 'multinomial'},
-                     {'name': 'deck', 'width': 1024, 'loss': 'multinomial'}]},
-    replay_aux={'mtg': 'mtgz.az.belief:render', 'mtg_v7': 'mtgz.az.belief:render', 'mtg_eoe': 'mtgz.az.belief:render_eoe'},
+                     {'name': 'deck', 'width': 1024, 'loss': 'multinomial'}],
+         'mtg_eoe_v6': [{'name': 'belief', 'width': 1024, 'loss': 'multinomial'},
+                        {'name': 'deck', 'width': 1024, 'loss': 'multinomial'}]},
+    replay_aux={'mtg': 'mtgz.az.belief:render', 'mtg_v8': 'mtgz.az.belief:render', 'mtg_v7': 'mtgz.az.belief:render',
+                'mtg_eoe': 'mtgz.az.belief:render_eoe', 'mtg_eoe_v6': 'mtgz.az.belief:render_eoe'},
     # the deck readers (zero-core docs/az.md 36, docs/ENGINE.md 102.4, 105.5): a small branch of the network
     # over the declared bags and globals predicts the `deck` target and feeds the trunk (run settings
     # reader_deck 1 with aux_deck_w > 0; off by default); `mtg_eoe`'s reads the EoE space's identities
@@ -574,7 +600,8 @@ PACKAGE = register(GamePackage(
     # `mtg_eoe`'s two other yardsticks, in this order (docs/ENGINE.md 126): the deck-choice evaluation (112.5,
     # mtgz.sealed.rolling; deckchoice_eval_games 0 = off: it answers None) and the win % against real decks (113)
     evals={'team_draft': 'mtgz.az.human_picks:EVALS',
-           'mtg_eoe': {'deckchoice': 'mtgz.sealed.rolling:deckchoice_eval', 'real_decks': 'mtgz.sealed.realdecks:run_eval'}},
+           'mtg_eoe': {'deckchoice': 'mtgz.sealed.rolling:deckchoice_eval', 'real_decks': 'mtgz.sealed.realdecks:run_eval'},
+           'mtg_eoe_v6': {'deckchoice': 'mtgz.sealed.rolling:deckchoice_eval', 'real_decks': 'mtgz.sealed.realdecks:run_eval'}},
     # win % against real players' decks (docs/ENGINE.md 113, mtgz.sealed.realdecks): an EoE run's extra evaluation, a
     # yardstick only (never a training signal, deck choice, evaluator target, model selection or best.pt), OFF by
     # default; real_decks_every N > 0 runs it on the evaluated iterations that are multiples of N (zero-core docs/az.md
@@ -583,7 +610,7 @@ PACKAGE = register(GamePackage(
     evals_every={'real_decks': 'real_decks_every'},
     # the game log of a remote evaluation (docs/ENGINE.md 109): the evaluating process on the remote logs the games
     # it plays to the mirror (mtgz.az.mac.eval_log), and zero.remote copies the files into the run's games/
-    remote_eval_files={'mtg_eoe': [REMOTE_EVAL_LOG]},
+    remote_eval_files={'mtg_eoe': [REMOTE_EVAL_LOG], 'mtg_eoe_v6': [REMOTE_EVAL_LOG]},
     # the deck choice by the evaluator, retrained inside the run (docs/ENGINE.md 112, zero-core docs/az.md 40): the
     # package's run settings (evaluator_every 0 and deckchoice_eval_games 0: off), each self-play phase's spec naming
     # the run's newest evaluator version, the deck-choice evaluation (a yardstick: None when off) and its evaluator
@@ -609,25 +636,30 @@ PACKAGE = register(GamePackage(
     # zero.h2h's farm backend (docs/ENGINE.md 217, zero-core docs/az.md 69): `python -m mtgz.az.h2h` plays on zero-farm
     # when the farm can play exactly the match (--backend auto, the default), else here - decided before any game
     h2h_backend='mtgz.az.h2h_farm:BACKEND',
-    # `mtg` = layout v8; `mtg` without a layout record (everything made before it) = `mtg_v7` (ENGINE.md 236.9)
+    # `mtg` = layout v9; `mtg` with layout record 8 = `mtg_v8`; `mtg` without a layout record (everything made before
+    # layout v8) = `mtg_v7` (ENGINE.md 236.9, 284); `mtg_eoe` = the EoE layout 7, without a layout record `mtg_eoe_v6`
     game_aliases=GAME_ALIASES,
-    selfplay_specs={'mtg_eoe': 'mtgz.sealed.rolling:selfplay_spec', 'mtg': 'mtgz.az.decklists:selfplay_spec',
+    selfplay_specs={'mtg_eoe': 'mtgz.sealed.rolling:selfplay_spec', 'mtg_eoe_v6': 'mtgz.sealed.rolling:selfplay_spec',
+                    'mtg': 'mtgz.az.decklists:selfplay_spec', 'mtg_v8': 'mtgz.az.decklists:selfplay_spec',
                     'mtg_v7': 'mtgz.az.decklists:selfplay_spec'},
     # a multi-source distillation's row selector (zero-core docs/az.md 76, docs/ENGINE.md 239.1): a metagame run's
     # rows by the acting player's deck and the pairing ({"actor"}, {"pairing"}, {"not_pairing"}), read exactly from
     # each row's bags (mtgz.az.rowselect)
-    row_selectors={'mtg': 'mtgz.az.rowselect:row_select', 'mtg_v7': 'mtgz.az.rowselect:row_select'},
+    row_selectors={'mtg': 'mtgz.az.rowselect:row_select', 'mtg_v8': 'mtgz.az.rowselect:row_select',
+                   'mtg_v7': 'mtgz.az.rowselect:row_select'},
     # the single games of one game id (zero-core docs/az.md 82, docs/ENGINE.md 256): 1 for a best-of-one spec, asked of
     # the engine; a best-of-three match is counted from its record's episodes (`game_episodes`) or not at all
     id_games=single_games.ID_GAMES,
-    remote_eval_inputs={'mtg_eoe': 'mtgz.sealed.rolling:remote_eval_inputs'},
+    remote_eval_inputs={'mtg_eoe': 'mtgz.sealed.rolling:remote_eval_inputs', 'mtg_eoe_v6': 'mtgz.sealed.rolling:remote_eval_inputs'},
     # the farm's spec of an EoE deck choice by an evaluator (docs/ENGINE.md 279, zero-core docs/az.md 87): the export's
     # path replaced by its content address, the file shipped in each gen's reference set
-    spec_assets={'mtg_eoe': 'mtgz.sealed.assets:farm_spec'},
-    specs={'mtg': SPEC, 'mtg_v7': SPEC, 'team_draft': SPEC_DRAFT, 'mtg_eoe': SPEC_EOE}, dashboard_port=5340, hub_id='mtg_zero',
+    spec_assets={'mtg_eoe': 'mtgz.sealed.assets:farm_spec', 'mtg_eoe_v6': 'mtgz.sealed.assets:farm_spec'},
+    specs={'mtg': SPEC, 'mtg_v8': SPEC, 'mtg_v7': SPEC, 'team_draft': SPEC_DRAFT, 'mtg_eoe': SPEC_EOE, 'mtg_eoe_v6': SPEC_EOE},
+    dashboard_port=5340, hub_id='mtg_zero',
     env_prefix='MTGZ', presets=PRESETS,
-    tokens={'mtg': LAYOUT_V8, 'mtg_v7': LAYOUT, 'team_draft': LAYOUT_DRAFT, 'mtg_eoe': LAYOUT_EOE},
-    eval_specs={'mtg': eval_spec, 'mtg_v7': eval_spec, 'mtg_eoe': eval_spec},
+    tokens={'mtg': LAYOUT_V9, 'mtg_v8': LAYOUT_V8, 'mtg_v7': LAYOUT, 'team_draft': LAYOUT_DRAFT, 'mtg_eoe': LAYOUT_EOE7,
+            'mtg_eoe_v6': LAYOUT_EOE},
+    eval_specs={'mtg': eval_spec, 'mtg_v8': eval_spec, 'mtg_v7': eval_spec, 'mtg_eoe': eval_spec, 'mtg_eoe_v6': eval_spec},
     # remote evaluation (run setting eval_remote='mac', zero.remote; docs/ENGINE.md 44): the MacBook
     # (M4 Max, 16 cores, no CUDA) evaluates with exactly the run's code: its checkout
     # ~/mtg-zero-wt/run-<sha12> of the commit of the run's checkout (`bash tools/mac.sh

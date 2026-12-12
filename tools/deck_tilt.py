@@ -38,14 +38,14 @@ def low_priority(threads):
         pass
 
 
-def positions(spec, n, seed):
+def positions(spec, n, seed, game='mtg_eoe'):
     """`n` (game, viewer) positions of random play: turn 3 or later, one every ~20 decisions, at most 6 a game."""
     from zero.games import engine
     E = engine()
     rng = np.random.default_rng(seed)
     out, s = [], 0
     while len(out) < n:
-        g = E.Game('mtg_eoe', spec, 2, seed * 1000 + s)
+        g = E.Game(game, spec, 2, seed * 1000 + s)
         s += 1
         taken = 0
         while not g.over and len(out) < n and taken < 6:
@@ -72,12 +72,14 @@ def cmd_deals(a):
     from zero.infer import NetEvaluator
     from zero.net import load
     low_priority(a.torch_threads)
-    m, _ = load(a.model, 'cpu', game='mtg_eoe')
+    from mtgz.az import layouts
+    game = layouts.checkpoint_eoe_game(a.model)   # (layout 6 or the EoE layout 7, ENGINE.md 284)
+    m, _ = load(a.model, 'cpu', game=game)
     ev = NetEvaluator(m, 'cpu')
     spec = a.spec or json.loads(open(os.path.join(os.path.dirname(os.path.dirname(a.model)), 'config.json')).read())['spec']
     # (one set of positions per effective-sample-size floor: the same games, the spec's deck_tilt_ess differing)
     ess = [None] + list(a.ess)
-    pos = {e: positions(spec if e is None else json.dumps(dict(json.loads(spec), deck_tilt_ess=e)), a.positions, a.seed)
+    pos = {e: positions(spec if e is None else json.dumps(dict(json.loads(spec), deck_tilt_ess=e)), a.positions, a.seed, game)
            for e in ess}
     arms = [('untilted', None, 0.0, None)] + [(f'{src}, tilt {t:g}', src, t, None) for src in ('flat', 'head', 'reader')
                                               for t in a.tilts]

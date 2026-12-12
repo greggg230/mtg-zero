@@ -953,6 +953,14 @@ pub struct Game {
     /// are not kept; at each turn's start only the departures a reference of
     /// the public state still names stay (`Game::for_each_public_ref`).
     pub(crate) ref_lki: Vec<(ObjRef, DefId, u8)>,
+    /// The game's history: every public event since the game began (ENGINE.md 284; `history.rs`). No
+    /// rule reads it; layout v9 and the EoE layout 7 encode it.
+    pub(crate) history: crate::history::HistLog,
+    /// Transients of the history (ENGINE.md 284): why the next move happens (`history::cause`), how the
+    /// next spell leaving the stack by a move leaves it (`history::leave`, +1; 0: removed). Set and
+    /// consumed within one step.
+    pub(crate) hist_cause: Option<(CardIdx, u8)>,
+    pub(crate) hist_leave: u8,
     /// Last known power of the objects that left the battlefield (CR 608.2h):
     /// (slot, its `inc` on the battlefield, its power as it left; an amount,
     /// the game aborts past `num::AMOUNT_MAX`). Every departure of this turn
@@ -1450,6 +1458,9 @@ impl Game {
             lki_qualities: Vec::new(),
             lki_toughness: Vec::new(),
             ref_lki: Vec::new(),
+            history: Default::default(),
+            hist_cause: None,
+            hist_leave: 0,
             lki_power: Vec::new(),
             loyalty: Vec::new(),
             pool_restr: Vec::new(),
@@ -2326,6 +2337,7 @@ impl Game {
         self.token_slot_made(idx);
         self.note(|g| format!("P{controller} creates a {} token", g.name(idx)));
         self.entering_tapped = tapped;
+        self.hist_cause = Some((idx, crate::history::cause::TOKEN));
         self.put_onto_battlefield(idx, controller);
         idx
     }
@@ -2468,8 +2480,13 @@ impl Game {
     /// A life total changes by `-n` (CR 119.3; no bound, 119): exact within
     /// +-`num::AMOUNT_MAX`, past it the game ends aborted (ENGINE.md 100.7).
     fn sub_life(&mut self, p: PlayerId, n: crate::num::Wide) {
+        let before = self.players[p as usize].life;
         let l = self.players[p as usize].life as crate::num::Wide - n;
         self.players[p as usize].life = self.exact(l, "a life total");
+        let d = self.players[p as usize].life as i64 - before as i64;
+        if d != 0 {
+            self.hist_player(crate::history::HistKind::Life, p, d, 0);
+        }
     }
 
     /// `p` gains control of permanent `c` (CR 613.1b; an effect without a
@@ -2687,6 +2704,11 @@ impl Game {
             if let Some(i) = self.stack.iter().position(|s| s.kind == StackKind::Spell { card: idx }) {
                 let item = self.stack.remove(i);
                 self.note_spell_lki(idx, &item);
+                let how = match std::mem::take(&mut self.hist_leave) {
+                    0 => crate::history::leave::REMOVED,
+                    k => k - 1,
+                };
+                self.hist_item_left(&item, how);
             }
         }
         if from == Zone::Battlefield {
@@ -2709,6 +2731,8 @@ impl Game {
         let stamp = ts;
         let turn = self.turn.number;
         let known_before = if from.is_hidden() { self.objs[idx.i()].known } else { 0b11 };
+        // (Who knew the card as it moved, for its history entry: `ref_lki`'s rule, and a hand's owner; ENGINE.md 284.)
+        let hist_known: u8;
         // What a stale reference to the object leaving shows (`ref_lki`,
         // ENGINE.md 156): everyone knew it if it was public, goes to a public
         // zone or is revealed waiting for a replacement choice (CR 616.1), or
@@ -2727,6 +2751,9 @@ impl Game {
             if known != 0 {
                 self.ref_lki.push((old, lki_def, known));
             }
+            // (A card seen as it moves - to a public zone - is known to all as of the event, whoever had lost track of
+            // which library card it was: `lost` concerns references to the object it was, not this entry.)
+            hist_known = if public { 0b11 } else { known | if to == Zone::Hand { 1 << owner } else { 0 } };
         }
         // (Counted exactly: a slot's `u32::MAX`th zone change aborts the
         // game, so no `ObjRef` aliases a newer object.)
@@ -2851,6 +2878,41 @@ impl Game {
         }
         let new = self.obj_ref(idx);
         self.note(|g| format!("{} {:?} -> {:?}", g.name(idx), from, to));
+        // The history's entry (ENGINE.md 284): the card, both zones, its identity for whoever knew it, the object it
+        // is now where that zone is public, the one it was where that zone was.
+        {
+            let mut e = self.hist_ev(crate::history::HistKind::Move);
+            e.how = match self.hist_cause.take() {
+                Some((c, k)) if c == idx => k,
+                _ => crate::history::cause::MOVED,
+            };
+            e.player = Some(owner);
+            e.player2 = Some(match to {
+                Zone::Battlefield | Zone::Stack | Zone::PhasedOut => self.objs[idx.i()].controller,
+                _ if matches!(from, Zone::Battlefield | Zone::Stack | Zone::PhasedOut) => old_controller,
+                _ => owner,
+            });
+            e.card = Some(idx);
+            let now_public = !self.hidden_obj(idx) && !matches!(to, Zone::Nowhere);
+            e.def = Some(if matches!(from, Zone::Battlefield | Zone::PhasedOut) && !now_public { lki_def } else { self.ident(idx) });
+            e.known = hist_known;
+            e.from = from;
+            e.to = to;
+            if to == Zone::Library {
+                e.place = Some(match pos {
+                    Pos::Top => 0,
+                    Pos::Bottom => u32::MAX,
+                    Pos::FromTop(n) => n,
+                });
+            }
+            if now_public {
+                e.obj = Some(new);
+            }
+            if !lki_hidden || matches!(from, Zone::Battlefield | Zone::PhasedOut) {
+                e.obj2 = Some(old);
+            }
+            self.hist(e);
+        }
         if adventure {
             self.on_adventure(new, old_controller);
         }
@@ -3189,6 +3251,7 @@ impl Game {
                 self.force_library_card(c, KEY_REVEAL, p);
                 self.reveal(c);
             }
+            self.hist_cause = Some((c, crate::history::cause::MILL));
             self.move_card(c, Zone::Graveyard, Pos::Top);
         }
         self.pile_moving = outer;
@@ -3474,6 +3537,7 @@ impl Game {
             self.note(|_| format!("P{p} draws from an empty library"));
             return None;
         };
+        self.hist_cause = Some((top, crate::history::cause::DRAW));
         self.move_card(top, Zone::Hand, Pos::Top);
         self.objs[top.i()].known |= 1 << p;
         let def = self.objs[top.i()].def;
@@ -3514,6 +3578,7 @@ impl Game {
     /// library" (ENGINE.md 10).
     pub(crate) fn shuffle_library(&mut self, p: PlayerId) {
         self.scramble(p, &[], false, true);
+        self.hist_player(crate::history::HistKind::Shuffle, p, 0, 0);
         let mut lib = std::mem::take(&mut self.players[p as usize].library);
         self.rng.shuffle(&mut lib);
         for &c in &lib {
@@ -3582,6 +3647,7 @@ impl Game {
     /// then a "discards" event.
     pub(crate) fn discard(&mut self, idx: CardIdx) {
         let owner = self.objs[idx.i()].owner;
+        self.hist_cause = Some((idx, crate::history::cause::DISCARD));
         let r = self.move_card(idx, Zone::Graveyard, Pos::Top);
         if self.objs[idx.i()].zone == Zone::Graveyard {
             self.discarded.push(r);
@@ -3602,6 +3668,7 @@ impl Game {
         }
         let r = self.obj_ref(idx);
         self.event(Event::obj(EventKind::IsSacrificed, r));
+        self.hist_cause = Some((idx, crate::history::cause::SACRIFICE));
         self.move_card(idx, Zone::Graveyard, Pos::Top);
     }
 
@@ -3641,8 +3708,11 @@ impl Game {
                 }
                 if src.infect {
                     // CR 702.90b: poison counters instead of life loss.
+                    let before = self.players[p as usize].poison;
                     let n = self.players[p as usize].poison as crate::num::Wide + amount;
                     self.players[p as usize].poison = self.exact_count(n, "poison counters");
+                    let d = self.players[p as usize].poison as i64 - before as i64;
+                    self.hist_player(crate::history::HistKind::PlayerCounters, p, d, 0);
                 } else {
                     // CR 120.3a: the player loses that much life.
                     self.sub_life(p, amount);
@@ -3714,6 +3784,25 @@ impl Game {
                     self.event(ev);
                 }
             }
+        }
+        // (ENGINE.md 284: after the results it had - life lost, counters, damage marked.)
+        {
+            let mut e = self.hist_ev(crate::history::HistKind::Damage);
+            e.how = self.combat_damage_now as u8;
+            e.player = Some(src.controller);
+            e.amount = amount.clamp(0, i64::MAX as crate::num::Wide) as i64;
+            if let Some(o) = src.obj {
+                e.obj = Some(o);
+                e.card = Some(o.idx);
+                e.def = self.ref_lki.iter().rev().find(|x| x.0 == o).map(|x| x.1).or(if self.live(o) { Some(self.ident(o.idx)) } else { None });
+                e.known = if e.def.is_some() && (self.live(o) && !self.hidden_obj(o.idx) || !self.live(o)) { 0b11 } else { 0 };
+            }
+            match t {
+                Target::Player(p) => e.player2 = Some(p),
+                Target::Obj(r) => e.obj2 = Some(r),
+                Target::Stack(_) => {}
+            }
+            self.hist(e);
         }
         if src.lifelink {
             self.gain_life(src.controller, amount);

@@ -86,9 +86,11 @@ def readers(hidden=256, enter='trunk', belief=False, path=PATH, path_v7=PATH_V7)
 
     def reader(inputs):
         return {'target': d['target'], 'inputs': inputs, 'hidden': hidden, 'enter': enter, 'belief': belief}
-    # (`mtg`, layout v8, ENGINE.md 236: layout v7's head, so `mtg_v7`'s reader)
-    return {'mtg': [reader([list(r) for r in d7['inputs']])], 'mtg_v7': [reader([list(r) for r in d7['inputs']])],
-            'mtg_eoe': [reader(eoe_inputs(path))]}
+    # (`mtg`, layout v9, and `mtg_v8`, layout v8, ENGINE.md 236, 284: layout v7's head, so `mtg_v7`'s reader; `mtg_eoe`,
+    # the EoE layout 7: layout 6's head, so `mtg_eoe_v6`'s)
+    r7 = [list(r) for r in d7['inputs']]
+    return {'mtg': [reader(r7)], 'mtg_v8': [reader(r7)], 'mtg_v7': [reader(r7)],
+            'mtg_eoe': [reader(eoe_inputs(path))], 'mtg_eoe_v6': [reader(eoe_inputs(path))]}
 
 
 READERS = readers()

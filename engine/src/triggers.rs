@@ -825,6 +825,7 @@ impl Game {
             spliced: Vec::new(),
         });
         self.note(|g| format!("trigger of {} goes on the stack", g.db.def(t.source_def).name));
+        self.hist_item_pushed(id, crate::history::item_kind::TRIGGERED);
         if ab.divide.is_some() {
             self.agenda.push(Task::Divide { id, step: crate::decision::NumberStep::FIRST }); // CR 603.3d, 601.2d
         }

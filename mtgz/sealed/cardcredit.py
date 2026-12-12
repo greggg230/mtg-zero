@@ -99,20 +99,26 @@ class Valuer:
     def __init__(self, checkpoint, device='cpu', batch=256):
         from zero.infer import NetEvaluator
         from zero.net import load
-        m, _ = load(checkpoint, device, game='mtg_eoe')
-        self.ev = NetEvaluator(m, device)
+        from mtgz.az import layouts
+        # (the EoE game the checkpoint records - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 284 -
+        # whose games the replays play and encode)
+        self.game = layouts.checkpoint_eoe_game(checkpoint)
+        m, _ = load(checkpoint, device, game=self.game)
+        self.model, self.ev = m, NetEvaluator(m, device)
         self.batch, self.rows, self.values = int(batch), [], {}
 
     def add(self, row):
-        self.rows.append(np.asarray(row, np.float32))
+        """`row`: an engine game's `encode_row(viewer)` (the history's tail tokens too, ENGINE.md 284)."""
+        self.rows.append(row)
         return len(self.values) + len(self.rows) - 1
 
     def run(self):
+        from mtgz.az import layouts
         base = len(self.values)
         for i in range(0, len(self.rows), self.batch):
-            x = np.stack(self.rows[i:i + self.batch])
+            x, kw = layouts.value_rows(self.model, self.rows[i:i + self.batch])
             b = x.shape[0]
-            _, val, _ = self.ev.evaluate(x, np.full(b, 2, np.int32), np.zeros(b + 1, np.int32), np.zeros(0, np.int32))
+            _, val, _ = self.ev.evaluate(x, np.full(b, 2, np.int32), np.zeros(b + 1, np.int32), np.zeros(0, np.int32), **kw)
             for j in range(b):
                 self.values[base + i + j] = float(val[j][0])
         self.rows = []
@@ -128,7 +134,7 @@ def credit_game(G, spec_json, g, valuer, include_opening=False, seats=(0, 1)):
         names.update(seat['deck'])
     ids = {v: k for k, v in GL_lookup(list(names)).items() if isinstance(v, int)}
     # pass 1: the draw steps (step index, drawer, cards, before the first turn?)
-    game = G.engine().Game('mtg_eoe', spec_json, 2, g['seed'])
+    game = G.engine().Game(valuer.game, spec_json, 2, g['seed'])
     steps = {}
     for i, a in enumerate(acts):
         t0 = game.rounds
@@ -138,7 +144,7 @@ def credit_game(G, spec_json, g, valuer, include_opening=False, seats=(0, 1)):
     ok = bool(game.over) and g['result'] is not None and [round(float(x), 4) for x in game.result()[:2]] == \
         [round(float(x), 4) for x in g['result']]
     # pass 2: the drawer's view before and after each draw step
-    game = G.engine().Game('mtg_eoe', spec_json, 2, g['seed'])
+    game = G.engine().Game(valuer.game, spec_json, 2, g['seed'])
     by_step = {}
     for (i, p), e in steps.items():
         if p in seats:
@@ -147,13 +153,13 @@ def credit_game(G, spec_json, g, valuer, include_opening=False, seats=(0, 1)):
     for i, a in enumerate(acts):
         # (every draw step, the hands before the first turn included: their change is reported apart)
         todo = by_step.get(i, [])
-        before = {p: valuer.add(game.encode(p)) for p, _ in todo}
+        before = {p: valuer.add(game.encode_row(p)) for p, _ in todo}
         game.step(a)
         for p, e in todo:
             if game.over:
                 after, term = None, float(game.result()[p])
             else:
-                after, term = valuer.add(game.encode(p)), None
+                after, term = valuer.add(game.encode_row(p)), None
             events.append(('opening' if e['opening'] else 'draw', len(e['cards']), e['cards'], before[p], after, term))
     return events, ok
 
