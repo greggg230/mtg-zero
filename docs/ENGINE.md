@@ -50598,3 +50598,169 @@ games): -9.1 +-1.1 -> -5.7 +-0.8 points (paired change +3.4 +-0.7); WU -9.5 -> -
 -5.3, UG -6.6 -> -2.9.
 
 A run that moves onto this build sees its "vs heuristic" evaluation step: the reference opponent plays better.
+
+
+## 285. The card floor: a share of chosen seats plays the evaluator's best deck holding a target card, drawn by its self-play coverage (`sealed.deck_choice.card_floor`; branch `feat/card-floor`, 2026-12-12)
+
+### 285.1 Why
+
+Run 3 (`eoe3`) measured, per card, how often a pool copy makes the deck (60,000 self-play seats of iterations ~569-590):
+median 26%, 69 of 315 cards under 10%, 22 under 5%. In the seats the deck evaluator chooses, many blue, artifact and
+Spacecraft cards are under 1% (Cerebral Download 0.2%, Mental Modulation 0.3%, Uthros Scanship 0.5%, Illvoi Light
+Jammer, Cryogen Relic, Station Monitor, Specimen Freighter about 1%). The network then hardly practises them and the
+evaluator hardly sees decks with them: their value stays unmeasured, so they stay unchosen - the colour floor's loop
+(282.1) at the level of cards. The colour floor does not reach this: a pair seat plays the evaluator's best build of
+its colours, and the best build still leaves these cards out. Two cards are in no deck at all, in any mode:
+**Infinite Guideline Station** (0 of 6,112 pool copies) and **Sliver Overlord** (0 of 739). Both cost {W}{U}{B}{R}{G}:
+the builder (101.2) builds mono or two-colour decks with at most a one-pip splash, and a spell is playable only when
+every coloured pip is payable (`pools::playable`), so no build can ever hold them (285.4).
+
+The fix keeps self-play practising every card, driven only by our own games (DESIGN.md 0: no human data; nothing about
+EoE in the rule, so any set works the same).
+
+### 285.2 What
+
+* **The key.** `"deck_choice": {..., "by": "evaluator", "card_floor": {"share": g, "target": 0.1, "counts":
+  {"<card>": [in decks, pool copies], ...}}}`. `share` g is a probability; 0 parses as off. `target` (default 0.1,
+  0 < t <= 1). `counts` optional. Only a deck choice by an evaluator takes it (a value choice with g > 0 is refused at
+  parse time). Off (absent or g = 0): no draw, `to_json` writes no key: every spec, digest and run unchanged.
+* **The draw** (`sealed::card_pick`, `DeckChoiceSpec::pick`, now also given the seat's pool). The explore draw, then the
+  colour floor's draw, each unchanged; a seat that is neither then draws u from the card floor's own generator
+  (`split64(seed ^ 0xCA2D_F100_0000 ^ p << 40)`). If u < g, the same generator draws a **target card** among the pool's
+  distinct cards (sorted), with probability proportional to its weight; the seat is a **card seat**. Shares of built
+  seats: explore e, pair (1 - e)f, card (1 - e)(1 - f)g, chosen (1 - e)(1 - f)(1 - g). Explore and pair seats, and the
+  chosen seats that stay chosen, play exactly the decks they play without the key.
+* **The weight** (`CardFloor::weight`): the card's **coverage deficit** max(0, target - coverage), coverage = in decks /
+  pool copies from `counts` (a card the counts lack: coverage 0). No counts at all: every card weighs 1 (a run's start).
+  A pool with no card under the target makes no card seat (the seat stays chosen). Why a deficit: the expected number
+  of times a card is targeted is about its pool copies x its weight / the pool's total, so a weight proportional to the
+  deficit sends the card seats where decks are missing, in proportion to how many are missing, and stops sending them
+  once a card reaches the target. 1/(coverage + eps) (the first design) also targets well-covered cards: with eps 0.05,
+  60% of its targets went to cards already over 10% (285.3). Plain f64 division and subtraction: the same bits on every
+  platform.
+* **The pick** (`EvalChoice::choose_card`). The seat's K candidates, plus `FORCED_BUILDS` = 8 builds with the target
+  forced in (`SealedSpec::forced_candidates`: `builder::build_forced` from `forced_rng(seed, p, i)`, generators of
+  their own), are scored by the evaluator; the seat plays the best of those that hold the target (its candidates that
+  hold it, and every forced build). Forced builds are candidates K..K+7. So the deck is the evaluator's best deck with
+  the card, not a random one, and a card the randomised builder rarely plays still gets 8 builds to choose from.
+* **The forced build** (`builder::build_forced`, ENGINE.md 101.2's rules with one card forced; `build` is
+  `build_core(.., None, ..)`, draw for draw as before). The colours (step 2) are restricted to the sets the card
+  belongs in (`forced_sets`): for a land, the sets holding a colour it makes or fetches (every set if it makes none);
+  for a spell, the sets that can cast it, or - when no mono or pair can (three colours or more) - the pairs sharing the
+  most colours with it (every pair for a five-colour card). Mono try, eligibility and softmax are as in `build`, among
+  those sets. A spell is placed first among the spells (before the splash's; it counts towards the curve caps); a land
+  joins the nonbasic lands and is kept first when they are cut. The splash's spells and nonland fixers are drawn from
+  the pool without that copy, so no copy is played twice. Deck + sideboard = the pool, 40 cards, always holding the card.
+* **Recording.** `SeatHow.mode = Mode::Card` (**`"card"`** in the game log) and `SeatHow.card` (the log's seat
+  `"card"`: the target's name), with `"candidate"` (K.. for a forced build), `"evaluator"` and `"score"` as a chosen
+  seat. `sealed_candidates` adds, when the spec has a card floor, `"card"` (the target or null) and `"forced"` (how many
+  builds follow the K candidates in `"candidates"`, 8 or 0).
+* **Readers.** `mtgz.sealed.games.check` expects mode `card` where the rebuilt candidates name a target, the same
+  target, and the logged candidate among the rebuilt ones (forced builds included). `mtgz.sealed.evaluator.MODES`
+  appends `'card'` (index 5). The evaluator trains on card seats like any seat: they are its only data on decks with
+  these cards. Readers that compare `chosen` against `explore` by exact mode pairs leave card seats out, as pair seats.
+* **The counts, from the run's own games** (`mtgz.sealed.cardfloor`). Over a window of self-play games (evaluation
+  games excluded), every built seat of any mode (what the network practises), its pool regenerated from its
+  `pool_seed` by the engine's generator: per card, its pool copies and how many of them the deck played. The rolling
+  retrain (112, 279, 280) computes them from its snapshot (game log and game records) over the newest
+  `evaluator_coverage_window` iterations (run setting, default 12: about 57,000 seats at run 3's 2,400 games, a few
+  hundred copies of the rarest mythic) and publishes `<run>/card_floor/v<b>.json` before it trains; `rolling.selfplay_spec`
+  writes the newest version's counts into the self-play spec (`used.jsonl`'s `card_floor` names it). Card seats count
+  too, so the loop corrects itself: a card lifted over the target stops being targeted. `python -m mtgz.sealed.cardfloor
+  table RUN --iter B --window 12` writes a version from a run's games (a run adopting the floor: its first version,
+  instead of every card alike until the first retrain).
+* **The counts travel inside the spec**, not as a farm asset (the design first suggested the deck evaluator's sha256
+  assets, 279). They are ~315 names with two integers (~12 KB), far under a definition's 1 MiB, with no path-like text
+  (zero-farm `check_no_paths`; card names have no `/`). So the farm worker, the game log's spec line, the game records
+  and every replay hold them, and nothing has to find a file: no asset store, no `register_evaluators`, no
+  `local_spec_line` step. The spec changes at each retrain anyway (the evaluator's address).
+* **Evaluation** drops the key like the colour floor (282.5): `MtgSpec::eval_json` and `mtgz.az.evaldecks.eval_spec`
+  remove `card_floor`, so Elo, the heuristic reference, the deck-choice evaluation and real decks keep playing the
+  evaluator's own pick and their series stay continuous.
+* **The hidden decklists' prior** records the share (`PriorChoice.card_floor`), not a model input (277.7). A deck with
+  an off-colour forced card is in the stated model's support through its "any" plan (every card's rate > 0).
+* **The farm.** `evaluator_coverage_window` is a `trainer` setting (package and worker `PACKAGE_SETTINGS`). A worker
+  built before this section refuses the key (an unknown `sealed.deck_choice` key), so a run adopting it needs a farm
+  release of this engine first. `tools/farm_compat.py` check 5 plays `eoe-2e-smoke` with `pair_floor` 0.5 and
+  `card_floor` {share 0.6, counts of three cards}: chosen, pair, card and explore seats, worker against Python remote.
+* **The fuzz.** `FUZZ_DECK_CHOICE_CARD=g` (with `FUZZ_DECK_CHOICE_BY`; counts from the JSON file
+  `FUZZ_DECK_CHOICE_CARD_COUNTS`, else none). Every seat is checked against the pick recomputed from the spec; a card
+  seat's target is its pool's draw, each forced build holds it, and the deck is the evaluator's best holding it (mode
+  `card`, target, sha256, score, candidate, colours). It prints the card seats and how many played a forced build, and
+  needs one in 100 games.
+
+### 285.3 What it does on run 3's pools
+
+The counts: iterations 585-596 of `eoe3`'s game log (its local games: 16,933 games, 33,866 seats): median coverage
+28.8%, 68 cards under 10%, 28 under 5%, never played: Infinite Guideline Station and Sliver Overlord. The deck choice
+of 2,000 games (4,000 seats, arena pools, `sealed_candidates`) on `eoe3`'s spec (K 32, explore 0.1, best_share 0.5,
+`pair_floor` 0.3) with its evaluator v0588, coverage over all seats:
+
+| card floor | card seats | of them a forced build | median | under 5% | under 10% | never |
+|---|---|---|---|---|---|---|
+| off | 0 | - | 26.8% | 27 | 63 | 2 |
+| 1/(c + 0.05), share 0.15 (first design) | 408 | 222 | 27.0% | 14 | 60 | 0 |
+| deficit, target 0.1, share 0.15 | 408 | 298 | 26.6% | 11 | 58 | 0 |
+| deficit, target 0.1, share 0.2 | 534 | 399 | 26.9% | 10 | 56 | 0 |
+| deficit, target 0.1, share 0.25 | 663 | 489 | 27.0% | 7 | 56 | 0 |
+| deficit, target 0.15, share 0.15 | 408 | 296 | 26.6% | 13 | 57 | 0 |
+
+Per card (off -> share 0.2): Cerebral Download 2.6% -> 4.6%, Station Monitor 4.5% -> 8.1%, Mental Modulation 4.9% ->
+7.2%, Uthros Scanship 4.6% -> 6.6%, Illvoi Light Jammer 5.1% -> 8.0%, Cryogen Relic 5.0% -> 8.2%, Specimen Freighter
+5.8% -> 8.2%, Infinite Guideline Station 0 -> 2.4%, Sliver Overlord 0 -> 2.1%; the mean of the 63 cards under 10%
+5.6% -> 7.2%. Chosen seats are the same decks as without the floor (only the seats that become card seats change), so
+the median does not move.
+
+The cards under 10% need about 0.59 more decks with them per seat to reach 10% (the sum of their deficits x copies);
+a card seat adds at most one, so the floor closes only part of that gap (at share 0.15 about a sixth, at 0.25 about a
+quarter, in this one-step measurement), and the retrain's counts move the targets as cards come up.
+
+**Recommended for run 3: `card_floor` {share 0.2, target 0.1}** with counts from its own games (the `table` command
+at the switch, then every retrain). About 13% of seats become card seats (three in four of them a forced build), the
+evaluator still picks 50% of all decks (from 63%), explore 10% and pair seats 27% unchanged. 0.15 if the user wants to stay
+closer to the evaluator's picks; 0.25 for more lift.
+
+### 285.4 The builder: why two cards were never built, and the nonbasic lands at 100%
+
+* **Five-colour cards.** Infinite Guideline Station and Sliver Overlord cost {W}{U}{B}{R}{G}. `pools::playable` needs
+  every coloured pip payable by the deck's colours, the builder plays one or two colours plus a splash spell with one
+  pip of a third, so they are never playable and never candidates. That is the builder's stated rule (101.2), not a
+  rules bug, and the default builder is unchanged (its digests too). The card floor's forced build is what fixes it:
+  such a card is played in the pairs sharing most of its colours (any pair), so self-play now sees decks with them
+  (about 2% of their pool copies at share 0.2) and the evaluator gets data on them.
+* **Nonbasic lands that make any colour are in every deck.** Command Bridge, Cascading Cataracts, Crystal Quarry,
+  Gemstone Caverns, Lotus Field, Mana Confluence, Meteor Crater, Plaza of Heroes, Power Depot, Reflecting Pool and
+  Sunken Citadel are played by 100% of the seats whose pool holds them. Step 5 plays every pool land that makes or
+  fetches a colour of the deck (`fixes`), and each of these has an ability that makes any colour (some only with a
+  luck counter, a five-mana activation or a chosen colour), so each always qualifies, up to min(9, lands - 7). Not a
+  bug by the rule, and not clearly wrong (each can make the deck's colours), so it is left as it is. But it is the
+  opposite blind spot: no deck ever leaves them out, so the evaluator cannot learn whether they are worth a slot (Lotus
+  Field sacrifices two lands; Crystal Quarry and Cascading Cataracts make coloured mana only for five). The card floor
+  cannot help (it forces cards in, never out). A later builder option could include such lands with a coin, as the
+  colourless-only land already is (half the time); it would change the EoE digests and is for the user to decide.
+
+### 285.5 Tests and gates
+
+* `engine/tests/deck_scorer.rs`: the key (parse, round trip, off = the JSON as before at share 0 or absent, refusals:
+  share, target, counts, an unknown card, an unknown key, without an evaluator); `card_pick` (the draw over distinct
+  cards in proportion to the deficits, a card at the target never drawn, a card the counts lack at full deficit, no
+  card seat when no pool card is under the target, the share, the seats apart); the forced build (40 pools x every
+  third card and both five-colour cards: deterministic, 40 cards, deck + sideboard = the pool, colours within
+  `forced_sets`, the card always in; the default builder never plays Infinite Guideline Station in 200 builds); a forced
+  land kept when the lands are cut (10-land decks, every nonbasic land of the set); the card seats in games for the
+  linear, set and pair kinds (explore, pair and chosen seats identical to the floor-off spec's, a card seat the
+  evaluator's best deck holding its target among its candidates and the forced builds, many from forced builds, 43
+  targets; share 1: every non-exploring seat a card seat); `sealed_candidates`' `"card"` and `"forced"`; the game log
+  with a card floor (mode `card`, the target named, the exact replay from the spec line); the evaluation spec drops it.
+* `tests/test_card_floor.py`: the bindings against the numpy reference scorer, driver games' log and `games.check`
+  (a card seat logged as chosen, or with another target, is found), the evaluation spec (package and engine), the
+  counts (`counts_of`: every built seat, decks within their pools; `window_games`: records by name, logs by time,
+  evaluation games out), `with_counts`, and `selfplay_spec` (no version: the spec's; a published version inlined from
+  the next phase, named in `used.jsonl` and said once; the retrain started with `--coverage-window`).
+* **Digests** unchanged: the builder's `build` is `build_core` with no forced card, draw for draw; `digest_formats` EoE
+  `850770566868ca33` (284.4's).
+* **The fuzz** with the field on: `FUZZ_POOL=sealed FUZZ_HIDDEN_DECKS=1 FUZZ_BEST_SHARE=0.5 FUZZ_DECK_CHOICE=32
+  FUZZ_DECK_CHOICE_BY=<eoe3's evaluator v0588> FUZZ_DECK_CHOICE_PAIR=0.3 FUZZ_DECK_CHOICE_CARD=0.3
+  FUZZ_DECK_CHOICE_CARD_COUNTS=<the counts of 285.3>`, 2,000 games (8 chunks of 250, release): passed, no rules check violated, 0 games skipped; 4,000 seats: 1,752 chosen, 1,068 pair, 783 card (577 of
+  them a forced build), 397 exploring. Each card seat checked (its target the draw, the forced builds holding it, the
+  evaluator's best among the decks holding it), and no other seat names a card.
