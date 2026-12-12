@@ -2347,6 +2347,18 @@ fn public_states_encode_apart() {
                 let w2 = (ps[j].apply)(&mut b, &mut Rng::new(stream))?;
                 let mut atoms = vec![k, j];
                 atoms.sort_unstable();
+                // (ENGINE.md 284.4: one perturbation can end the other's change - control of the turn
+                // shows the controller the controlled player's library cards, which ends a find group of
+                // them. A combination whose views are one of its perturbations' alone is that state, by
+                // that perturbation alone: so named, or a collision would blame the one that left no trace.)
+                let views = [public_view(&b, 0), public_view(&b, 1)];
+                for x in [k, j] {
+                    let mut c = a.clone();
+                    if (ps[x].apply)(&mut c, &mut Rng::new(stream)).is_some() && [public_view(&c, 0), public_view(&c, 1)] == views {
+                        atoms = vec![x];
+                        break;
+                    }
+                }
                 Some(state(&b, atoms, format!("{w1}; {w2}")))
             }));
             match r {

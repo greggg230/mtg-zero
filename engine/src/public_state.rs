@@ -1909,11 +1909,18 @@ pub fn perturbations() -> Vec<Perturbation> {
             s.cost_option ^= 1;
             Some(format!("{}", s.cost_option))
         })),
-        p!("a spell's mode is another", "StackItem.modes", |a, r| item(a, r, |s| {
-            let m = s.modes.first_mut()?;
-            *m ^= 1;
-            Some(format!("mode {m}"))
-        })),
+        p!("a spell's mode is another", "StackItem.modes", |a, r| {
+            // (Another of the ability's modes, none chosen already: the state stays one a
+            // game reaches. The flip `^ 1` first, as before; else the first other mode.)
+            let i = pick(&stack_slots(&a.g), r)?;
+            let n = a.g.item_ability(&a.g.stack[i]).and_then(|ar| a.g.db.ability(ar).modes.as_ref()).map_or(0, |m| m.list.len());
+            let s = &mut a.g.stack[i];
+            let m = *s.modes.first()?;
+            let free = |k: u8| (k as usize) < n && !s.modes.contains(&k);
+            let k = if free(m ^ 1) { m ^ 1 } else { (0..n as u8).find(|&k| free(k))? };
+            s.modes[0] = k;
+            Some(format!("stack item {} from the top: mode {k}", a.g.stack.len() - 1 - i))
+        }),
         p!("a trigger's amount is another", "StackItem.ev", |a, r| item(a, r, |s| {
             if !matches!(s.kind, StackKind::Ability { ability, .. } if matches!(ability.slot, AbilitySlot::Trigger(_))) {
                 return None;
@@ -2967,8 +2974,11 @@ pub fn known_gaps() -> Vec<KnownGap> {
     // every perturbation that adds a continuous effect to an object
     let effects: Vec<&'static str> = ps.iter().filter(|p| p.field == "Game.effects" && !group.contains(&p.name)).map(|p| p.name).collect();
     let protection: Vec<&'static str> = ps.iter().filter(|p| p.name.starts_with("a creature gains protection from ")).map(|p| p.name).collect();
-    // (A hand card promised to a delve is revealed too, so its v6 row is a learned card's: `alike`.)
-    let mut v7_facts: Vec<&'static str> = V7_FIXED.iter().copied().filter(|&x| x != "a hand card is promised to a delve").collect();
+    // (A hand card promised to a delve is revealed too, so its v6 row is a learned card's: `alike`. And
+    // `alone` with the other v7 facts: an opponent's card its viewer already knew - revealed before - has
+    // the same v6 row promised or not; layout v7 encodes the promise, `lk::K_DELVE_PROMISED`. ENGINE.md
+    // 284.4: first reached by the gate's EoE positions as the heuristic's targeting changed.)
+    let mut v7_facts: Vec<&'static str> = V7_FIXED.to_vec();
     // (Layout v6 lacks layout v8's facts too, ENGINE.md 236.)
     v7_facts.extend(v8_fixed());
     vec![
@@ -3065,7 +3075,8 @@ pub fn known_gaps() -> Vec<KnownGap> {
             decision: "encoding-options.md 2.8 (Fable review I3: mtg_eoe onto a layout with v7's facts)",
             layouts: V6,
             alone: v7_facts,
-            // (A hand card promised to a delve is revealed too: its v6 row is a learned card's.)
+            // (A hand card promised to a delve is revealed too: its v6 row is a learned card's - or, already
+            // known, its row as it was: `alone` too, above.)
             alike: vec!["a hand card is promised to a delve", "the other player learns a hand card"],
         },
         KnownGap {
