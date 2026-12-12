@@ -1130,6 +1130,8 @@ pub struct PriorChoice {
     pub explore: f64,
     /// The colour floor (ENGINE.md 282; recorded, not a model input either).
     pub pair_floor: f64,
+    /// The card floor's share (ENGINE.md 285; recorded, not a model input either; 0: none).
+    pub card_floor: f64,
     pub choice: super::sealed::EvalChoice,
 }
 
@@ -1170,7 +1172,13 @@ impl SealedPrior {
         let built = !matches!(s.seats[p as usize], super::sealed::SeatSource::Build { .. });
         match s.deck_choice.as_ref().filter(|c| c.seats[p as usize] && built) {
             Some(c) => match c.evaluator() {
-                Some(e) => base.with_choice(PriorChoice { k: c.k, explore: c.explore.0, pair_floor: c.pair_floor.0, choice: e.clone() }),
+                Some(e) => base.with_choice(PriorChoice {
+                    k: c.k,
+                    explore: c.explore.0,
+                    pair_floor: c.pair_floor.0,
+                    card_floor: c.card_floor.as_ref().map_or(0.0, |f| f.share.0),
+                    choice: e.clone(),
+                }),
                 None => base,
             },
             None => base,

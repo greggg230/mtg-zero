@@ -4,6 +4,9 @@
 //! prior of a choosing seat (its samples choose as the seat does), and the game log (the evaluator's sha256 and score
 //! beside the chosen deck; the game replays from its spec line). The colour floor (ENGINE.md 282, `pair_floor`): its
 //! key, its draws (the explore draw untouched, the pair seat the evaluator's best of a drawn colour set) and its log.
+//! The card floor (ENGINE.md 285, `card_floor`): its key, the target draw (by coverage weight), the builder's forced
+//! builds (the five-colour cards included), the card seat (the evaluator's best deck holding its target; explore and
+//! pair seats untouched), the candidates' JSON, the log and the evaluation spec.
 
 use engine::az::eoe::MtgEoeAz;
 use engine::az::hidden_decks::{check_sample, DeckPrior, DeckWant, SealedPrior};
@@ -300,11 +303,14 @@ fn the_prior_of_a_choosing_seat_chooses_as_the_seat_does() {
 #[test]
 fn the_game_log_records_the_evaluator_and_replays() {
     // (one test: the game log's sink is process-wide. ENGINE.md 282: the colour floor's pair seats too.)
-    the_game_log_of("", 4, 0);
-    the_game_log_of(r#", "pair_floor": 0.6"#, 8, 2);
+    the_game_log_of("", 4, 0, 0);
+    the_game_log_of(r#", "pair_floor": 0.6"#, 8, 2, 0);
+    // (ENGINE.md 285: the card floor's card seats - mode "card", the target named, a forced build's candidate K.. -
+    // replayed from the spec line, whose counts are part of it)
+    the_game_log_of(r#", "pair_floor": 0.2, "card_floor": {"share": 0.9, "eps": 0.1, "counts": {"Cerebral Download": [0, 50], "Lotus Field": [9, 10]}}"#, 12, 0, 4);
 }
 
-fn the_game_log_of(extra: &str, n: u64, min_pair: u32) {
+fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
     let dir = std::env::temp_dir().join(format!("mtgz-deck-scorer-log-{}-{}", std::process::id(), extra.len()));
     let path = dir.join("games.jsonl");
     let _ = std::fs::remove_dir_all(&dir);
@@ -330,16 +336,25 @@ fn the_game_log_of(extra: &str, n: u64, min_pair: u32) {
     assert_eq!(spec_line["sealed"]["deck_choice"]["evaluator_sha"], serde_json::json!(sha), "the spec line names the file and its sha256");
     let games: Vec<&serde_json::Value> = lines.iter().filter(|l| l.get("seats").is_some()).collect();
     assert_eq!(games.len() as u64, n);
-    let (mut chosen, mut pair) = (0, 0);
+    let (mut chosen, mut pair, mut card) = (0, 0, 0);
     for (seed, (l, how)) in games.iter().zip(&hows).enumerate() {
         for p in 0..2 {
             let h = how[p].unwrap();
             let seat = &l["seats"][p];
             assert_eq!(seat["mode"], h.mode.name());
             assert_eq!(seat["candidate"], serde_json::json!(h.candidate));
-            if h.mode == Mode::Chosen || h.mode == Mode::Pair {
+            match h.card {
+                Some(c) => {
+                    assert_eq!(h.mode, Mode::Card);
+                    assert_eq!(seat["card"], serde_json::json!(sealed::db().def(c).name), "the target named");
+                    assert!(seat["deck"].get(&sealed::db().def(c).name).is_some(), "the deck holds its target");
+                }
+                None => assert!(seat.get("card").is_none() && h.mode != Mode::Card),
+            }
+            if h.mode == Mode::Chosen || h.mode == Mode::Pair || h.mode == Mode::Card {
                 chosen += (h.mode == Mode::Chosen) as u32;
                 pair += (h.mode == Mode::Pair) as u32;
+                card += (h.mode == Mode::Card) as u32;
                 assert_eq!(seat["evaluator"], serde_json::json!(sha), "the evaluator's sha256 beside the chosen deck");
                 assert!((seat["score"].as_f64().unwrap() - f64::from_bits(h.score.unwrap())).abs() < 1e-12);
             } else {
@@ -363,8 +378,9 @@ fn the_game_log_of(extra: &str, n: u64, min_pair: u32) {
         assert!(r.to_move().is_none());
         assert_eq!(serde_json::json!([r.result()[0], r.result()[1]]), l["result"]);
     }
-    assert!(chosen >= 2 && pair >= min_pair, "{chosen} {pair}");
-    assert_eq!(spec_line["sealed"]["deck_choice"].get("pair_floor").is_some(), min_pair > 0, "the key only with a floor");
+    assert!(chosen >= 1 && pair >= min_pair && card >= min_card, "{chosen} {pair} {card}");
+    assert_eq!(spec_line["sealed"]["deck_choice"].get("pair_floor").is_some(), extra.contains("pair_floor"), "the key only with a floor");
+    assert_eq!(spec_line["sealed"]["deck_choice"].get("card_floor").is_some(), min_card > 0, "the key only with a floor");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -622,7 +638,7 @@ fn the_pair_floor_plays_the_evaluators_best_of_a_drawn_colour_set() {
                 let (cands, _) = sl.candidates(seed, p).unwrap().unwrap();
                 let colors: Vec<u8> = cands.iter().map(|c| c.colors).collect();
                 let scores: Vec<f64> = cands.iter().map(|c| sc.score(&c.deck).unwrap()).collect();
-                let pick = dc.pick(seed, p, &colors);
+                let pick = dc.pick(seed, p, &colors, &sl.pool_of(seed, p).unwrap().unwrap().0);
                 match pick {
                     SeatPick::Explore(j) => {
                         explored += 1;
@@ -654,6 +670,7 @@ fn the_pair_floor_plays_the_evaluators_best_of_a_drawn_colour_set() {
                         assert_eq!((o.m.how[p as usize], o.m.deck(p)), (a.m.how[p as usize], a.m.deck(p)));
                         assert_eq!(how.mode, Mode::Chosen);
                     }
+                    SeatPick::Card(_) => unreachable!("no card floor"),
                 }
             }
         }
@@ -720,4 +737,282 @@ fn the_evaluation_spec_drops_the_pair_floor() {
     assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
     let ev = MtgSpec::parse(&MtgSpec::eval_json(&json(&on)).unwrap()).unwrap();
     assert_eq!(ev.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().pair_floor.0, 0.0);
+}
+
+// ---- The card floor (ENGINE.md 285) ----
+
+fn id(name: &str) -> u16 {
+    sealed::db().expect_id(name).unwrap()
+}
+
+#[test]
+fn the_card_floor_key_parses_and_refuses() {
+    let s = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 0.15, "counts": {"Cerebral Download": [3, 100], "Mana Confluence": [40, 40]}}"#);
+    let sl = s.sealed.as_deref().unwrap();
+    let f = sl.deck_choice.as_ref().unwrap().card_floor.as_ref().unwrap();
+    assert_eq!((f.share.0, f.eps), (0.15, sealed::CARD_FLOOR_EPS));
+    let mut want = vec![(id("Cerebral Download"), 3, 100), (id("Mana Confluence"), 40, 40)];
+    want.sort_unstable();
+    assert_eq!(f.counts, want);
+    assert_eq!(SealedSpec::parse(&sl.to_json()).unwrap(), *sl, "the JSON round trip");
+    assert_eq!(sl.to_json()["deck_choice"]["card_floor"]["counts"]["Cerebral Download"], serde_json::json!([3, 100]));
+    // the weight: 1 / ((m + 1/2) / (n + 1) + eps); no counts: coverage 1/2
+    assert!((f.coverage(id("Cerebral Download")) - 3.5 / 101.0).abs() < 1e-15);
+    assert!((f.weight(id("Mana Confluence")) - 1.0 / (40.5 / 41.0 + 0.05)).abs() < 1e-12);
+    assert_eq!(f.coverage(id("Sliver Overlord")), 0.5);
+    // off (absent or share 0): the spec's JSON exactly as before the key
+    let off = choice_spec("set", 8, 0.1, "");
+    let zero = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 0, "counts": {"Lotus Field": [1, 2]}}"#);
+    assert!(off.sealed.as_deref().unwrap().to_json()["deck_choice"].get("card_floor").is_none());
+    assert_eq!(zero.sealed.as_deref().unwrap().to_json(), off.sealed.as_deref().unwrap().to_json());
+    assert_eq!(zero, off);
+    let path = data("scorer_set.json");
+    let refused = |cf: &str, what: &str| {
+        let dc = format!(r#"{{"by": "evaluator", "evaluator": "{path}", "card_floor": {cf}}}"#);
+        let e = MtgSpec::parse(&format!(r#"{{"sealed": {{"set": "eoe", "collation": "arena", "deck_choice": {dc}}}}}"#)).unwrap_err();
+        assert!(e.contains(what), "{cf}: {e}");
+    };
+    refused(r#"{"share": 1.5}"#, "card_floor.share must be a probability");
+    refused(r#"{"counts": {}}"#, "card_floor needs \"share\"");
+    refused(r#"{"share": 0.1, "eps": 0}"#, "card_floor.eps must be a number in (0, 1]");
+    refused(r#"{"share": 0.1, "eps": 2}"#, "card_floor.eps must be a number in (0, 1]");
+    refused(r#"{"share": 0.1, "counts": {"Lotus Field": [3, 2]}}"#, "must be [in decks, pool copies]");
+    refused(r#"{"share": 0.1, "counts": {"Lotus Field": [3]}}"#, "must be [in decks, pool copies]");
+    refused(r#"{"share": 0.1, "counts": {"No Such Card": [0, 2]}}"#, "card_floor.counts");
+    refused(r#"{"share": 0.1, "weights": {}}"#, "unknown sealed.deck_choice.card_floor key");
+    refused(r#"0.1"#, "card_floor must be an object");
+    let e = MtgSpec::parse(r#"{"sealed": {"set": "eoe", "collation": "arena", "deck_choice": {"k": 4, "card_floor": {"share": 0.2}}}}"#).unwrap_err();
+    assert!(e.contains("card_floor is the deck choice by an evaluator's"), "{e}");
+    // the value choice's share 0 is accepted (off)
+    MtgSpec::parse(r#"{"sealed": {"set": "eoe", "collation": "arena", "deck_choice": {"k": 4, "card_floor": {"share": 0}}}}"#).unwrap();
+}
+
+#[test]
+fn the_card_pick_draws_a_pool_card_by_its_coverage_weight() {
+    let s = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 1, "eps": 0.05, "counts": {"Cerebral Download": [0, 199], "Mana Confluence": [199, 199]}}"#);
+    let f = s.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().card_floor.clone().unwrap();
+    // a pool of three distinct cards, one in two copies: the draw is over distinct cards, by weight (not copies)
+    let (a, b, c) = (id("Cerebral Download"), id("Mana Confluence"), id("Lotus Field"));
+    let pool = [b, a, c, a];
+    let w = [f.weight(a), f.weight(b), f.weight(c)];
+    let tot: f64 = w.iter().sum();
+    let mut n = std::collections::BTreeMap::new();
+    let draws = 30_000u64;
+    for seed in 0..draws {
+        *n.entry(sealed::card_pick(seed, (seed % 2) as u8, &f, &pool).unwrap()).or_insert(0u64) += 1;
+    }
+    for (card, wi) in [a, b, c].iter().zip(w) {
+        let got = *n.get(card).unwrap_or(&0) as f64 / draws as f64;
+        assert!((got - wi / tot).abs() < 0.012, "{}: {got} vs {}", sealed::db().def(*card).name, wi / tot);
+    }
+    assert!(n[&a] > 10 * n[&b], "a card no deck plays is drawn far more often than one every deck plays: {n:?}");
+    // the share; no draw at share 0 (the key off); a function of the seed and the seat
+    let mut half = f.clone();
+    half.share = engine::az::Share(0.25);
+    let k = (0..20_000u64).filter(|&s| sealed::card_pick(s, 1, &half, &pool).is_some()).count();
+    assert!((4600..5400).contains(&k), "{k}");
+    assert_eq!(sealed::card_pick(77, 0, &half, &pool), sealed::card_pick(77, 0, &half, &pool));
+    let differs = (0..200u64).filter(|&s| sealed::card_pick(s, 0, &f, &pool) != sealed::card_pick(s, 1, &f, &pool)).count();
+    assert!(differs > 50, "the seats draw apart: {differs}");
+}
+
+#[test]
+fn the_forced_build_holds_its_card_and_is_a_legal_build_of_the_pool() {
+    use engine::az::sealed::collation::Collation;
+    let db = sealed::db();
+    let st = builder::Settings::default();
+    let basics: Vec<u16> = builder::basic_names().iter().map(|n| id(n)).collect();
+    let mut checked = 0;
+    let mut offcolour = 0;
+    for seed in 0..40u64 {
+        let mut pool = sealed::generated_pool(db, Collation::Arena, 6, seed).unwrap();
+        // the two five-colour cards the builder never plays (ENGINE.md 285.1) in every pool too
+        pool.push(id("Sliver Overlord"));
+        pool.push(id("Infinite Guideline Station"));
+        pool.sort_unstable();
+        let mut cards = pool.clone();
+        cards.dedup();
+        for (i, &card) in cards.iter().enumerate().filter(|(i, _)| i % 3 == (seed % 3) as usize || db.def(cards[*i]).colors.count_ones() >= 3) {
+            let b = builder::build_forced(db, &pool, &st, card, &mut Rng::new(seed * 1000 + i as u64));
+            let again = builder::build_forced(db, &pool, &st, card, &mut Rng::new(seed * 1000 + i as u64));
+            assert_eq!(b, again, "deterministic");
+            assert!(b.deck.contains(&card), "{} left out", db.def(card).name);
+            assert_eq!(b.deck.len(), 40);
+            // the deck's nonbasics and the sideboard are exactly the pool
+            let mut back: Vec<u16> = b.deck.iter().copied().filter(|d| !basics.contains(d)).chain(b.sideboard.iter().copied()).collect();
+            back.sort_unstable();
+            assert_eq!(back, pool, "{}: deck + sideboard = the pool", db.def(card).name);
+            let ok = builder::forced_sets(db, db.def(card));
+            assert!(ok[b.colors as usize], "{}: colours {} outside its sets", db.def(card).name, builder::letters(b.colors));
+            if !builder::playable(db.def(card), b.colors | b.splash) && !db.def(card).is(engine::db::types::LAND) {
+                offcolour += 1;
+            }
+            checked += 1;
+        }
+    }
+    println!("{checked} forced builds, {offcolour} with an uncastable-in-colours target (the five-colour cards)");
+    assert!(checked > 500 && offcolour >= 80, "{checked} {offcolour}");
+    // the five-colour cards: no mono or pair casts them, so every pair is allowed (each shares two colours)
+    let ok = builder::forced_sets(db, db.def(id("Sliver Overlord")));
+    assert_eq!(ok.iter().filter(|&&x| x).count(), 10);
+    // a mono card: its mono and the four pairs holding its colour
+    let ok = builder::forced_sets(db, db.def(id("Cerebral Download")));
+    assert_eq!(ok.iter().filter(|&&x| x).count(), 5);
+    assert!(ok[0b00010] && ok[0b00011] && !ok[0b00101]);
+    // the default builder never plays them, the forced build always does
+    let pool = {
+        let mut p = sealed::generated_pool(db, Collation::Arena, 6, 3).unwrap();
+        p.push(id("Infinite Guideline Station"));
+        p.sort_unstable();
+        p
+    };
+    assert!((0..200u64).all(|s| !builder::build(db, &pool, &st, &mut Rng::new(s)).deck.contains(&id("Infinite Guideline Station"))));
+}
+
+#[test]
+fn the_forced_land_is_kept_when_the_lands_are_cut() {
+    use engine::az::sealed::collation::Collation;
+    let db = sealed::db();
+    let st = builder::Settings { lands: (10, 10), ..Default::default() };
+    // a pool with many nonbasic lands: lands - 7 = 3 slots; the forced one always among them
+    let mut pool = sealed::generated_pool(db, Collation::Arena, 6, 11).unwrap();
+    let prior = SealedPrior::new(Collation::Arena, 6, Default::default());
+    let lands: Vec<u16> = prior
+        .support()
+        .iter()
+        .copied()
+        .filter(|&i| db.def(i).is(engine::db::types::LAND) && !builder::basic_names().contains(&db.def(i).name.as_str()))
+        .collect();
+    assert!(lands.len() >= 6, "{}", lands.len());
+    pool.extend(&lands);
+    pool.sort_unstable();
+    for (i, &l) in lands.iter().enumerate() {
+        for s in 0..6u64 {
+            let b = builder::build_forced(db, &pool, &st, l, &mut Rng::new(s * 31 + i as u64));
+            assert!(b.deck.contains(&l), "{} cut", db.def(l).name);
+        }
+    }
+}
+
+#[test]
+fn the_card_floor_plays_the_evaluators_best_deck_holding_a_drawn_card() {
+    for kind in ["linear", "set", "pair"] {
+        let on = choice_spec(kind, 8, 0.1, r#", "pair_floor": 0.2, "card_floor": {"share": 0.5}"#);
+        let pair_only = choice_spec(kind, 8, 0.1, r#", "pair_floor": 0.2"#);
+        let sl = on.sealed.as_deref().unwrap();
+        let dc = sl.deck_choice.as_ref().unwrap();
+        let sc = &dc.evaluator().unwrap().scorer;
+        let (mut card, mut forced, mut natural, mut chosen) = (0, 0, 0, 0);
+        let mut targets = std::collections::BTreeSet::new();
+        for seed in 0..60u64 {
+            let a = MtgAz::new(&on, seed).unwrap();
+            let b = MtgAz::new(&on, seed).unwrap();
+            let o = MtgAz::new(&pair_only, seed).unwrap();
+            for p in 0..2u8 {
+                let how = a.m.how[p as usize].unwrap();
+                assert_eq!((a.m.deck(p), a.m.how[p as usize]), (b.m.deck(p), b.m.how[p as usize]), "a function of the seed");
+                let (cands, _, pool) = sl.candidates_of_pool(seed, p).unwrap().unwrap();
+                let colors: Vec<u8> = cands.iter().map(|c| c.colors).collect();
+                match dc.pick(seed, p, &colors, &pool) {
+                    SeatPick::Explore(_) | SeatPick::Pair(_) => {
+                        // the explore and pair seats exactly as without the card floor
+                        assert_eq!((o.m.how[p as usize], o.m.deck(p)), (a.m.how[p as usize], a.m.deck(p)));
+                    }
+                    SeatPick::Choose => {
+                        chosen += 1;
+                        assert_eq!((o.m.how[p as usize], o.m.deck(p)), (a.m.how[p as usize], a.m.deck(p)));
+                    }
+                    SeatPick::Card(t) => {
+                        card += 1;
+                        targets.insert(t);
+                        assert_eq!(o.m.how[p as usize].unwrap().mode, Mode::Chosen, "a card seat comes out of the chosen seats");
+                        let fb = sl.forced_candidates(seed, p, &pool, t);
+                        assert_eq!(fb.len(), sealed::FORCED_BUILDS as usize);
+                        let all: Vec<&builder::Build> = cands.iter().chain(fb.iter()).collect();
+                        let scores: Vec<f64> = all.iter().map(|c| sc.score(&c.deck).unwrap()).collect();
+                        let holds = |j: usize| j >= 8 || all[j].deck.contains(&t);
+                        let best = (0..all.len()).filter(|&j| holds(j)).map(|j| scores[j]).fold(f64::NEG_INFINITY, f64::max);
+                        let j = (0..all.len()).find(|&j| holds(j) && scores[j] == best).unwrap();
+                        assert_eq!((how.mode, how.candidate, how.card, how.evaluator), (Mode::Card, Some(j as u8), Some(t), Some(sc.sha256)));
+                        assert_eq!(how.score.map(f64::from_bits), Some(best));
+                        assert_eq!(a.m.deck(p), all[j].deck);
+                        assert!(a.m.deck(p).contains(&t));
+                        if j >= 8 {
+                            forced += 1;
+                        } else {
+                            natural += 1;
+                        }
+                    }
+                }
+            }
+        }
+        println!("{kind}: {card} card seats ({natural} a natural candidate, {forced} a forced build) over {} targets, {chosen} chose", targets.len());
+        assert!(card > 25 && chosen > 15 && forced > 3 && targets.len() > 15, "{card} {chosen} {forced} {targets:?}");
+    }
+    // share 1, no pair floor: every seat that does not explore is a card seat
+    let all = choice_spec("set", 8, 0.1, r#", "card_floor": {"share": 1.0}"#);
+    for seed in 0..20u64 {
+        let a = MtgAz::new(&all, seed).unwrap();
+        for p in 0..2u8 {
+            let m = a.m.how[p as usize].unwrap().mode;
+            assert!(m == Mode::Card || m == Mode::Explore, "seed {seed}: {m:?}");
+        }
+        assert_eq!(a.m.deck_priors[0].as_ref().unwrap().name(), "sealed+evaluator");
+    }
+}
+
+#[test]
+fn the_candidates_json_names_a_card_seats_target_and_its_forced_builds() {
+    let spec = |extra: &str| {
+        format!(
+            r#"{{"sealed": {{"set": "eoe", "collation": "paper", "deck_choice": {{"k": 8, "explore": 0.1, "by": "evaluator", "evaluator": "{}"{extra}}}}}}}"#,
+            data("scorer_set.json")
+        )
+    };
+    let on_s = spec(r#", "card_floor": {"share": 0.5}"#);
+    let (mut card, mut seen) = (0, 0);
+    for seed in 0..30u64 {
+        let off: serde_json::Value = serde_json::from_str(&sealed::candidates_json(&spec(""), seed).unwrap()).unwrap();
+        let on: serde_json::Value = serde_json::from_str(&sealed::candidates_json(&on_s, seed).unwrap()).unwrap();
+        let a = MtgAz::new(&MtgSpec::parse(&on_s).unwrap(), seed).unwrap();
+        for p in 0..2usize {
+            assert!(off[p].get("card").is_none() && off[p].get("forced").is_none(), "no keys without a floor");
+            assert_eq!(on[p]["explore"], off[p]["explore"]);
+            let how = a.m.how[p].unwrap();
+            let n = on[p]["candidates"].as_array().unwrap().len();
+            match on[p]["card"].as_str() {
+                Some(name) => {
+                    card += 1;
+                    assert_eq!((how.mode, how.card), (Mode::Card, Some(id(name))));
+                    assert_eq!((n, on[p]["forced"].as_u64()), (8 + sealed::FORCED_BUILDS as usize, Some(sealed::FORCED_BUILDS as u64)));
+                    assert_eq!(on[p]["chosen"], serde_json::json!(how.candidate));
+                    let j = how.candidate.unwrap() as usize;
+                    assert!(on[p]["candidates"][j]["deck"].as_array().unwrap().iter().any(|c| c == name));
+                    assert_eq!(on[p]["candidates"].as_array().unwrap()[..8], off[p]["candidates"].as_array().unwrap()[..], "the K candidates first");
+                }
+                None => {
+                    seen += 1;
+                    assert_eq!((n, on[p]["forced"].as_u64()), (8, Some(0)));
+                    assert_eq!(on[p]["candidates"], off[p]["candidates"]);
+                    if on[p]["explore"].is_null() {
+                        assert_eq!((how.mode, &on[p]["chosen"]), (Mode::Chosen, &off[p]["chosen"]));
+                    }
+                }
+            }
+        }
+    }
+    assert!(card > 10 && seen > 10, "{card} {seen}");
+}
+
+#[test]
+fn the_evaluation_spec_drops_the_card_floor() {
+    // ENGINE.md 285: evaluation plays the evaluator's own pick, as 282.5
+    let on = choice_spec("set", 8, 0.1, r#", "pair_floor": 0.3, "card_floor": {"share": 0.15, "counts": {"Lotus Field": [1, 2]}}"#);
+    let off = choice_spec("set", 8, 0.1, "");
+    let json = |s: &MtgSpec| format!(r#"{{"sealed": {}, "max_turns": 30}}"#, s.sealed.as_deref().unwrap().to_json());
+    let e: serde_json::Value = serde_json::from_str(&MtgSpec::eval_json(&json(&on)).unwrap()).unwrap();
+    assert!(e["sealed"]["deck_choice"].get("card_floor").is_none());
+    assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
+    let ev = MtgSpec::parse(&MtgSpec::eval_json(&json(&on)).unwrap()).unwrap();
+    assert!(ev.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().card_floor.is_none());
 }

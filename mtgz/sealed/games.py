@@ -176,7 +176,8 @@ def check(specs, games):
     decks, modes and pool seeds with the logged ones: {'checked', 'mismatch': [(file, seed, seat, what)]}. A deck-choice
     game's seat (docs/ENGINE.md 107.2) is its logged candidate (chosen, or the explore pick) of the rebuilt candidates; a
     deck chosen by an evaluator (112) is the evaluator's own choice, by the file of the logged sha256 (the spec line's); a
-    colour floor's pair seat (282: mode 'pair') the evaluator's choice among the candidates of its drawn colours."""
+    colour floor's pair seat (282: mode 'pair') the evaluator's choice among the candidates of its drawn colours; a card
+    floor's card seat (285: mode 'card') its choice among the decks holding its drawn target, the same target."""
     from mtgz.sealed import engine as SE
     bad = []
     for g in games:
@@ -191,10 +192,14 @@ def check(specs, games):
                 if not ok or deck_counts(cands[p]['candidates'][j]['deck']) != want['deck']:
                     bad.append((g['file'], g['seed'], p, 'deck'))
                 exp = cands[p]['explore']
-                # (docs/ENGINE.md 282: a pair seat's mode is 'pair'; the key only with a colour floor)
-                modes = ('explore',) if exp is not None else ('pair',) if cands[p].get('pair') else ('chosen',)
+                # (docs/ENGINE.md 282: a pair seat's mode is 'pair'; the key only with a colour floor; 285: a card seat's
+                # 'card', its target named - its candidates hold the forced builds after the K)
+                modes = ('explore',) if exp is not None else ('pair',) if cands[p].get('pair') else \
+                    ('card',) if cands[p].get('card') else ('chosen',)
                 if want['mode'] not in modes or (exp is not None and exp != j):
                     bad.append((g['file'], g['seed'], p, 'mode'))
+                if want.get('card') != cands[p].get('card'):
+                    bad.append((g['file'], g['seed'], p, 'card'))
                 # (the deck choice by an evaluator, docs/ENGINE.md 112: the evaluator's own choice, by the same file)
                 if exp is None and 'chosen' in cands[p] and (cands[p]['chosen'] != j
                                                               or want.get('evaluator') != cands[p]['evaluator_sha']):

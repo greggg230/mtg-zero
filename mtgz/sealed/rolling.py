@@ -30,6 +30,11 @@ side, through zero-core's game-package hooks (its docs/az.md 40; `mtgz.az` regis
   (`mtgz.sealed.scorer`), and publishes it atomically as `v<b>.json`. Self-play never waits for it. A failed job is
   logged loudly at the next phase (EVALUATOR RETRAIN FAILED ...) and the run keeps the version it has; a job outliving
   its run process is found by its pid file and waited for, never doubled.
+* **The card floor's counts** (docs/ENGINE.md 285; `mtgz.sealed.cardfloor`): when the run's spec has a card floor
+  (`deck_choice.card_floor`), the retrain also counts each card's coverage over the newest `evaluator_coverage_window`
+  iterations of its snapshot and publishes `<run>/card_floor/v<b>.json` (before it trains: a failed training still
+  publishes them), and `selfplay_spec` writes the newest version's counts into the self-play spec (`used.jsonl`'s
+  `card_floor`). The counts travel inside the spec: the farm, the game log and every replay hold them.
 * **The deck-choice evaluation** (`deckchoice`, a yardstick of zero-core's `evals`; run setting
   `deckchoice_eval_games` N > 0): the checkpoint's seat chooses its deck among its K candidates of the fixed evaluation
   pools by the evaluator its iteration's self-play used (`used.jsonl`; shipped to a remote evaluation with
@@ -62,6 +67,7 @@ SETTINGS = {
     'evaluator_pair_base': 'linear',  # a pair evaluator's strength model ('linear' or 'set': train's --pair-base)
     'evaluator_threads': 4,       # the job's CPU threads
     'evaluator_half_life': 0.0,   # > 0: train's recency weighting --half-life (iterations); 0: none
+    'evaluator_coverage_window': 12,  # the card floor's counts (docs/ENGINE.md 285): the newest N iterations of the window
     'deckchoice_eval_games': 0,   # N > 0: the deck-choice evaluation's games per evaluated iteration; 0: off
 }
 VERSION_RE = re.compile(r'^v(\d{4,})\.json$')
@@ -168,11 +174,24 @@ def selfplay_spec(R, it):
     vi, path = vs[-1]
     sha = S.sha256_file(path)
     prev = (_rows(os.path.join(edir(run), 'used.jsonl')) or [{}])[-1]
-    _append(os.path.join(edir(run), 'used.jsonl'), {'iter': it, 'version': os.path.basename(path), 'sha256': sha,
-                                                    'time': time.time()})
+    spec = with_evaluator(c['spec'], path, sha)
+    row = {'iter': it, 'version': os.path.basename(path), 'sha256': sha, 'time': time.time()}
+    # (docs/ENGINE.md 285: the card floor's newest counts, inside the spec)
+    from . import cardfloor as CF
+    if CF.floor_of(spec) is not None:
+        cvs = CF.versions(run)
+        if cvs:
+            spec = CF.with_counts(spec, CF.load(cvs[-1][1]))
+            row['card_floor'] = os.path.basename(cvs[-1][1])
+        else:
+            row['card_floor'] = None                   # (the spec's own counts)
+        if prev.get('card_floor', '-') != row['card_floor']:
+            _log(R, f'iter {it} self-play: card floor targets drawn by the coverage counts '
+                    f'{row["card_floor"] or "of the spec (none: every card the same)"}')
+    _append(os.path.join(edir(run), 'used.jsonl'), row)
     if prev.get('sha256') != sha:
         _log(R, f'iter {it} self-play: decks chosen by the deck evaluator {os.path.basename(path)} ({sha[:12]})')
-    return with_evaluator(c['spec'], path, sha)
+    return spec
 
 
 def job_dir(run, b):
@@ -267,7 +286,8 @@ def launch_if_due(R, it, vs):
     cmd = [sys.executable, '-m', 'mtgz.sealed.rolling', 'retrain', R.run, '--iter', str(b), '--from-iter', str(lo),
            '--val-iters', str(V), '--kind', str(c.get('evaluator_kind', 'set')),
            '--pair-base', str(c.get('evaluator_pair_base', 'linear')), '--threads', str(int(c.get('evaluator_threads', 4))),
-           '--half-life', str(float(c.get('evaluator_half_life', 0.0) or 0.0))]
+           '--half-life', str(float(c.get('evaluator_half_life', 0.0) or 0.0)),
+           '--coverage-window', str(int(c.get('evaluator_coverage_window', 12) or 12))]
     log = open(os.path.join(d, 'log.txt'), 'w', encoding='utf-8')
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          env=job_env(int(c.get('evaluator_threads', 4))), **background_flags())
@@ -460,7 +480,7 @@ def _finite(x):
 
 
 def retrain(run, b, lo, val_iters=2, kind='set', threads=4, half_life=0.0, pair_base='linear', check_decks=400,
-            log=print):
+            log=print, coverage_window=12):
     """The job (module docs): the games of iterations lo..b -> its status dict (also written to status.json; a failure
     raises after writing it)."""
     from . import scorer as S
@@ -490,6 +510,20 @@ def retrain(run, b, lo, val_iters=2, kind='set', threads=4, half_life=0.0, pair_
         if status['starved']:
             log(f'# STARVED: {info["selfplay_games"]} self-play games < {min_games} ({REC.MIN_GAMES_PER_ITER} a game '
                 f'per iteration of the window)')
+        # (docs/ENGINE.md 285: the card floor's counts of the window's newest iterations, published before training)
+        from . import cardfloor as CF
+        cfgp = os.path.join(run, 'config.json')
+        run_spec = json.load(open(cfgp, encoding='utf-8')).get('spec') if os.path.exists(cfgp) else None
+        if run_spec and CF.floor_of(run_spec) is not None:
+            clo = max(lo, b - int(coverage_window) + 1)
+            specs, games = CF.window_games(snap, clo, b)
+            counts, ci = CF.counts_of(games, specs)
+            if not ci['seats']:
+                raise RuntimeError(f'the card floor\'s counts: no built seat in iterations {clo}-{b}')
+            status['card_floor'] = {'path': CF.publish(run, b, counts, (clo, b), ci), 'window': [clo, b],
+                                    'seats': ci['seats'], 'summary': {k: v for k, v in CF.summary(counts).items()
+                                                                      if k != 'never'}}
+            log(f'# card floor counts: {json.dumps(status["card_floor"])}')
         if len(seen) < val_iters + 1:
             raise RuntimeError(f'the window {lo}-{b} has games of {len(seen)} iterations: too few to train')
         py = sys.executable
@@ -658,6 +692,7 @@ def main(argv=None):
     pr.add_argument('--pair-base', default='linear', choices=['linear', 'set'])
     pr.add_argument('--threads', type=int, default=4)
     pr.add_argument('--half-life', type=float, default=0.0)
+    pr.add_argument('--coverage-window', type=int, default=12, help="the card floor's counts: the newest N iterations")
     pd = sub.add_parser('deckeval', help='the deck-choice evaluation of any checkpoint')
     pd.add_argument('checkpoint')
     pd.add_argument('--evaluator', required=True, help='a deck evaluator export (mtgz.sealed.evaluator export)')
@@ -672,7 +707,8 @@ def main(argv=None):
     if a.cmd == 'retrain':
         def log(s):
             print(s, flush=True)
-        st = retrain(a.run, a.iter, a.from_iter, a.val_iters, a.kind, a.threads, a.half_life, a.pair_base, log=log)
+        st = retrain(a.run, a.iter, a.from_iter, a.val_iters, a.kind, a.threads, a.half_life, a.pair_base, log=log,
+                     coverage_window=a.coverage_window)
         print(json.dumps({k: v for k, v in st.items() if k != 'export_check'}))
         return st
     import mtgz.az  # noqa: F401

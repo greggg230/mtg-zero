@@ -344,8 +344,66 @@ pub fn build(db: &CardDb, pool: &[DefId], s: &Settings, rng: &mut Rng) -> Build 
 /// hidden decklists' sealed prior, tilted by the deck reader (ENGINE.md 102). `None`: `build`,
 /// draw for draw.
 pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn Fn(DefId) -> f64>, rng: &mut Rng) -> Build {
+    build_core(db, pool, s, tilt, None, rng)
+}
+
+/// [`build`] with `card` (a card of `pool`) **forced into the deck** (the card floor, ENGINE.md 285): the same rules
+/// and draws, with the colours (step 2) restricted to the sets the card belongs in ([`forced_sets`]), one copy of the
+/// card played first among the spells (a nonland card, before the splash's; under the curve caps like the others) or
+/// among the nonbasic lands (a land, kept when they are cut), and the splash's spells and nonland fixers drawn from the
+/// rest of the pool (never that copy twice). Every other step as `build`. The card is in the deck whether or not its
+/// colours are the deck's: a card no mono or pair can cast (five colours) is played in the pairs holding most of its
+/// colours, as a forced inclusion - the point is that self-play sees decks with it.
+pub fn build_forced(db: &CardDb, pool: &[DefId], s: &Settings, card: DefId, rng: &mut Rng) -> Build {
+    assert!(pool.contains(&card), "build_forced: {} is not in the pool", db.def(card).name);
+    let b = build_core(db, pool, s, None, Some(card), rng);
+    assert!(b.deck.contains(&card), "build_forced: {} left out", db.def(card).name);
+    b
+}
+
+/// The main colour sets (masks: the five monos and ten pairs) a deck forced to play `d` may have (ENGINE.md 285): a
+/// land, the sets holding a colour it makes or fetches (every set for a land that makes none); a nonland card, the sets
+/// that can cast it (`playable`: colourless cards every set), else - no mono or pair can (three colours or more, or a
+/// hybrid and plain pip mix no pair pays) - the pairs that share the most colours with it. Indexed by mask (0..32).
+pub fn forced_sets(db: &CardDb, d: &CardDef) -> [bool; 32] {
+    let mut ok = [false; 32];
+    let monos = (0..5).map(|i| 1u8 << i);
+    let pairs = (0..5).flat_map(|a| (a + 1..5).map(move |b| (1u8 << a) | (1u8 << b)));
+    if d.is(types::LAND) {
+        let m = fixes(db, d);
+        for c in monos.chain(pairs) {
+            ok[c as usize] = m == 0 || c & m != 0;
+        }
+        return ok;
+    }
+    for c in monos.chain(pairs.clone()) {
+        ok[c as usize] = playable(d, c);
+    }
+    if !ok.iter().any(|&x| x) {
+        let best = pairs.clone().map(|c| (c & d.colors).count_ones()).max().unwrap_or(0);
+        for c in pairs.filter(|c| (c & d.colors).count_ones() == best) {
+            ok[c as usize] = true;
+        }
+    }
+    ok
+}
+
+/// The builder (module docs), with the deck reader's `tilt` (`build_tilted`) or a `force`d card (`build_forced`; None:
+/// `build`, draw for draw).
+fn build_core(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn Fn(DefId) -> f64>, force: Option<DefId>, rng: &mut Rng) -> Build {
     let mut pool: Vec<DefId> = pool.to_vec();
     pool.sort_unstable();
+    // (the forced card: the colour sets it allows, and the pool without its copy for the splash's draws)
+    let allowed = force.map(|c| forced_sets(db, db.def(c)));
+    let ok = |c: u8| allowed.is_none_or(|a| a[c as usize]);
+    let mut rest_v: Vec<DefId> = Vec::new();
+    if let Some(c) = force {
+        rest_v = pool.clone();
+        rest_v.remove(rest_v.iter().position(|&x| x == c).expect("the forced card is in the pool"));
+    }
+    let rest: &[DefId] = if force.is_some() { &rest_v } else { &pool };
+    let force_land = force.filter(|&c| db.def(c).is(types::LAND));
+    let force_spell = force.filter(|&c| !db.def(c).is(types::LAND));
     let spells_w = spells_of(db, &pool);
     let spells = &spells_w[..];
     let n_lands = s.lands.0 as usize + rng.below((s.lands.1 - s.lands.0) as u32 + 1) as usize;
@@ -357,7 +415,7 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
             .map(|i| 1u8 << i)
             .filter_map(|c| {
                 let (sc, n) = score(db, &spells, c, n_spells);
-                (n >= n_spells).then_some((sc, c))
+                (n >= n_spells && ok(c)).then_some((sc, c))
             })
             .collect();
         if !monos.is_empty() {
@@ -366,9 +424,9 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
     }
     if cols == 0 {
         let pairs = pair_scores(db, &spells, n_spells);
-        let eligible: Vec<(f64, u8)> = pairs.iter().filter(|x| x.2 >= n_spells).map(|x| (x.0, x.1)).collect();
+        let eligible: Vec<(f64, u8)> = pairs.iter().filter(|x| x.2 >= n_spells && ok(x.1)).map(|x| (x.0, x.1)).collect();
         cols = if eligible.is_empty() {
-            let all: Vec<(f64, u8)> = pairs.iter().map(|x| (x.0, x.1)).collect();
+            let all: Vec<(f64, u8)> = pairs.iter().filter(|x| ok(x.1)).map(|x| (x.0, x.1)).collect();
             softmax_pick(rng, &all, 0.0)
         } else {
             softmax_pick(rng, &eligible, s.temperature)
@@ -376,7 +434,8 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
     }
     // 3. Splash.
     let mut splash = 0u8;
-    let mut forced: Vec<DefId> = Vec::new(); // splash spells and nonland fixers
+    // (the forced spell, then the splash spells and nonland fixers)
+    let mut forced: Vec<DefId> = force_spell.into_iter().collect();
     let mut splash_spells = 0u8;
     if cols.count_ones() == 2 && unit(rng) < s.splash {
         let mut opts: Vec<(f64, u8)> = Vec::new();
@@ -388,7 +447,7 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
             if !has_fixer {
                 continue;
             }
-            let mut ws: Vec<f64> = pool.iter().filter(|&&id| splash_spell(db.def(id), cols, x)).map(|&id| pools::weight(db.def(id))).collect();
+            let mut ws: Vec<f64> = rest.iter().filter(|&&id| splash_spell(db.def(id), cols, x)).map(|&id| pools::weight(db.def(id))).collect();
             if ws.is_empty() {
                 continue;
             }
@@ -398,7 +457,7 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
         if !opts.is_empty() {
             let w: Vec<f64> = opts.iter().map(|o| o.0).collect();
             let x = opts[decks::pick(rng, &w).expect("positive splash weights")].1;
-            let cands: Vec<DefId> = pool.iter().copied().filter(|&id| splash_spell(db.def(id), cols, x)).collect();
+            let cands: Vec<DefId> = rest.iter().copied().filter(|&id| splash_spell(db.def(id), cols, x)).collect();
             let k = 1 + rng.below(s.max_splash as u32) as usize;
             let mut w: Vec<f64> = cands.iter().map(|&id| pools::weight(db.def(id)).powf(s.power)).collect();
             for _ in 0..k.min(cands.len()) {
@@ -406,9 +465,9 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
                 w[i] = 0.0;
                 forced.push(cands[i]);
             }
-            splash_spells = forced.len() as u8;
+            splash_spells = (forced.len() - force_spell.is_some() as usize) as u8;
             // Every nonland fixer for x the pair can play.
-            forced.extend(pool.iter().copied().filter(|&id| {
+            forced.extend(rest.iter().copied().filter(|&id| {
                 let d = db.def(id);
                 !d.is(types::LAND) && fixes(db, d) & x != 0 && playable(d, cols)
             }));
@@ -471,11 +530,20 @@ pub fn build_tilted(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn
     }
     // 5. Lands. Nonbasic: those that make or fetch a colour of the deck, then at most one
     // colourless-only land (half the time).
-    let (mut lands, colourless) = nonbasic_lands(db, &pool, cols | splash);
+    let (mut lands, mut colourless) = nonbasic_lands(db, &pool, cols | splash);
+    // (a forced land: in the deck's lands - one copy - and kept when they are cut)
+    if let Some(c) = force_land {
+        if !lands.contains(&c) {
+            if let Some(i) = colourless.iter().position(|&x| x == c) {
+                colourless.remove(i);
+            }
+            lands.push(c);
+        }
+    }
     if !colourless.is_empty() && rng.below(2) == 0 {
         lands.push(colourless[rng.below(colourless.len() as u32) as usize]);
     }
-    finish(db, pool, spells, lands, cols, splash, n_lands, s, splash_spells, t)
+    finish(db, pool, spells, lands, cols, splash, n_lands, s, splash_spells, t, force_land)
 }
 
 /// Step 5's candidates: the pool's nonbasic lands that make or fetch a colour of `deck_cols` (in
@@ -503,15 +571,18 @@ fn nonbasic_lands(db: &CardDb, pool: &[DefId], deck_cols: u8) -> (Vec<DefId>, Ve
 /// splash's first, then those with more of the deck's colours), then basics - the splash's, the rest
 /// by the spells' pips -, the deck sorted, the sideboard the rest of `pool` (sorted).
 #[allow(clippy::too_many_arguments)]
-fn finish(db: &CardDb, pool: Vec<DefId>, spells: Vec<DefId>, mut lands: Vec<DefId>, cols: u8, splash: u8, n_lands: usize, s: &Settings, splash_spells: u8, t: f64) -> Build {
+fn finish(
+    db: &CardDb, pool: Vec<DefId>, spells: Vec<DefId>, mut lands: Vec<DefId>, cols: u8, splash: u8, n_lands: usize, s: &Settings, splash_spells: u8, t: f64,
+    keep: Option<DefId>,
+) -> Build {
     let basics = pools::basic_ids(db);
     let deck_cols = cols | splash;
     let max_nonbasic = 9.min(n_lands.saturating_sub(7));
     if lands.len() > max_nonbasic {
-        // (Too many: the splash's first, then those with more of the deck's colours.)
+        // (Too many: a forced land first (ENGINE.md 285), the splash's, then those with more of the deck's colours.)
         lands.sort_by_key(|&id| {
             let m = fixes(db, db.def(id));
-            (m & splash == 0, std::cmp::Reverse((m & deck_cols).count_ones()), id)
+            (Some(id) != keep, m & splash == 0, std::cmp::Reverse((m & deck_cols).count_ones()), id)
         });
         lands.truncate(max_nonbasic);
     }
@@ -624,7 +695,7 @@ pub fn best_guess_covering(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Opti
     let cols = ps[order.into_iter().find(|&i| need & !ps[i].1 == 0)?].1;
     let spells = greedy_spells(db, &pool, cols, n_spells, s, tilt);
     let (lands, _) = nonbasic_lands(db, &pool, cols);
-    Some(finish(db, pool, spells, lands, cols, 0, n_lands, s, 0, 0.0))
+    Some(finish(db, pool, spells, lands, cols, 0, n_lands, s, 0, 0.0, None))
 }
 
 /// Step 4 of the best guess: up to `n` spells of `pool` (sorted) playable in `cols`, greedily

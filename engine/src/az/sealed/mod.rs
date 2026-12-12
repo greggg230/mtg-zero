@@ -58,6 +58,16 @@
 //! *of that colour set* played (`how.mode` `"pair"`, [`Mode::Pair`]). So the network keeps playing sensible builds of
 //! every colour pair its pools support, whatever the evaluator thinks of them. Shares of the built seats: explore e,
 //! pair (1 - e) f, chosen (1 - e)(1 - f). Without the key (or at 0) nothing changes (no draw, the spec's JSON as before).
+//!
+//! The **card floor** (ENGINE.md 285, by an evaluator only): `"card_floor": {"share": g, "eps": 0.05, "counts":
+//! {"<card>": [in decks, pool copies], ...}}` - a choosing seat that neither explores nor is a pair seat is, with
+//! probability g (a generator of its own, [`card_pick`]), a **card seat**: a target card drawn from its pool's distinct
+//! cards with probability proportional to [`CardFloor::weight`] (1 / (coverage + eps), the coverage the run's own
+//! self-play measured: `counts`), and the evaluator's best candidate *holding that card* played - among its K
+//! candidates that hold it and [`FORCED_BUILDS`] builds with the card forced in (`builder::build_forced`, candidates
+//! K.., [`forced_rng`]); `how.mode` `"card"` ([`Mode::Card`]), `how.card` the target. So the network keeps playing the
+//! cards its own deck choice leaves out. Shares of the built seats: explore e, pair (1 - e) f, card (1 - e)(1 - f) g,
+//! chosen (1 - e)(1 - f)(1 - g). Without the key (or at share 0) nothing changes.
 pub mod builder;
 pub mod collation;
 pub mod scorer;
@@ -120,6 +130,97 @@ pub struct DeckChoiceSpec {
     /// The colour floor (`"pair_floor"`, ENGINE.md 282; default 0, by an evaluator only): the share of the choosing
     /// seats that do not explore which play the evaluator's best candidate of a uniformly drawn main colour set.
     pub pair_floor: super::Share,
+    /// The card floor (`"card_floor"`, ENGINE.md 285; None: off, by an evaluator only; module docs).
+    pub card_floor: Option<CardFloor>,
+}
+
+/// The card floor (ENGINE.md 285): the share of the choosing seats that neither explore nor are pair seats which play
+/// the evaluator's best deck holding a target card, the coverage counts the target is drawn by, and the weight's eps.
+#[derive(Clone, Debug)]
+pub struct CardFloor {
+    /// `"share"`: a probability > 0 (0 parses as no card floor).
+    pub share: super::Share,
+    /// `"eps"` (default [`CARD_FLOOR_EPS`]): the weight is 1 / (coverage + eps), 0 < eps <= 1.
+    pub eps: f64,
+    /// `"counts"`: per card, (the card, its pool copies the decks played, its pool copies), sorted by card - what the
+    /// run's own self-play measured (`mtgz.sealed.cardfloor`); a card without counts has coverage 1/2 (no evidence).
+    pub counts: Vec<(DefId, u32, u32)>,
+}
+
+impl PartialEq for CardFloor {
+    fn eq(&self, o: &Self) -> bool {
+        self.share == o.share && self.eps.to_bits() == o.eps.to_bits() && self.counts == o.counts
+    }
+}
+impl Eq for CardFloor {}
+
+/// The card floor's default eps (ENGINE.md 285.2): a card no deck plays weighs 21x one every deck plays.
+pub const CARD_FLOOR_EPS: f64 = 0.05;
+
+/// The builds with the target card forced in that a card seat adds to its K candidates (ENGINE.md 285).
+pub const FORCED_BUILDS: u8 = 8;
+
+impl CardFloor {
+    /// The spec's `"card_floor"` object (module docs); share 0: None (off). Every card a card of the set (by name).
+    pub fn parse(v: &Value) -> Result<Option<CardFloor>, String> {
+        let o = v.as_object().ok_or("mtg spec: sealed.deck_choice.card_floor must be an object {\"share\": g, \"counts\": {...}}")?;
+        let mut share = None;
+        let mut eps = CARD_FLOOR_EPS;
+        let mut counts = Vec::new();
+        for (k, x) in o {
+            match k.as_str() {
+                "share" => {
+                    share = Some(x.as_f64().filter(|p| (0.0..=1.0).contains(p)).ok_or("mtg spec: sealed.deck_choice.card_floor.share must be a probability (0..=1)")?)
+                }
+                "eps" => {
+                    eps = x
+                        .as_f64()
+                        .filter(|e| e.is_finite() && *e > 0.0 && *e <= 1.0)
+                        .ok_or("mtg spec: sealed.deck_choice.card_floor.eps must be a number in (0, 1]")?
+                }
+                "counts" => {
+                    let m = x.as_object().ok_or("mtg spec: sealed.deck_choice.card_floor.counts must be an object {\"<card>\": [in decks, pool copies]}")?;
+                    for (name, c) in m {
+                        let id = card_id(db(), name).map_err(|e| format!("mtg spec: sealed.deck_choice.card_floor.counts: {e}"))?;
+                        let pair = c.as_array().filter(|a| a.len() == 2).and_then(|a| Some((a[0].as_u64()?, a[1].as_u64()?)));
+                        match pair {
+                            Some((m, n)) if m <= n && n <= u32::MAX as u64 => counts.push((id, m as u32, n as u32)),
+                            _ => return Err(format!("mtg spec: sealed.deck_choice.card_floor.counts[{name:?}] must be [in decks, pool copies], 0 <= in decks <= copies")),
+                        }
+                    }
+                }
+                other => return Err(format!("mtg spec: unknown sealed.deck_choice.card_floor key {other:?} (share, eps, counts)")),
+            }
+        }
+        let share = share.ok_or("mtg spec: sealed.deck_choice.card_floor needs \"share\"")?;
+        counts.sort_unstable();
+        if let Some(w) = counts.windows(2).find(|w| w[0].0 == w[1].0) {
+            return Err(format!("mtg spec: sealed.deck_choice.card_floor.counts names {} twice", db().def(w[0].0).name));
+        }
+        Ok((share > 0.0).then_some(CardFloor { share: super::Share(share), eps, counts }))
+    }
+
+    /// The object as JSON (what `parse` reads back to an equal floor; the counts by name).
+    pub fn to_json(&self) -> Value {
+        let db = db();
+        let counts: serde_json::Map<String, Value> = self.counts.iter().map(|&(id, m, n)| (db.def(id).name.clone(), json!([m, n]))).collect();
+        json!({"share": self.share.0, "eps": self.eps, "counts": counts})
+    }
+
+    /// A card's coverage: (in decks + 1/2) / (pool copies + 1) - the share of its pool copies the decks played, with
+    /// Jeffreys' half a copy each way (no evidence: 1/2).
+    pub fn coverage(&self, id: DefId) -> f64 {
+        let (m, n) = match self.counts.binary_search_by_key(&id, |x| x.0) {
+            Ok(i) => (self.counts[i].1, self.counts[i].2),
+            Err(_) => (0, 0),
+        };
+        (m as f64 + 0.5) / (n as f64 + 1.0)
+    }
+
+    /// A card's weight in the target draw: 1 / (coverage + eps).
+    pub fn weight(&self, id: DefId) -> f64 {
+        1.0 / (self.coverage(id) + self.eps)
+    }
 }
 
 /// How a choosing seat of a deck choice by an evaluator picks its deck (ENGINE.md 107.2, 112, 282).
@@ -129,6 +230,9 @@ pub enum SeatPick {
     Explore(u8),
     /// The evaluator's best candidate whose main colours are this mask (the colour floor, ENGINE.md 282).
     Pair(u8),
+    /// The evaluator's best candidate holding this card, its K candidates' and the forced builds' (the card floor,
+    /// ENGINE.md 285).
+    Card(DefId),
     /// The evaluator's best candidate.
     Choose,
 }
@@ -179,6 +283,12 @@ impl EvalChoice {
         let sub: Vec<f64> = idx.iter().map(|&j| scores[j]).collect();
         let j = idx[pick_by_score(&sub, self.temperature, &mut choice_rng(seed, p))];
         Ok((j as u8, scores))
+    }
+
+    /// The card floor's pick (ENGINE.md 285): [`choose_among`](Self::choose_among) the decks holding `card` - of the
+    /// first `k` (the seat's candidates) those that hold it, and every deck after them (the forced builds).
+    pub fn choose_card(&self, decks: &[&[DefId]], k: usize, card: DefId, seed: u64, p: u8) -> Result<(u8, Vec<f64>), String> {
+        self.choose_among(decks, |j| j >= k || decks[j].contains(&card), seed, p)
     }
 }
 
@@ -241,6 +351,27 @@ pub fn pair_pick(seed: u64, p: u8, floor: f64, colors: &[u8]) -> Option<u8> {
     Some(masks[r.below(masks.len() as u32) as usize])
 }
 
+/// The card floor's draw (ENGINE.md 285) for seat `p` of the game whose pools come from `seed`, its pool `pool`: with
+/// probability `floor.share` (a generator of its own) one of the pool's distinct cards, sorted, drawn with probability
+/// proportional to [`CardFloor::weight`] by the same generator; else None.
+pub fn card_pick(seed: u64, p: u8, floor: &CardFloor, pool: &[DefId]) -> Option<DefId> {
+    let mut r = Rng::new(split64(seed ^ 0xCA2D_F100_0000 ^ ((p as u64) << 40)));
+    let u = (r.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+    if u >= floor.share.0 {
+        return None;
+    }
+    let mut cards = pool.to_vec();
+    cards.sort_unstable();
+    cards.dedup();
+    let w: Vec<f64> = cards.iter().map(|&c| floor.weight(c)).collect();
+    Some(cards[super::decks::pick(&mut r, &w).expect("the card floor: an empty pool")])
+}
+
+/// Forced build i's builder generator (the card floor, ENGINE.md 285) of seat `p` in the game whose pools come from `seed`.
+pub fn forced_rng(seed: u64, p: u8, i: u8) -> Rng {
+    Rng::new(split64(seed ^ 0xF0CE_DB11_D000 ^ ((p as u64) << 40) ^ ((i as u64) << 48)))
+}
+
 /// Candidate j's builder generator (j >= 1) of seat `p` in the game whose pools come from `seed`.
 pub fn candidate_rng(seed: u64, p: u8, j: u8) -> Rng {
     Rng::new(split64(seed ^ 0xDEC5_C401_CE00 ^ ((p as u64) << 40) ^ ((j as u64) << 48)))
@@ -259,6 +390,8 @@ pub enum Mode {
     Chosen,
     /// The evaluator's best candidate of a drawn main colour set (the colour floor, ENGINE.md 282).
     Pair,
+    /// The evaluator's best candidate holding a drawn target card (the card floor, ENGINE.md 285).
+    Card,
 }
 
 impl Mode {
@@ -269,6 +402,7 @@ impl Mode {
             Mode::Given => "given",
             Mode::Chosen => "chosen",
             Mode::Pair => "pair",
+            Mode::Card => "card",
         }
     }
 }
@@ -529,6 +663,12 @@ impl SealedSpec {
     /// builder's best guess, j >= 1 the randomised builder from `candidate_rng(seed, p, j)` (copies
     /// possible); None for a given deck or without a deck choice. With the pool's seed.
     pub fn candidates(&self, seed: u64, p: u8) -> Result<Option<(Vec<Build>, Option<u64>)>, String> {
+        Ok(self.candidates_of_pool(seed, p)?.map(|(v, ps, _)| (v, ps)))
+    }
+
+    /// [`candidates`](Self::candidates) and the seat's pool (nonbasic cards, sorted).
+    #[allow(clippy::type_complexity)]
+    pub fn candidates_of_pool(&self, seed: u64, p: u8) -> Result<Option<(Vec<Build>, Option<u64>, Vec<DefId>)>, String> {
         let Some(c) = self.deck_choice.as_ref().filter(|c| c.seats[p as usize]) else { return Ok(None) };
         let Some((pool, ps)) = self.pool_of(seed, p)? else { return Ok(None) };
         let db = db();
@@ -537,7 +677,13 @@ impl SealedSpec {
         for j in 1..c.k {
             v.push(builder::build(db, &pool, &self.builder, &mut candidate_rng(seed, p, j)));
         }
-        Ok(Some((v, ps)))
+        Ok(Some((v, ps, pool)))
+    }
+
+    /// A card seat's forced builds (the card floor, ENGINE.md 285): [`FORCED_BUILDS`] builds of seat `p`'s `pool` with
+    /// `card` forced in (`builder::build_forced`, build i from [`forced_rng`]`(seed, p, i)`): its candidates K, K + 1, ...
+    pub fn forced_candidates(&self, seed: u64, p: u8, pool: &[DefId], card: DefId) -> Vec<Build> {
+        (0..FORCED_BUILDS).map(|i| builder::build_forced(db(), pool, &self.builder, card, &mut forced_rng(seed, p, i))).collect()
     }
 
     /// Both seats of the game with seed `seed`.
@@ -553,7 +699,14 @@ impl DeckChoiceSpec {
     /// both); an unknown key is an error, as is a key of the evaluator's without it.
     pub fn parse(v: &Value) -> Result<DeckChoiceSpec, String> {
         let o = v.as_object().ok_or("mtg spec: sealed.deck_choice must be an object {\"k\": 32, \"explore\": 0.1}")?;
-        let mut c = DeckChoiceSpec { k: MAX_CANDIDATES, explore: super::Share(0.1), by: ChoiceBy::Value, seats: [true, true], pair_floor: super::Share(0.0) };
+        let mut c = DeckChoiceSpec {
+            k: MAX_CANDIDATES,
+            explore: super::Share(0.1),
+            by: ChoiceBy::Value,
+            seats: [true, true],
+            pair_floor: super::Share(0.0),
+            card_floor: None,
+        };
         let mut by = None;
         let (mut path, mut sha, mut temperature) = (None, None, None);
         for (k, x) in o {
@@ -581,6 +734,7 @@ impl DeckChoiceSpec {
                     let p = x.as_f64().filter(|p| (0.0..=1.0).contains(p)).ok_or("mtg spec: sealed.deck_choice.pair_floor must be a probability (0..=1)")?;
                     c.pair_floor = super::Share(p);
                 }
+                "card_floor" => c.card_floor = CardFloor::parse(x)?,
                 "seats" => {
                     let a = x.as_array().filter(|a| !a.is_empty()).ok_or("mtg spec: sealed.deck_choice.seats must be a list of seats (0, 1)")?;
                     c.seats = [false, false];
@@ -591,7 +745,7 @@ impl DeckChoiceSpec {
                         }
                     }
                 }
-                other => return Err(format!("mtg spec: unknown sealed.deck_choice key {other:?} (k, explore, by, evaluator, evaluator_sha, temperature, seats, pair_floor)")),
+                other => return Err(format!("mtg spec: unknown sealed.deck_choice key {other:?} (k, explore, by, evaluator, evaluator_sha, temperature, seats, pair_floor, card_floor)")),
             }
         }
         if by == Some("evaluator") {
@@ -609,6 +763,8 @@ impl DeckChoiceSpec {
             c.by = ChoiceBy::Evaluator(EvalChoice { scorer: s, temperature: temperature.unwrap_or(0.0) });
         } else if c.pair_floor.0 > 0.0 {
             return Err("mtg spec: sealed.deck_choice.pair_floor is the deck choice by an evaluator's (\"by\": \"evaluator\", ENGINE.md 282)".into());
+        } else if c.card_floor.is_some() {
+            return Err("mtg spec: sealed.deck_choice.card_floor is the deck choice by an evaluator's (\"by\": \"evaluator\", ENGINE.md 285)".into());
         } else if path.is_some() || sha.is_some() || temperature.is_some() {
             return Err("mtg spec: sealed.deck_choice: evaluator, evaluator_sha and temperature are the deck choice by an evaluator's (\"by\": \"evaluator\")".into());
         }
@@ -631,18 +787,29 @@ impl DeckChoiceSpec {
         if self.pair_floor.0 > 0.0 {
             o["pair_floor"] = json!(self.pair_floor.0);
         }
+        if let Some(f) = &self.card_floor {
+            o["card_floor"] = f.to_json();
+        }
         o
     }
 
     /// How choosing seat `p` of the game whose pools come from `seed` picks its deck, its candidates' main colours
-    /// `colors` (candidate order): the explore pick (107.2), else - by an evaluator with a colour floor - a pair seat's
-    /// colours ([`pair_pick`], ENGINE.md 282), else the choice. The explore draw first, unchanged by the floor.
-    pub fn pick(&self, seed: u64, p: u8, colors: &[u8]) -> SeatPick {
+    /// `colors` (candidate order) and its pool `pool`: the explore pick (107.2), else - by an evaluator with a colour
+    /// floor - a pair seat's colours ([`pair_pick`], ENGINE.md 282), else - with a card floor - a card seat's target
+    /// ([`card_pick`], ENGINE.md 285), else the choice. Each draw has its own generator and comes after the ones before
+    /// it, so the explore and pair seats are the same with or without a card floor.
+    pub fn pick(&self, seed: u64, p: u8, colors: &[u8], pool: &[DefId]) -> SeatPick {
         if let Some(j) = explore_pick(seed, p, self.explore.0, self.k) {
             return SeatPick::Explore(j);
         }
-        match pair_pick(seed, p, if self.evaluator().is_some() { self.pair_floor.0 } else { 0.0 }, colors) {
-            Some(m) => SeatPick::Pair(m),
+        if self.evaluator().is_none() {
+            return SeatPick::Choose;
+        }
+        if let Some(m) = pair_pick(seed, p, self.pair_floor.0, colors) {
+            return SeatPick::Pair(m);
+        }
+        match self.card_floor.as_ref().and_then(|f| card_pick(seed, p, f, pool)) {
+            Some(c) => SeatPick::Card(c),
             None => SeatPick::Choose,
         }
     }
@@ -710,11 +877,16 @@ pub fn candidates_json(spec: &str, seed: u64) -> Result<String, String> {
     let db = db();
     let mut out = Vec::new();
     for p in 0..2u8 {
-        out.push(match s.candidates(seed, p)? {
+        out.push(match s.candidates_of_pool(seed, p)? {
             None => Value::Null,
-            Some((v, ps)) => {
+            Some((mut v, ps, pool)) => {
                 let colors: Vec<u8> = v.iter().map(|b| b.colors).collect();
-                let pick = c.pick(seed, p, &colors);
+                let pick = c.pick(seed, p, &colors, &pool);
+                let k = v.len();
+                // (ENGINE.md 285: a card seat's forced builds are its candidates K..)
+                if let SeatPick::Card(card) = pick {
+                    v.extend(s.forced_candidates(seed, p, &pool, card));
+                }
                 let explore = match pick {
                     SeatPick::Explore(j) => Some(j),
                     _ => None,
@@ -724,11 +896,14 @@ pub fn candidates_json(spec: &str, seed: u64) -> Result<String, String> {
                     "candidates": v.iter().map(|b| build_json(db, b)).collect::<Vec<_>>(),
                 });
                 // (ENGINE.md 112: the evaluator's scores of every candidate, and its choice unless the seat explores;
-                // ENGINE.md 282: with a colour floor, "pair" - a pair seat's main colours (its choice among them), else null)
+                // ENGINE.md 282: with a colour floor, "pair" - a pair seat's main colours (its choice among them), else null;
+                // ENGINE.md 285: with a card floor, "card" - a card seat's target (its choice among the decks holding it,
+                // the forced builds included: "forced" of them after the K candidates), else null)
                 if let Some(e) = c.evaluator() {
                     let decks: Vec<&[DefId]> = v.iter().map(|b| &b.deck[..]).collect();
                     let (j, scores) = match pick {
                         SeatPick::Pair(m) => e.choose_among(&decks, |j| colors[j] == m, seed, p)?,
+                        SeatPick::Card(card) => e.choose_card(&decks, k, card, seed, p)?,
                         _ => e.choose(&decks, seed, p)?,
                     };
                     x["scores"] = json!(scores);
@@ -739,6 +914,13 @@ pub fn candidates_json(spec: &str, seed: u64) -> Result<String, String> {
                             SeatPick::Pair(m) => json!(builder::letters(m)),
                             _ => Value::Null,
                         };
+                    }
+                    if c.card_floor.is_some() {
+                        x["card"] = match pick {
+                            SeatPick::Card(card) => json!(db.def(card).name),
+                            _ => Value::Null,
+                        };
+                        x["forced"] = json!(v.len() - k);
                     }
                 }
                 x

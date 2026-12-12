@@ -37,6 +37,7 @@ static PACKAGE_SETTINGS: zero_worker::classify::PackageSettings = &[
     ("evaluator_pair_base", "trainer", "a pair evaluator's strength model"),
     ("evaluator_threads", "trainer", "the retrain's threads"),
     ("evaluator_half_life", "trainer", "the retrain's recency weighting"),
+    ("evaluator_coverage_window", "trainer", "the card floor's coverage counts (ENGINE.md 285): the retrain counts them, the selfplay_specs hook writes them into the self-play spec, which the worker plays"),
     ("deckchoice_eval_games", "trainer", "the deck-choice evaluation of an evaluated iteration (on the desktop)"),
     ("real_decks_every", "trainer", "the extra evaluation against real decks (on the desktop)"),
     ("real_decks_pools", "trainer", "the extra evaluation against real decks"),

@@ -28,6 +28,7 @@ def eval_spec(spec):
     dc = (s.get('sealed') or {}).get('deck_choice') if isinstance(s.get('sealed'), dict) else None
     if isinstance(dc, dict):
         dc.pop('pair_floor', None)
+        dc.pop('card_floor', None)      # (docs/ENGINE.md 285: the card floor too)
     # (sideboarding by a choice table is a self-play setting, docs/ENGINE.md 168.3, 223: evaluation measures the
     # network's own sideboarding)
     s.pop('sideboard_table', None)

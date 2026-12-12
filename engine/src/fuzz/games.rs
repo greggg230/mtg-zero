@@ -298,6 +298,11 @@
 //! `FUZZ_DECK_CHOICE_PAIR=f` (with `FUZZ_DECK_CHOICE_BY`; ENGINE.md 282): the colour floor `"pair_floor": f` too -
 //! a pair seat's deck is checked to be the evaluator's best candidate of the main colours `pair_pick` drew (one of
 //! the candidates' colour sets), mode `pair`; it prints the pair seats, and with 100 games or more needs one.
+//! `FUZZ_DECK_CHOICE_CARD=g` (with `FUZZ_DECK_CHOICE_BY`; ENGINE.md 285): the card floor `"card_floor": {"share": g}`
+//! too (its counts from the JSON object file `FUZZ_DECK_CHOICE_CARD_COUNTS`, else none: every card weighs the same) - a
+//! card seat's deck is checked to hold its target (a card of its pool, `card_pick`'s draw) and to be the evaluator's
+//! best of the candidates holding it and the forced builds (`forced_candidates`, each holding it), mode `card` with the
+//! target in `how`; it prints the card seats and the forced builds they played, and with 100 games or more needs one.
 //! An unknown `FUZZ_POOL` value fails. Unset: the default mode, unchanged.
 //!
 //! Layout v7's rows (ENGINE.md 125), at every decision of a game: the decider's whole row (head,
@@ -4772,6 +4777,13 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
             if let Ok(f) = super::env::var("FUZZ_DECK_CHOICE_PAIR") {
                 println!("FUZZ_DECK_CHOICE_PAIR={f}: {} pair seats (the colour floor)", DC_EVAL_PAIR.load(Ordering::Relaxed));
             }
+            if let Ok(g) = super::env::var("FUZZ_DECK_CHOICE_CARD") {
+                println!(
+                    "FUZZ_DECK_CHOICE_CARD={g}: {} card seats (the card floor), {} of them a forced build",
+                    DC_EVAL_CARD.load(Ordering::Relaxed),
+                    DC_EVAL_FORCED.load(Ordering::Relaxed)
+                );
+            }
         }
     }
     if let Some(t) = deck_tilt_fuzz() {
@@ -5043,6 +5055,8 @@ fn games_totals(companions_used: u64) -> Totals {
         ("dc_worlds", l(&DC_WORLDS)),
         ("dc_eval_chosen", l(&DC_EVAL_CHOSEN)),
         ("dc_eval_pair", l(&DC_EVAL_PAIR)),
+        ("dc_eval_card", l(&DC_EVAL_CARD)),
+        ("dc_eval_forced", l(&DC_EVAL_FORCED)),
         ("dt_worlds", l(&DT_WORLDS)),
         ("dt_ratio", l(&DT_RATIO)),
         ("belief_worlds", l(&BELIEF_WORLDS)),
@@ -5158,6 +5172,9 @@ pub fn check_games(n: u64, t: &Totals) {
             assert!(ch > 0 && c == 0, "FUZZ_DECK_CHOICE_BY: {ch} seats chose, {c} decisions (the evaluator's choice is none)");
             if super::env::var("FUZZ_DECK_CHOICE_PAIR").is_ok_and(|f| f.parse::<f64>().is_ok_and(|f| f > 0.0)) {
                 assert!(g("dc_eval_pair") > 0, "FUZZ_DECK_CHOICE_PAIR: no pair seat in {n} games");
+            }
+            if super::env::var("FUZZ_DECK_CHOICE_CARD").is_ok_and(|f| f.parse::<f64>().is_ok_and(|f| f > 0.0)) {
+                assert!(g("dc_eval_card") > 0, "FUZZ_DECK_CHOICE_CARD: no card seat in {n} games");
             }
         } else {
             assert!(c > 0 && w > 0, "FUZZ_DECK_CHOICE: no deck choice was played");
@@ -6820,6 +6837,9 @@ static DC_EVAL_CHOSEN: AtomicU64 = AtomicU64::new(0);
 static DC_EVAL_EXPLORE: AtomicU64 = AtomicU64::new(0);
 /// `FUZZ_DECK_CHOICE_PAIR`: the colour floor's pair seats (ENGINE.md 282).
 static DC_EVAL_PAIR: AtomicU64 = AtomicU64::new(0);
+/// `FUZZ_DECK_CHOICE_CARD`: the card floor's card seats, and those that played a forced build (ENGINE.md 285).
+static DC_EVAL_CARD: AtomicU64 = AtomicU64::new(0);
+static DC_EVAL_FORCED: AtomicU64 = AtomicU64::new(0);
 static DC_WORLDS: AtomicU64 = AtomicU64::new(0);
 
 /// `FUZZ_DECK_CHOICE=k`: the candidates per seat (module docs), or None.
@@ -6843,6 +6863,16 @@ fn choice_spec(seed: u64, k: u8) -> &'static crate::az::MtgSpec {
                     let f: f64 = f.parse().expect("FUZZ_DECK_CHOICE_PAIR: the colour floor, a probability");
                     v["sealed"]["deck_choice"]["pair_floor"] = serde_json::json!(f);
                 }
+                // (FUZZ_DECK_CHOICE_CARD, ENGINE.md 285: the card floor)
+                if let Ok(g) = super::env::var("FUZZ_DECK_CHOICE_CARD") {
+                    let g: f64 = g.parse().expect("FUZZ_DECK_CHOICE_CARD: the card floor's share, a probability");
+                    let mut cf = serde_json::json!({"share": g});
+                    if let Ok(path) = super::env::var("FUZZ_DECK_CHOICE_CARD_COUNTS") {
+                        let s = std::fs::read_to_string(&path).expect("FUZZ_DECK_CHOICE_CARD_COUNTS: a file");
+                        cf["counts"] = serde_json::from_str(&s).expect("FUZZ_DECK_CHOICE_CARD_COUNTS: a JSON object {card: [in decks, copies]}");
+                    }
+                    v["sealed"]["deck_choice"]["card_floor"] = cf;
+                }
             }
             crate::az::MtgSpec::parse(&v.to_string()).unwrap()
         })
@@ -6859,11 +6889,19 @@ fn check_evaluator_choice(a: &crate::az::MtgAz, spec: &crate::az::MtgSpec, seed:
     let ss = spec.sealed_seed(seed);
     assert!(a.deck_choice().is_none(), "seed {seed}: the deck choice by an evaluator is no decision");
     for p in 0..2u8 {
-        let (cands, _) = sl.candidates(ss, p).unwrap().expect("a built seat's candidates");
+        let (cands, _, pool) = sl.candidates_of_pool(ss, p).unwrap().expect("a built seat's candidates");
         let how = a.m.how[p as usize].expect("how the deck was made");
         let deck = a.m.deck(p);
         let colors: Vec<u8> = cands.iter().map(|c| c.colors).collect();
-        let pick = dc.pick(ss, p, &colors);
+        let pick = dc.pick(ss, p, &colors, &pool);
+        // (the explore and pair draws come before the card floor's: the same as without it)
+        if !matches!(pick, crate::az::sealed::SeatPick::Explore(_)) {
+            let pair = crate::az::sealed::pair_pick(ss, p, dc.pair_floor.0, &colors);
+            assert_eq!(pair.is_some(), matches!(pick, crate::az::sealed::SeatPick::Pair(_)), "seed {seed}: P{p}'s pair draw");
+        }
+        if !matches!(pick, crate::az::sealed::SeatPick::Card(_)) {
+            assert_eq!(how.card, None, "seed {seed}: P{p} has no target card");
+        }
         // (the explore draw is the floor's first: the same as without it)
         assert_eq!(matches!(pick, crate::az::sealed::SeatPick::Explore(_)), crate::az::sealed::explore_pick(ss, p, dc.explore.0, dc.k).is_some());
         match pick {
@@ -6881,6 +6919,26 @@ fn check_evaluator_choice(a: &crate::az::MtgAz, spec: &crate::az::MtgSpec, seed:
                 assert_eq!((how.score.map(f64::from_bits), how.colors), (Some(best), m), "seed {seed}: P{p}'s pair score and colours");
                 assert_eq!(deck, cands[j].deck, "seed {seed}: P{p}'s pair deck");
                 DC_EVAL_PAIR.fetch_add(1, Ordering::Relaxed);
+            }
+            crate::az::sealed::SeatPick::Card(t) => {
+                let f = dc.card_floor.as_ref().expect("a card seat needs a card floor");
+                assert!(pool.contains(&t) && crate::az::sealed::card_pick(ss, p, f, &pool) == Some(t), "seed {seed}: P{p}'s target is its pool's draw");
+                let forced = sl.forced_candidates(ss, p, &pool, t);
+                assert!(forced.iter().all(|b| b.deck.contains(&t) && b.deck.len() == 40), "seed {seed}: P{p}'s forced builds hold the target");
+                let all: Vec<&crate::az::sealed::builder::Build> = cands.iter().chain(forced.iter()).collect();
+                let k = cands.len();
+                let scores: Vec<f64> = all.iter().map(|c| e.scorer.score(&c.deck).unwrap()).collect();
+                let holds = |j: usize| j >= k || all[j].deck.contains(&t);
+                let best = (0..all.len()).filter(|&j| holds(j)).map(|j| scores[j]).fold(f64::NEG_INFINITY, f64::max);
+                let j = (0..all.len()).find(|&j| holds(j) && scores[j] == best).unwrap();
+                assert_eq!((how.mode, how.candidate, how.evaluator, how.card), (crate::az::sealed::Mode::Card, Some(j as u8), Some(e.scorer.sha256), Some(t)), "seed {seed}: P{p} card seat");
+                assert_eq!((how.score.map(f64::from_bits), how.colors), (Some(best), all[j].colors), "seed {seed}: P{p}'s card score and colours");
+                assert_eq!(deck, all[j].deck, "seed {seed}: P{p}'s card deck");
+                assert!(deck.contains(&t), "seed {seed}: P{p}'s deck holds its target");
+                DC_EVAL_CARD.fetch_add(1, Ordering::Relaxed);
+                if j >= k {
+                    DC_EVAL_FORCED.fetch_add(1, Ordering::Relaxed);
+                }
             }
             crate::az::sealed::SeatPick::Choose => {
                 let scores: Vec<f64> = cands.iter().map(|c| e.scorer.score(&c.deck).unwrap()).collect();

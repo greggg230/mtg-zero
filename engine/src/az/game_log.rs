@@ -36,7 +36,8 @@
 //! * **A deck chosen by an evaluator** (ENGINE.md 112): its seat's `"mode"` is `"chosen"` with its `"candidate"`, and
 //!   the seat adds `"evaluator"` (the sha256 of the evaluator file that chose it; the spec line names the file and
 //!   its sha256) and `"score"` (its score by it). A colour floor's pair seat (ENGINE.md 282) is the same with `"mode"`
-//!   `"pair"` (the evaluator's best candidate of its drawn main colours, `"colors"`).
+//!   `"pair"` (the evaluator's best candidate of its drawn main colours, `"colors"`). A card floor's card seat (ENGINE.md
+//!   285) has `"mode"` `"card"` and adds `"card"` (its target card's name); its `"candidate"` may be K.. (a forced build).
 //! * Nothing here touches a game's state: determinism and every encoding are unchanged; a write
 //!   that fails panics (a loud failure, never a silently missing record).
 //! * **Constructed best-of-three games** (ENGINE.md 168.2, the matchup model's data): with the sink set, every
@@ -495,6 +496,10 @@ impl Record {
                 if let Some(h) = how.and_then(|h| h.evaluator) {
                     seat["evaluator"] = json!(super::sealed::scorer::hex(&h));
                     seat["score"] = json!(how.and_then(|h| h.score).map(f64::from_bits));
+                }
+                // (a card floor's card seat, ENGINE.md 285: its target card)
+                if let Some(c) = how.and_then(|h| h.card) {
+                    seat["card"] = json!(db.def(c).name);
                 }
                 seat
             })

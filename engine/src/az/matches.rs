@@ -341,6 +341,8 @@ pub struct SeatHow {
     /// A deck chosen by an evaluator (ENGINE.md 112): the evaluator file's sha256 and the deck's score (f64 bits).
     pub evaluator: Option<[u8; 32]>,
     pub score: Option<u64>,
+    /// A card floor's card seat (ENGINE.md 285): its target card.
+    pub card: Option<crate::ids::DefId>,
 }
 
 /// One candidate deck of a deck choice (ENGINE.md 107.2): the deck, the sideboard, how it was built.
