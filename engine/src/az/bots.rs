@@ -200,8 +200,12 @@ fn ops_of(ab: &AbilityDef) -> Vec<&Op> {
     v
 }
 
+/// Does the ability hurt something (ENGINE.md 284: one of the ops above, or
+/// a target requirement its ops aim at the opponent, `aim_in`)? The aim of
+/// a requirement no op aims (`None`).
 fn harmful(ab: &AbilityDef) -> bool {
-    ops_of(ab).into_iter().any(harmful_op)
+    let aims_harm = |a: &AbilityDef| (0..a.targets.len()).any(|r| aim_in(&a.program, r as u8) == Some(Aim::Harm));
+    ops_of(ab).into_iter().any(harmful_op) || aims_harm(ab) || ab.modes.as_ref().is_some_and(|m| m.list.iter().any(aims_harm))
 }
 
 /// The fixed damage an ability deals to one target, if any.
@@ -216,61 +220,175 @@ fn damage_of(ab: &AbilityDef) -> i32 {
         .unwrap_or(0)
 }
 
-/// Mods that make a permanent worse for its controller.
-fn mods_harmful(mods: &[Mod]) -> bool {
-    mods.iter().any(|m| match m {
-        Mod::Pt(p, t) => *p < 0 || *t < 0,
-        Mod::LoseAllAbilities | Mod::CantBlock | Mod::Goad | Mod::ExileIfDies | Mod::ExileIfLeaves => true,
-        _ => false,
-    })
+/// Which way an effect points at what it targets (ENGINE.md 284), read
+/// from what it does to the target, never from card names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Aim {
+    /// Bad for the target's controller (the target player): at the
+    /// opponent's things. Losing a permanent to an exchange is harm too.
+    Harm,
+    /// Good for the target's controller: at our own things.
+    Help,
+    /// Good for the ability's controller whoever controls the target: a
+    /// copy of it, a graveyard card put onto the battlefield under our
+    /// control, a spell copied for us. The most valuable, on either side.
+    Any,
 }
 
-/// Which way an op aims at the target of requirement `r`: `Some(true)` at
-/// the opponent (harm), `Some(false)` at its controller (help), `None` if
-/// it does not use that target.
-fn op_aim(op: &Op, r: u8) -> Option<bool> {
+impl Aim {
+    fn of(harm: bool) -> Aim {
+        if harm {
+            Aim::Harm
+        } else {
+            Aim::Help
+        }
+    }
+}
+
+/// Which way a continuous effect's modifications point (`None`: neither,
+/// e.g. a colour or a creature type). A harmful one decides: an effect
+/// that both helps and hurts what it modifies is put on the opponent's
+/// (none of the cards has both). Every `Mod` is named (no catch-all), so a
+/// new one must be classified here.
+fn mods_aim(mods: &[Mod]) -> Option<Aim> {
+    let mut help = false;
+    for m in mods {
+        let harm = match m {
+            Mod::Pt(p, t) => *p < 0 || *t < 0,
+            Mod::PtPer { p, t, .. } | Mod::PtPerSourceCounter { p, t, .. } | Mod::PtPerGraveyardCards { p, t, .. } => *p < 0 || *t < 0,
+            Mod::Keywords(k) => {
+                if k.has(Kw::Defender) {
+                    true
+                } else {
+                    help = true;
+                    false
+                }
+            }
+            Mod::LoseAllAbilities
+            | Mod::CantBlock
+            | Mod::Goad
+            | Mod::ExileIfDies
+            | Mod::ExileIfLeaves
+            | Mod::MustAttack
+            | Mod::MustAttackPlayer
+            | Mod::ControlFrom(_)
+            | Mod::PreventCombatDamage => true,
+            Mod::Protection(_)
+            | Mod::CantBeBlocked
+            | Mod::GainSacMana(_)
+            | Mod::AttackDespiteDefender
+            | Mod::GainLatent(_)
+            | Mod::PowerPlusGreatestMv { .. } => {
+                help = true;
+                false
+            }
+            // Neither way by itself: a creature type, a colour, a new
+            // base power and toughness (with other mods: Oko's Elk loses
+            // its abilities), switched power and toughness.
+            Mod::Types { .. } | Mod::Colors(_) | Mod::SetPt(..) | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } | Mod::SwitchPt => false,
+        };
+        if harm {
+            return Some(Aim::Harm);
+        }
+        // (A plain +p/+t is a help.)
+        if let Mod::Pt(..) | Mod::PtPer { .. } | Mod::PtPerSourceCounter { .. } | Mod::PtPerGraveyardCards { .. } = m {
+            help = true;
+        }
+    }
+    help.then_some(Aim::Help)
+}
+
+/// Mods that make a permanent worse for its controller.
+fn mods_harmful(mods: &[Mod]) -> bool {
+    mods_aim(mods) == Some(Aim::Harm)
+}
+
+/// Which way an op aims at the target of requirement `r`: `None` if it
+/// does not use that target, or uses it neither way (a condition on it, a
+/// remembered number, "tap or untap", a swap: `neutral_use`).
+fn op_aim(op: &Op, r: u8) -> Option<Aim> {
+    use crate::doomsday_b::DoomsdayB;
+    use crate::eoe_c::EoeC;
+    use crate::eoe_w1::EoeW1;
+    use crate::eoe_w3::W3;
+    use crate::eoe_w4::EoeW4;
+    use crate::eoe_w6::W6;
+    use crate::eoe_x::EoeX;
+    use crate::program::{EoeA, EoeB, EoeD, SpellOf, M7d};
+    use Aim::{Any, Harm, Help};
     let tp = |w: &Who| matches!(w, Who::TargetPlayer(i) | Who::ControllerOfTarget(i) | Who::TargetOrItsController(i) if *i == r);
     let on_r = |on: &On| matches!(on, On::Target(i) if *i == r);
+    let pt = |p: i64, t: i64| Aim::of(p < 0 || t < 0);
     match op {
-        Op::DealDamage { to, .. } if *to == r => Some(true),
+        Op::DealDamage { to, .. } if *to == r => Some(Harm),
         Op::Destroy { tgt } | Op::Exile { tgt } | Op::ReturnToHand { tgt } | Op::Counter { tgt, .. } | Op::PutInLibrary { tgt, .. }
             if *tgt == r =>
         {
-            Some(true)
+            Some(Harm)
         }
-        Op::Untap { tgt } if *tgt == r => Some(false),
-        Op::Draw { who, .. } | Op::GainLife { who, .. } if tp(who) => Some(false),
-        Op::LoseLife { who, .. } | Op::Discard { who, .. } | Op::DiscardRandom { who, .. } | Op::DiscardHand { who } | Op::DamagePlayer { who, .. }
+        Op::Untap { tgt } if *tgt == r => Some(Help),
+        // A target player's extra turn, cards, life.
+        Op::Draw { who, .. } | Op::GainLife { who, .. } | Op::ExtraTurn { who } if tp(who) => Some(Help),
+        Op::LoseLife { who, .. }
+        | Op::Discard { who, .. }
+        | Op::DiscardRandom { who, .. }
+        | Op::DiscardHand { who }
+        | Op::DamagePlayer { who, .. }
+        | Op::Sacrifice { who, .. }
+        | Op::ShuffleIntoLibrary { who, .. }
             if tp(who) =>
         {
-            Some(true)
+            Some(Harm)
         }
-        Op::ChooseDiscard { whose, .. } | Op::RevealHand { whose, .. } if tp(whose) => Some(true),
+        Op::ChooseDiscard { whose, .. } | Op::RevealHand { whose, .. } if tp(whose) => Some(Harm),
         Op::Ext(e) => match e {
-            Ext::Apply { on, mods, .. } if on_r(on) => Some(mods_harmful(mods)),
-            Ext::ApplyPtPerCount { on, p, t, .. } if on_r(on) => Some(*p < 0 || *t < 0),
-            Ext::PutCounters { on, counter, .. } if on_r(on) => Some(matches!(counter, Counter::M1M1 | Counter::Stun)),
-            Ext::Tap { on } if on_r(on) => Some(true),
+            Ext::Apply { on, mods, .. } if on_r(on) => mods_aim(mods),
+            Ext::ApplyPtPerCount { on, p, t, .. } | Ext::ApplyPtX { on, p, t } if on_r(on) => Some(pt(*p as i64, *t as i64)),
+            Ext::EoeD(EoeD::ApplyPtTimes { on, p, t, .. }) if on_r(on) => Some(pt(*p as i64, *t as i64)),
+            Ext::PutCounters { on, counter, .. } if on_r(on) => Some(Aim::of(matches!(counter, Counter::M1M1 | Counter::Stun))),
+            Ext::Tap { on } | Ext::EoeD(EoeD::GainControlUntilEndOfTurn { on }) if on_r(on) => Some(Harm),
             Ext::Untap { on }
             | Ext::ProtectionChoice { on, .. }
             | Ext::Explore { on }
             | Ext::BecomeCopy { on, .. }
             | Ext::Connive { on, .. }
             | Ext::DoubleCounters { on, .. }
+            | Ext::CounterOrDoubleOnSecond { on }
+            | Ext::GrantLeaveTrigger { on, .. }
+            | Ext::EoeW3(W3::Regenerate { on })
+            | Ext::EoeW3(W3::PhaseOut { on })
+            | Ext::M7d(M7d::TriggerThisTurnFor { on, .. })
                 if on_r(on) =>
             {
-                Some(false)
+                Some(Help)
             }
             Ext::Attach { tgt }
             | Ext::Flicker { tgt }
-            | Ext::FromGraveyard { tgt, .. }
             | Ext::GraveyardCastPermission { tgt }
             | Ext::GraveyardCastThenExile { tgt }
             | Ext::GrantFlashback { tgt }
+            | Ext::EoeA(EoeA::PutSourceCountersOnTarget { tgt })
+            | Ext::M7d(M7d::BecomeCreatureIfNot { tgt, .. })
                 if *tgt == r =>
             {
-                Some(false)
+                Some(Help)
             }
+            // A graveyard card to its owner's hand or battlefield helps its
+            // owner; onto the battlefield under our control, it is ours
+            // whoever owned it.
+            Ext::FromGraveyard { tgt, to_battlefield, yours, .. } if *tgt == r => Some(if *to_battlefield && *yours { Any } else { Help }),
+            Ext::FromGraveyardAs { tgt, .. }
+            | Ext::ExilePlayUntilNextTurn { tgt }
+            | Ext::EoeX(EoeX::ExileTargetCastCopyFree { tgt })
+            | Ext::EoeW4(EoeW4::GraveyardTargetsOntoBattlefield { tgt, .. })
+            | Ext::EoeW6(W6::BecomeCopyKeeping { tgt })
+                if *tgt == r =>
+            {
+                Some(Any)
+            }
+            Ext::ReanimateAttach { tgt: Some(t), .. } if *t == r => Some(Any),
+            Ext::CreateTokenCopy { of: CopyOf::Target { i, .. }, .. } | Ext::BecomeCopy { of: CopyOf::Target { i, .. }, .. } if *i == r => Some(Any),
+            Ext::CopySpell { of: SpellOf::Target(i), .. } if *i == r => Some(Any),
             Ext::Fight { tgt }
             | Ext::GainControl { tgt }
             | Ext::ExileLinked { tgt, .. }
@@ -283,11 +401,32 @@ fn op_aim(op: &Op, r: u8) -> Option<bool> {
             | Ext::PutInLibraryAtX { tgt }
             | Ext::SourceOfTargetLosesAbilities { tgt }
             | Ext::GainControlOfSpell { tgt }
+            | Ext::AttachTargetToSource { tgt }
+            | Ext::Airbend { tgt, .. }
+            | Ext::OwnerPutsSecondOrBottom { tgt }
+            | Ext::LetDrawElseMill { tgt, .. }
+            | Ext::ExileHandCardOrTargetUntil { tgt, .. }
+            | Ext::EoeA(EoeA::OwnerPutsTopOrBottom { tgt })
+            | Ext::EoeB(EoeB::DamageJumpUnlessExcess { tgt, .. })
+            | Ext::EoeD(EoeD::MillHalfLibrary { tgt })
+            | Ext::EoeW1(EoeW1::HostFights { tgt })
+            | Ext::EoeW3(W3::HostDamagesPower { tgt })
+            | Ext::EoeW4(EoeW4::ControlNextTurn { tgt })
+            | Ext::EoeW4(EoeW4::ExiledTargetToLibraryBottom { tgt })
+            | Ext::EoeC(EoeC::GraveyardCardToBottom { tgt })
+            | Ext::M7d(M7d::ExileTargetCounterIfPermanent { tgt })
+            | Ext::M7d(M7d::OppExilesThreeMayCastOne { tgt })
+            | Ext::DoomsdayB(DoomsdayB::ChangeTheTarget { tgt })
                 if *tgt == r =>
             {
-                Some(true)
+                Some(Harm)
             }
-            Ext::ExchangeControl { a, b } if *a == r || *b == r => Some(*b == r),
+            // "Target creature deals damage equal to its power to another
+            // target / to itself": the one dealt damage is harmed, the
+            // source of a fight-like bite helped.
+            Ext::EoeD(EoeD::PowerDamageByTarget { by, to, .. }) if *by == r || *to == Some(r) => Some(Aim::of(*to == Some(r) || to.is_none())),
+            // Exchanging control: each side gives its permanent away.
+            Ext::ExchangeControl { a, b } if *a == r || *b == r => Some(Harm),
             Ext::Mill { who, .. }
             | Ext::MillTwoWhileShareColor { who }
             | Ext::LookAtTopMayBottom { who }
@@ -295,22 +434,254 @@ fn op_aim(op: &Op, r: u8) -> Option<bool> {
             | Ext::LookAtTopOf { who }
             | Ext::ExileLibrary { who }
             | Ext::Poison { who, .. }
+            | Ext::ExileGraveyard { who }
+            | Ext::GraveyardToBottomRandom { who }
+            | Ext::ApplyRules { who, .. }
+            | Ext::ExileFromHandLinked { whose: who, .. }
+            | Ext::ExileFromHandTaxed { whose: who, .. }
+            | Ext::ExileHandCardOrTargetUntil { whose: who, .. }
                 if tp(who) =>
             {
-                Some(true)
+                Some(Harm)
             }
-            Ext::CreateTokenCopy { of: CopyOf::Target { i, .. }, .. } | Ext::BecomeCopy { of: CopyOf::Target { i, .. }, .. } if *i == r => {
-                Some(false)
-            }
+            Ext::TokensFor { who, .. } | Ext::CreateTokensFor { who, .. } if tp(who) => Some(Help),
             _ => None,
         },
         _ => None,
     }
 }
 
-/// The direction of requirement `r` of a program: its first op that uses it.
-fn aim_in(program: &[Op], r: u8) -> Option<bool> {
-    program.iter().find_map(|op| op_aim(op, r))
+/// Ops that read a target requirement without pointing at it (ENGINE.md
+/// 284): conditions and remembered numbers, an offer to its controller,
+/// "may", a delayed ability about it, or effects good or bad by the choice
+/// made as they resolve (tap or untap; a swap with a graveyard card; a
+/// counter moved). A requirement only these use is aimed by the whole
+/// ability (`harmful`).
+#[cfg_attr(not(test), allow(dead_code))]
+fn neutral_use(op: &Op, r: u8) -> bool {
+    use crate::eoe_w6::W6;
+    use crate::program::EoeD;
+    let tp = |w: &Who| matches!(w, Who::TargetPlayer(i) | Who::ControllerOfTarget(i) | Who::TargetOrItsController(i) if *i == r);
+    match op {
+        Op::Remember { tgt } | Op::JumpUnlessTarget { tgt, .. } => *tgt == r,
+        Op::OfferPay { who, .. } | Op::May { who, .. } => tp(who),
+        Op::Ext(e) => match e {
+            Ext::RememberSpellMv { tgt } | Ext::EoeW6(W6::JumpUnlessSpentBelowMv { tgt, .. }) | Ext::EoeD(EoeD::DelayAboutTarget { tgt, .. }) => *tgt == r,
+            Ext::TapOrUntap { on } | Ext::EoeW3(crate::eoe_w3::W3::GrantTrigger { on, .. }) => matches!(on, On::Target(i) if *i == r),
+            // A new base power and toughness alone: bigger or smaller by the
+            // target (Genemorph Imago, Restless Vinestalk).
+            Ext::Apply { on: On::Target(i), mods, .. } => *i == r && mods_aim(mods).is_none(),
+            Ext::SwapWithGraveyardCard { a, b } => *a == r || *b == r,
+            Ext::EoeW6(W6::MoveCounter { from, to }) => *from == r || *to == r,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// The direction of requirement `r` of a program: what its ops do to that
+/// target together. Harm decides (a removal's target is removed whatever
+/// else the effect does to it: Maze of Ith untaps the attacker it
+/// neutralises, Systems Override untaps the creature it steals), then help
+/// (a graveyard card put onto the battlefield with a counter helps), then
+/// a target valuable either way. A target player's discard after their
+/// draw is a loot, the draw's (Dack Fayden's "target player draws two
+/// cards, then discards two cards").
+fn aim_in(program: &[Op], r: u8) -> Option<Aim> {
+    let tp = |w: &Who| matches!(w, Who::TargetPlayer(i) | Who::ControllerOfTarget(i) | Who::TargetOrItsController(i) if *i == r);
+    let mut out = None;
+    let mut drew = false;
+    for op in program {
+        match op {
+            Op::Draw { who, .. } if tp(who) => drew = true,
+            Op::Discard { who, .. } if drew && tp(who) => continue,
+            _ => {}
+        }
+        let Some(a) = op_aim(op, r) else { continue };
+        out = Some(match (out, a) {
+            (_, Aim::Harm) | (Some(Aim::Harm), _) => Aim::Harm,
+            (_, Aim::Help) | (Some(Aim::Help), _) => Aim::Help,
+            _ => Aim::Any,
+        });
+    }
+    out
+}
+
+/// Is the host (the permanent the source is attached to) the subject of a
+/// triggered ability's event ("when enchanted creature becomes tapped")?
+fn pred_host(p: &crate::db::TrigPred) -> bool {
+    use crate::db::TrigPred as P;
+    match p {
+        P::IsHost(_) | P::FormerHost(_) | P::HostAttacksWithAnother => true,
+        P::And(a, b) | P::Or(a, b) => pred_host(a) || pred_host(b),
+        P::Not(a) => pred_host(a),
+        _ => false,
+    }
+}
+
+/// Does the op turn on the object of its triggered ability's event
+/// ("destroy it", "tap it", "exile it")?
+fn hurts_event_obj(op: &Op) -> bool {
+    let ev = |on: &On| matches!(on, On::EventObj);
+    match op {
+        Op::Ext(e) => match e {
+            Ext::EoeA(crate::program::EoeA::DestroyEventObj)
+            | Ext::SacrificeEventObj
+            | Ext::ExileEventObj
+            | Ext::ExileEventObj2
+            | Ext::ReturnEventObjToHand => true,
+            Ext::Apply { on, mods, .. } => ev(on) && mods_harmful(mods),
+            Ext::Tap { on } => ev(on),
+            Ext::PutCounters { on, counter, .. } => ev(on) && matches!(counter, Counter::M1M1 | Counter::Stun),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// What an op of an Aura's ability does to its host, if it acts on it.
+fn host_op_aim(op: &Op) -> Option<Aim> {
+    use crate::eoe_w1::EoeW1;
+    use crate::eoe_w3::W3;
+    use crate::eoe_w6::W6;
+    let host = |on: &On| matches!(on, On::Each(Filter::HostOfSource));
+    match op {
+        Op::Ext(e) => match e {
+            Ext::EoeW6(W6::TapHost) => Some(Aim::Harm),
+            // The host fights, deals damage, is copied, phases out: its
+            // controller's gain.
+            Ext::EoeW1(EoeW1::HostFights { .. }) | Ext::EoeW3(W3::HostDamagesPower { .. }) => Some(Aim::Help),
+            Ext::CreateTokenCopy { of: CopyOf::SourceHost, .. } => Some(Aim::Help),
+            Ext::EoeW3(W3::PhaseOut { on }) | Ext::Untap { on } if host(on) => Some(Aim::Help),
+            Ext::Tap { on } if host(on) => Some(Aim::Harm),
+            Ext::Apply { on, mods, .. } if host(on) => mods_aim(mods),
+            Ext::PutCounters { on, counter, .. } if host(on) => Some(Aim::of(matches!(counter, Counter::M1M1 | Counter::Stun))),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The direction of an Aura spell's target (CR 303.4a: the object it will
+/// enchant): what the Aura does to its host (ENGINE.md 284). Its static
+/// abilities' modifications of the enchanted permanent ("gets -5/-0"),
+/// "you control enchanted permanent", "doesn't untap", its triggered
+/// abilities about the host (one that destroys, taps or exiles the host
+/// hurts it; any other is a reward for what the host does or suffers:
+/// Pain for All's "whenever enchanted creature is dealt damage, it deals
+/// that much damage to each opponent") and its ops acting on the host
+/// ("tap enchanted permanent", "enchanted creature fights"). Harm decides,
+/// as in `aim_in`. A reanimating Aura (Animate Dead) takes its creature
+/// card from either graveyard (`Aim::Any`).
+fn host_aim(def: &crate::db::CardDef) -> Option<Aim> {
+    if def.reanimates {
+        return Some(Aim::Any);
+    }
+    let mut harm = def.w6.aura_control || def.w6.aura_no_untap;
+    let mut help = def.attached_max_one_blocker || def.w6.token_copies;
+    let mut note = |a: Option<Aim>| match a {
+        Some(Aim::Harm) => harm = true,
+        Some(_) => help = true,
+        None => {}
+    };
+    for s in &def.statics {
+        if s.scope == crate::db::Scope::Equipped {
+            note(mods_aim(&s.mods));
+        }
+    }
+    for t in &def.triggers {
+        if pred_host(&t.pred) {
+            note(Some(Aim::of(ops_of(&t.ability).into_iter().any(hurts_event_obj))));
+        }
+        for op in ops_of(&t.ability) {
+            note(host_op_aim(op));
+        }
+    }
+    if harm {
+        Some(Aim::Harm)
+    } else if help {
+        Some(Aim::Help)
+    } else {
+        None
+    }
+}
+
+/// The direction of requirement `r` of an ability (`prog`, `r`:
+/// `req_program`'s) of card `def` (`spell`: it is the card's spell ability):
+/// its ops' (`aim_in`), else, for an Aura spell's target, its host's
+/// (`host_aim`).
+fn req_aim(def: &crate::db::CardDef, spell: bool, prog: &[Op], r: u8) -> Option<Aim> {
+    aim_in(prog, r).or_else(|| (spell && r == 0 && (def.aura_spell || def.bestowed)).then(|| host_aim(def)).flatten())
+}
+
+/// A sweeper's filter with its X-bounded parts ("mana value X or less")
+/// open: the bot pays the most X it can (`K::ChooseMode` with
+/// `Task::ChooseX`), and before casting the spell has no X.
+fn x_open(f: &Filter) -> Filter {
+    match f {
+        Filter::MvAtMostX | Filter::MvAtMostSourceX => Filter::Any,
+        Filter::And(a, b) => Filter::And(Box::new(x_open(a)), Box::new(x_open(b))),
+        Filter::Or(v) => Filter::Or(v.iter().map(x_open).collect()),
+        Filter::Not(a) if matches!(**a, Filter::MvAtMostX | Filter::MvAtMostSourceX) => Filter::Any,
+        _ => f.clone(),
+    }
+}
+
+/// The permanents a sweeper would remove, ours and the opponent's (ENGINE.md
+/// 284), if the ability has untargeted ops that hurt each permanent of a
+/// kind: destroy, exile or return all of them, damage, -X/-X or -1/-1
+/// counters to each (those it would kill, when the amount is known; every
+/// one it hits when it isn't: the most X the bot pays), exile each until the
+/// source leaves. Each permanent counts once.
+fn sweep(g: &Game, p: PlayerId, ab: &AbilityDef) -> Option<(usize, usize)> {
+    use crate::program::EoeD;
+    let creatures = Filter::Type(types::CREATURE);
+    let ctx = crate::cast::Ctx { controller: p, source: None };
+    // (the filter, the toughness loss when it is known: damage, -0/-t)
+    let mut parts: Vec<(Filter, Option<i64>)> = Vec::new();
+    for op in ops_of(ab) {
+        let fixed = |a: &Amount| match a {
+            Amount::Fixed(n) => Some(*n as i64),
+            _ => None,
+        };
+        match op {
+            Op::DestroyAll { filter } => parts.push((x_open(filter), None)),
+            Op::DamageAll { amount, filter } => parts.push((x_open(filter), Some(fixed(amount).unwrap_or(i64::MAX)))),
+            Op::Ext(e) => match e {
+                Ext::ExileAll { filter, .. } | Ext::EoeW1(crate::eoe_w1::EoeW1::ExileEachUntilSourceLeaves { filter }) => {
+                    parts.push((x_open(filter), None))
+                }
+                Ext::EoeW3(crate::eoe_w3::W3::DamageEachSourceMv { filter }) => parts.push((x_open(filter), Some(i64::MAX))),
+                Ext::ExileAllCreaturesIncubate { .. }
+                | Ext::EoeD(EoeD::DestroyCreaturesToughnessAtMostX)
+                | Ext::EoeD(EoeD::DestroyCreaturesOfChosenParity) => parts.push((creatures.clone(), None)),
+                Ext::BounceAll => parts.push((Filter::Any, None)),
+                Ext::Apply { on: On::Each(f), mods, .. } => {
+                    let t: i64 = mods.iter().map(|m| if let Mod::Pt(_, t) = m { -(*t).min(0) } else { 0 }).sum();
+                    if t > 0 {
+                        parts.push((x_open(f), Some(t)));
+                    }
+                }
+                Ext::ApplyPtX { on: On::Each(f), t, .. } if *t < 0 => parts.push((x_open(f), Some(i64::MAX))),
+                Ext::PutCounters { on: On::Each(f), counter: Counter::M1M1, n } => parts.push((x_open(f), Some(fixed(n).unwrap_or(i64::MAX)))),
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let hit = |c: CardIdx| {
+        parts.iter().any(|(f, loss)| {
+            g.card_matches(f, c, &ctx)
+                && match loss {
+                    None => true,
+                    Some(n) => g.is_creature(c) && (h32(g.toughness(c)) as i64 - hdmg(g, c) <= *n),
+                }
+        })
+    };
+    Some((g.permanents_of(p).filter(|&c| hit(c)).count(), g.permanents_of(opp(p)).filter(|&c| hit(c)).count()))
 }
 
 /// The program and local requirement index of requirement `req` of an item
@@ -1115,7 +1486,7 @@ impl Heuristic {
             if dmg >= h32(g.life(q)) && dmg > 0 && Self::can_target_player(g, ab, p, q) {
                 return Some(action);
             }
-            if !my_main || !Self::worth_casting(g, ab, p) || wait_void(def) {
+            if !my_main || !Self::worth_casting(g, def, ab, p) || wait_void(def) {
                 continue;
             }
             let score = def.mana_value() as i32 * 4 + 1;
@@ -1503,7 +1874,7 @@ impl Heuristic {
         let ctx = crate::cast::Ctx { controller: p, source: Some(g.obj_ref(src)) };
         let mut best = 0;
         for (r, tr) in ab.targets.iter().enumerate() {
-            if aim_in(&ab.program, r as u8) != Some(true) {
+            if aim_in(&ab.program, r as u8) != Some(Aim::Harm) {
                 continue;
             }
             for t in g.target_candidates(tr, &ctx, &[]) {
@@ -1656,22 +2027,29 @@ impl Heuristic {
     }
 
     /// Targeted spells need a target on the right side for each required
-    /// target (an opposing one to harm, one of ours to help); a sweeper needs
-    /// more of the opponent's creatures than ours.
-    fn worth_casting(g: &Game, ab: &AbilityDef, p: PlayerId) -> bool {
+    /// target (an opposing one to harm, one of ours to help, either for a
+    /// target good for us on either side; the Aura spell `def`'s by what it
+    /// does to its host: `req_aim`); a sweeper needs to hit more of the
+    /// opponent's permanents than ours (`sweep`).
+    fn worth_casting(g: &Game, def: &crate::db::CardDef, ab: &AbilityDef, p: PlayerId) -> bool {
         let q = opp(p);
-        if ops_of(ab).into_iter().any(|op| matches!(op, Op::DestroyAll { .. } | Op::DamageAll { .. })) {
-            return g.creatures_of(q).count() > g.creatures_of(p).count();
+        if let Some((ours, theirs)) = sweep(g, p, ab) {
+            if theirs <= ours {
+                return false;
+            }
         }
         if ab.targets.is_empty() {
             return true;
         }
-        let bad = harmful(ab);
+        let bad = Aim::of(harmful(ab));
         let ctx = crate::cast::Ctx { controller: p, source: None };
         ab.targets.iter().enumerate().all(|(r, tr)| {
-            let theirs = aim_in(&ab.program, r as u8).unwrap_or(bad);
+            let aim = req_aim(def, true, &ab.program, r as u8).unwrap_or(bad);
             tr.min == 0
-                || g.target_candidates(tr, &ctx, &[]).iter().any(|&t| (Self::target_player(g, t) == Some(q)) == theirs)
+                || g.target_candidates(tr, &ctx, &[]).iter().any(|&t| match aim {
+                    Aim::Any => true,
+                    _ => (Self::target_player(g, t) == Some(q)) == (aim == Aim::Harm),
+                })
         })
     }
 
@@ -1716,26 +2094,30 @@ impl Heuristic {
     }
 
     /// Choose a target. Each requirement is aimed by what its effect does
-    /// (`aim_in`; the whole ability's harm when no op says): harmful effects
-    /// at the opponent (lethal burn at the player, else the most valuable
-    /// permanent it removes, else the player, else a spell); helpful ones at
-    /// our own things (the most valuable; for an Equipment, a creature that
-    /// can attack; from a graveyard, the costliest card).
+    /// (`req_aim`: its ops, an Aura spell's effects on its host; the whole
+    /// ability's harm when nothing says): harmful effects at the opponent
+    /// (lethal burn at the player, else the most valuable permanent it
+    /// removes, else the player, else a spell); helpful ones at our own
+    /// things (the most valuable; for an Equipment, a creature that can
+    /// attack; from a graveyard, the costliest card); one good for us either
+    /// way (a copy, a reanimation under our control) at the most valuable on
+    /// either side (ENGINE.md 284).
     fn target(&mut self, g: &Game, d: &Decision, p: PlayerId) -> Option<u16> {
         let q = opp(p);
+        let mut aim = Aim::Harm;
         let info = match g.agenda.last() {
             Some(&Task::ChooseTargets { id, req, .. }) => g.item_index(id).and_then(|i| {
                 let item = &g.stack[i];
-                let ab = g.db.ability(g.item_ability(item)?);
+                let aref = g.item_ability(item)?;
+                let ab = g.db.ability(aref);
                 let (prog, r) = req_program(ab, &item.modes, req);
+                let spell = aref.slot == AbilitySlot::Spell && aref.mode.is_none() && item.modes.is_empty();
+                aim = req_aim(g.db.def(aref.def), spell, prog, r).unwrap_or_else(|| Aim::of(harmful(ab)));
                 Some((ab, prog, r, g.item_source(item).idx))
             }),
             _ => None,
         };
-        let bad = match info {
-            Some((ab, prog, r, _)) => aim_in(prog, r).unwrap_or_else(|| harmful(ab)),
-            None => true,
-        };
+        let bad = aim == Aim::Harm;
         let dmg = info.map_or(0, |(ab, prog, r, src)| {
             prog.iter()
                 .find_map(|op| match op {
@@ -1780,7 +2162,7 @@ impl Heuristic {
                 Target::Obj(r) if g.obj(r.idx).zone == Zone::Graveyard => 5 + g.def_of(r.idx).mana_value() as i32 * 2,
                 Target::Obj(_) | Target::Stack(_) => 15,
             };
-            let score = if theirs == bad { score + 100 } else { -score };
+            let score = if aim == Aim::Any || theirs == bad { score + 100 } else { -score };
             best = best.max(Some((score, o.action)));
         }
         match best {
@@ -2351,5 +2733,109 @@ pub mod v1 {
                 .max()
                 .map_or(d.options[0].action, |b| b.1)
         }
+    }
+}
+
+#[cfg(test)]
+mod aim_tests {
+    //! ENGINE.md 284: every target requirement of every card the heuristic
+    //! plays (the constructed table: the cube and the legacy cards; the EoE
+    //! table) is aimed by what its effect does, or read by an op that points
+    //! neither way (`neutral_use`).
+    use super::*;
+    use crate::db::{CardDb, CardDef};
+
+    /// (card, ability, requirement) of every unaimed requirement of a table.
+    fn unaimed(db: &CardDb) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut check = |d: &CardDef, slot: String, ab: &AbilityDef, spell: bool| {
+            let mut subs: Vec<(String, &AbilityDef, bool)> = vec![(slot.clone(), ab, spell)];
+            if let Some(m) = &ab.modes {
+                subs.extend(m.list.iter().enumerate().map(|(i, x)| (format!("{slot} mode {i}"), x, false)));
+            }
+            for (sl, a, spell) in subs {
+                for (r, tr) in a.targets.iter().enumerate() {
+                    let r8 = r as u8;
+                    let ok = req_aim(d, spell, &a.program, r8).is_some()
+                        || a.program.iter().any(|op| neutral_use(op, r8))
+                        // Oath of Druids: "an opponent who controls more creatures" chooses whose upkeep matters, no op uses it.
+                        || matches!(tr.filter, Filter::OathTarget);
+                    if !ok {
+                        out.push(format!("{} {sl} target {r}: {:?}", d.name, a.program));
+                    }
+                }
+            }
+        };
+        for i in 0..db.len() {
+            let d = db.def(i as DefId);
+            if let Some(s) = &d.spell {
+                check(d, "spell".into(), s, true);
+            }
+            for (k, t) in d.triggers.iter().enumerate() {
+                check(d, format!("trigger {k}"), &t.ability, false);
+            }
+            for (k, a) in d.activated.iter().chain(&d.hand_abilities).chain(&d.gy_abilities).enumerate() {
+                if let ActEffect::Stack(ab) = &a.effect {
+                    check(d, format!("activated {k}"), ab, false);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_target_requirement_is_aimed() {
+        for (tag, db) in [("constructed", CardDb::constructed()), ("eoe", CardDb::eoe())] {
+            let bad = unaimed(db);
+            assert!(bad.is_empty(), "{tag}: {} unaimed target requirements:\n{}", bad.len(), bad.join("\n"));
+        }
+    }
+
+    fn spell_aim(db: &CardDb, name: &str) -> Option<Aim> {
+        let d = db.def(db.expect_id(name).unwrap());
+        let ab = d.spell.as_ref().unwrap();
+        req_aim(d, true, &ab.program, 0)
+    }
+
+    #[test]
+    fn auras_are_aimed_by_what_they_do_to_their_host() {
+        let eoe = CardDb::eoe();
+        // "Enchanted creature gets -5/-0; when it becomes tapped or is dealt
+        // damage, destroy it"; "you control enchanted permanent, it doesn't
+        // untap"
+        for n in ["Cryoshatter", "Tractor Beam"] {
+            assert_eq!(spell_aim(eoe, n), Some(Aim::Harm), "{n}");
+        }
+        for n in ["Meltstrider's Resolve", "Pain for All", "Chorale of the Void", "Hardlight Containment", "Moonlit Meditation"] {
+            assert_eq!(spell_aim(eoe, n), Some(Aim::Help), "{n}");
+        }
+        let con = CardDb::constructed();
+        assert_eq!(spell_aim(con, "Animate Dead"), Some(Aim::Any));
+        let nantuko = con.def(con.expect_id("Springheart Nantuko").unwrap());
+        let face = con.def(nantuko.bestow.expect("bestow"));
+        assert_eq!(req_aim(face, true, &face.spell.as_ref().unwrap().program, 0), Some(Aim::Help));
+    }
+
+    #[test]
+    fn effects_the_old_reading_missed_or_misread() {
+        let eoe = CardDb::eoe();
+        // The owner puts it on top or bottom; damage with excess; "deals
+        // damage equal to its power to itself".
+        for n in ["Lost in Space", "Orbital Plunge", "Cut Propulsion"] {
+            assert_eq!(spell_aim(eoe, n), Some(Aim::Harm), "{n}");
+        }
+        // Gain control of it, untap it: the steal decides.
+        assert_eq!(spell_aim(eoe, "Systems Override"), Some(Aim::Harm));
+        let con = CardDb::constructed();
+        // Maze of Ith: untap it, prevent its combat damage.
+        let maze = con.def(con.expect_id("Maze of Ith").unwrap());
+        let ActEffect::Stack(ab) = &maze.activated.iter().find(|a| matches!(a.effect, ActEffect::Stack(_))).unwrap().effect else { unreachable!() };
+        assert_eq!(aim_in(&ab.program, 0), Some(Aim::Harm));
+        // Dack Fayden's +1, a loot: help.
+        let dack = con.def(con.expect_id("Dack Fayden").unwrap());
+        let ActEffect::Stack(ab) = &dack.activated[0].effect else { panic!() };
+        assert_eq!(aim_in(&ab.program, 0), Some(Aim::Help));
+        // A creature card from either graveyard, onto the battlefield under our control.
+        assert_eq!(spell_aim(con, "Reanimate"), Some(Aim::Any));
     }
 }

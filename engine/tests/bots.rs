@@ -1234,3 +1234,76 @@ fn activated_inventory() {
         }
     }
 }
+
+// ---- ENGINE.md 284: harmful effects at the opponent's permanents ----------
+
+/// Player 0's first main phase played by the heuristic (both seats), with
+/// `card` in hand: the targets player 0 chose, and the game at its end.
+fn eoe_main(card: &str, lands: &[&'static str], ours: &[&str], theirs: &[&str]) -> (Game, Vec<Choice>) {
+    let mut b: Vec<&str> = lands.to_vec();
+    b.extend_from_slice(ours);
+    let mut g = Scenario::new(CardDb::eoe())
+        .battlefield(0, &b)
+        .battlefield(1, theirs)
+        .hand(0, &[card])
+        .library(0, &["Island"; 5])
+        .library(1, &["Island"; 5])
+        .lands_played(0, 1)
+        .start();
+    let mut h = [Heuristic::new(3), Heuristic::new(4)];
+    let mut legal = Vec::new();
+    let mut keys = Vec::new();
+    let mut targets = Vec::new();
+    for _ in 0..500 {
+        if g.turn().step != Step::Main1 || g.turn().active != 0 {
+            break;
+        }
+        let Some(d) = g.pending_decision() else { break };
+        g.legal_actions(&mut legal);
+        let p = d.player as usize;
+        let a = h[p].choose(&g, &legal);
+        if p == 0 && d.kind == DecisionKind::Target {
+            targets.push(d.choice_of(a).unwrap());
+        }
+        g.apply(a, &mut keys).unwrap();
+    }
+    (g, targets)
+}
+
+#[test]
+fn harmful_spells_and_auras_hit_the_opponents_creature_or_wait() {
+    // (The audit of 2026-12-11: 6,400 heuristic games aimed each of these
+    // at its own best permanent, every time.)
+    for (card, land) in [("Lost in Space", "Island"), ("Cryoshatter", "Island"), ("Tractor Beam", "Island"), ("Orbital Plunge", "Mountain")] {
+        let lands = lands(5, land);
+        let (g, t) = eoe_main(card, &lands, &["Gigastorm Titan"], &["Fungal Colossus"]);
+        let theirs = g.find_card(1, "Fungal Colossus", Zone::Battlefield);
+        assert_eq!(g.find_card(0, card, Zone::Hand), None, "{card} was not cast: {:?}", g.log_lines());
+        assert!(!t.is_empty(), "{card}: no target chosen");
+        assert!(t.iter().all(|&c| Some(c) != g.find_card(0, "Gigastorm Titan", Zone::Battlefield).map(|x| g.tgt(x))), "{card} hit its own creature");
+        match card {
+            // Gone (library, graveyard) or under player 0's control.
+            "Lost in Space" | "Orbital Plunge" => assert_eq!(theirs, None, "{card}"),
+            "Tractor Beam" => assert!(g.find_card(1, "Fungal Colossus", Zone::Battlefield).is_some_and(|c| g.obj(c).controller == 0), "{card}"),
+            _ => {
+                let c = theirs.expect("Fungal Colossus");
+                assert!(g.battlefield().iter().any(|&a| g.obj(a).attached.map(|r| r.idx) == Some(c)), "{card}");
+            }
+        }
+        // With only its own creature to hit, the card stays in hand.
+        let (g, t) = eoe_main(card, &lands, &["Gigastorm Titan"], &[]);
+        assert!(t.is_empty(), "{card}: targeted {t:?}");
+        assert!(g.find_card(0, card, Zone::Hand).is_some(), "{card} was cast at its own creature: {:?}", g.log_lines());
+    }
+}
+
+#[test]
+fn an_exile_all_sweeper_waits_for_more_of_the_opponents_creatures() {
+    // Beyond the Quiet: "exile all creatures and Spacecraft".
+    let p = lands(5, "Plains");
+    let (g, _) = eoe_main("Beyond the Quiet", &p, &["Gigastorm Titan", "Gigastorm Titan"], &["Fungal Colossus"]);
+    assert!(g.find_card(0, "Beyond the Quiet", Zone::Hand).is_some(), "{:?}", g.log_lines());
+    let (g, _) = eoe_main("Beyond the Quiet", &p, &["Gigastorm Titan"], &["Fungal Colossus", "Fungal Colossus"]);
+    assert_eq!(g.find_card(0, "Beyond the Quiet", Zone::Hand), None, "{:?}", g.log_lines());
+    assert_eq!(g.find_card(1, "Fungal Colossus", Zone::Battlefield), None);
+}
