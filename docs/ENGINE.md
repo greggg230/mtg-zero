@@ -50764,3 +50764,7 @@ closer to the evaluator's picks; 0.25 for more lift.
   FUZZ_DECK_CHOICE_CARD_COUNTS=<the counts of 285.3>`, 2,000 games (8 chunks of 250, release): passed, no rules check violated, 0 games skipped; 4,000 seats: 1,752 chosen, 1,068 pair, 783 card (577 of
   them a forced build), 397 exploring. Each card seat checked (its target the draw, the forced builds holding it, the
   evaluator's best among the decks holding it), and no other seat names a card.
+* **Gates** on `cf09fcf9`: `suite` with the `sealed+hidden` pool added (`--fuzz-pools default,default+hidden,delver_dealt,meta_pair,sealed+hidden`:
+  3,162 engine tests, five 2,000-game fuzz runs) passed; `engine --tested-sha cf09fcf9` passed (digest `5549bc28bb87c302`,
+  `DIGEST_ENCODING=0` `882ec80a7873fca2`, every format digest unchanged; farm compat identical, its EoE check (5) now with
+  a card floor in the spec), one live-run-hazard test fenced off beside the live run.
