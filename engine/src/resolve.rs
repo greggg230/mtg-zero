@@ -83,7 +83,7 @@ impl Game {
     pub(crate) fn resolve_top(&mut self) {
         let item = self.stack.last().expect("resolve with an empty stack").clone();
         self.new_event();
-        // (ENGINE.md 284: its resolution begins; 608.2b's check is part of it.)
+        // (ENGINE.md 285: its resolution begins; 608.2b's check is part of it.)
         {
             let mut e = self.hist_ev(crate::history::HistKind::Resolving);
             e.item = item.id;
@@ -278,7 +278,7 @@ impl Game {
     pub(crate) fn finish_resolve(&mut self, id: u32) {
         if let Some(pos) = self.item_index(id) {
             let item = self.stack.remove(pos);
-            // (ENGINE.md 284: resolved, or an ability whose targets were all illegal, 608.2b.)
+            // (ENGINE.md 285: resolved, or an ability whose targets were all illegal, 608.2b.)
             let how = match std::mem::take(&mut self.hist_leave) {
                 0 => crate::history::leave::RESOLVED,
                 k => k - 1,

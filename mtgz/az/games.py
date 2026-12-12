@@ -10,7 +10,7 @@ from zero.games import *  # noqa: F401,F403
 from zero.games import EXTERNALS, LeafBatch, MAX_SEATS, engine, external, register_external  # noqa: F401
 
 def history_segments(name):
-    """The tail segments of game `name`'s game history (docs/ENGINE.md 284; none in an older layout)."""
+    """The tail segments of game `name`'s game history (docs/ENGINE.md 285; none in an older layout)."""
     import mtgz.az as P
     lay = {'mtg': P.LAYOUT_V9, 'mtg_eoe': P.LAYOUT_EOE7}.get(name)
     return [i for i, s in enumerate(lay['segments']) if s['name'].startswith('history')] if lay else []
@@ -26,7 +26,7 @@ def row(g, viewer, history=True):
     v7; a game without tail segments: `encode`), each tail token's segment, slot and floats, then the pointer
     overrides of its options. Equal rows, equal arrays: the hidden-information checks compare worlds by it (`encode`
     refuses a row with a tail token: zero-core R1). `history=False` leaves the game history's tokens out (a described
-    position has no past: `mtgz.az.build`, docs/ENGINE.md 284)."""
+    position has no past: `mtgz.az.build`, docs/ENGINE.md 285)."""
     import numpy as np
     try:
         x, t = g.encode_row(viewer)

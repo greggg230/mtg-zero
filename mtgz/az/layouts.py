@@ -1,6 +1,6 @@
-"""Which MTG layout a run, a checkpoint, a record or a farm job is (docs/ENGINE.md 236, 236.9, 284).
+"""Which MTG layout a run, a checkpoint, a record or a farm job is (docs/ENGINE.md 236, 236.9, 285).
 
-**Layout v9 and the EoE layout 7 (ENGINE.md 284, the game history).** The game `mtg` is layout v9 (`layout_v9.json`:
+**Layout v9 and the EoE layout 7 (ENGINE.md 285, the game history).** The game `mtg` is layout v9 (`layout_v9.json`:
 v8 plus the game history) from now on, and `mtg_v8` is layout v8: what names `mtg` with `game_layout` 8 (zero-core's
 game alias `revisions`, docs/az.md 73.3) - every run, checkpoint and record made between layouts v8 and v9. The game
 `mtg_eoe` is the EoE layout 7 (`layout_eoe7.json`: layout 6 plus the history), and `mtg_eoe_v6` is layout 6: what names
@@ -32,7 +32,7 @@ GAME = 'mtg'         # layout v9: the default, every new run and every tool that
 GAME_V8 = 'mtg_v8'   # layout v8: `mtg` with game_layout 8, the runs, checkpoints and records made before layout v9
 GAME_V7 = 'mtg_v7'   # layout v7: the compatibility layout of the runs, checkpoints and records made before layout v8
 GAMES = (GAME, GAME_V8, GAME_V7)
-EOE_GAME = 'mtg_eoe'        # the EoE layout 7 (ENGINE.md 284, game_layout 7): every new EoE run
+EOE_GAME = 'mtg_eoe'        # the EoE layout 7 (ENGINE.md 285, game_layout 7): every new EoE run
 EOE_GAME_V6 = 'mtg_eoe_v6'  # layout 6: `mtg_eoe` without a game_layout, every EoE run made before the EoE layout 7
 EOE_GAMES = (EOE_GAME, EOE_GAME_V6)
 
@@ -49,7 +49,7 @@ def checkpoint_game(path):
 
 
 def checkpoint_eoe_game(path):
-    """The EoE game checkpoint `path` records (`mtg_eoe` or `mtg_eoe_v6`, ENGINE.md 284): the game an EoE tool loads it
+    """The EoE game checkpoint `path` records (`mtg_eoe` or `mtg_eoe_v6`, ENGINE.md 285): the game an EoE tool loads it
     as and plays its games in; another game is refused."""
     g = checkpoint_game(path)
     if g not in EOE_GAMES:
@@ -60,7 +60,7 @@ def checkpoint_eoe_game(path):
 def value_rows(model, rows):
     """Value-only rows for `model` (`NetEvaluator.evaluate`): `rows` [(head, tail)] - an engine game's `encode_row`
     pair, or a head alone (`encode`: no tail token) -> (x [B, F] float32, the evaluate keywords: the rows' tail for a
-    network with tail segments - layout v9's, the EoE layout 7's history, ENGINE.md 284 - and no pointer overrides).
+    network with tail segments - layout v9's, the EoE layout 7's history, ENGINE.md 285 - and no pointer overrides).
     A tail token for a network without tail segments is refused (zero-core R5)."""
     import numpy as np
     from zero.rows import Overrides, Tail
@@ -117,7 +117,7 @@ def use(game):
     if game in GAMES:
         if _USED not in (None, game):
             raise ValueError(f'this process plays game {_USED!r} (a checkpoint loaded before), and now {game!r}: two '
-                             f'layouts cannot share its games (docs/ENGINE.md 236, 284)')
+                             f'layouts cannot share its games (docs/ENGINE.md 236, 285)')
         _USED = game
     return game
 

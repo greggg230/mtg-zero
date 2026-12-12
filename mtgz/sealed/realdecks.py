@@ -274,7 +274,7 @@ class Player:
 
     def __init__(self, seat, evaluators, threads=4, groups=2, max_steps=20_000, sparse=False, conc=None, check=None,
                  describe=None, game='mtg_eoe'):
-        # (`game`: the EoE game its network plays - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 284)
+        # (`game`: the EoE game its network plays - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 285)
         self.seat, self.evaluators, self.game = seat, dict(evaluators), game
         self.threads, self.groups, self.max_steps, self.sparse = int(threads), int(groups), int(max_steps), bool(sparse)
         self.conc, self.check, self.description = conc, check, describe

@@ -35,7 +35,7 @@ fn the_rows_constants() {
             "effects", "counters", "numbers", "opp_revealed", "found"
         ]
     );
-    // (Layout v6's game keeps no tail: ENGINE.md 124.2; the EoE layout 7's tail is the game history, ENGINE.md 284.)
+    // (Layout v6's game keeps no tail: ENGINE.md 124.2; the EoE layout 7's tail is the game history, ENGINE.md 285.)
     assert!(<engine::az::eoe::MtgEoeV6Az as SearchGame>::TAILS.is_empty());
     assert_eq!(<engine::az::eoe::MtgEoeV6Az as SearchGame>::NUM_FEATURES, encode::NUM_FEATURES_V6);
     let eoe7: Vec<&str> = <engine::az::eoe::MtgEoeAz as SearchGame>::TAILS.iter().map(|t| t.name).collect();

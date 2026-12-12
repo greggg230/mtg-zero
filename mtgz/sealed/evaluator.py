@@ -331,7 +331,7 @@ class NetValue:
         from zero.net import load
         import mtgz.az  # noqa: F401
         from mtgz.az import layouts
-        # (the EoE game the checkpoint records - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 284 -:
+        # (the EoE game the checkpoint records - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 285 -:
         # the start positions are played and encoded in it)
         self.game = layouts.checkpoint_eoe_game(checkpoint)
         m, _ = load(checkpoint, device, game=self.game)

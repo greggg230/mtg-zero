@@ -37,7 +37,7 @@
 //! head, tail tokens, overrides): layout v7's recorded full digest (9473f7debc4bceb3, main e445ba27)
 //! while v8 only adds segments (ENGINE.md 236). `DIGEST_ENCODING=v8` hashes layout v8's whole row (the game `mtg_v8`'s):
 //! layout v8's recorded full digest (5a09242cf4f2cbab, main 7e7382af) while v9 only adds the game history's segments
-//! (ENGINE.md 284). The recorded file is layout v9's full digest (ENGINE.md 284).
+//! (ENGINE.md 285). The recorded file is layout v9's full digest (ENGINE.md 285).
 //!
 //! `DIGEST_IDS=choices` (ENGINE.md 65.11): an id-agnostic trace of the same
 //! games, to compare across a change that renames action ids and nothing
@@ -204,7 +204,7 @@ fn hash_encoding(h: &mut H, g: &Game, buf: &mut [f32]) {
         return;
     }
     let Some(viewer) = g.to_move() else { return };
-    // Layout v9's whole row (ENGINE.md 284: v8's, ENGINE.md 236, and the game history's segments): the head, the
+    // Layout v9's whole row (ENGINE.md 285: v8's, ENGINE.md 236, and the game history's segments): the head, the
     // tail, the overrides; `DIGEST_ENCODING=v8`: layout v8's row (the game `mtg_v8`'s); `DIGEST_ENCODING=v7` (and the
     // projections below): layout v7's row (the game `mtg_v7`'s).
     let row = match std::env::var("DIGEST_ENCODING").as_deref() {

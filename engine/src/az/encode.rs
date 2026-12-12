@@ -204,7 +204,7 @@ pub const LAYOUT_V7_REVISION: u32 = 1;
 /// Layout v8's semantic revision (ENGINE.md 236; the rule of 142.7's `LAYOUT_V7_REVISION`).
 pub const LAYOUT_V8_REVISION: u32 = 1;
 
-/// Layout v9's and the EoE layout 7's semantic revision (ENGINE.md 284; the rule of 142.7's `LAYOUT_V7_REVISION`).
+/// Layout v9's and the EoE layout 7's semantic revision (ENGINE.md 285; the rule of 142.7's `LAYOUT_V7_REVISION`).
 pub const LAYOUT_V9_REVISION: u32 = 1;
 
 /// Layout v6's features (ENGINE.md 100.5): the `mtg_eoe` game's encoding
@@ -243,9 +243,9 @@ pub struct Lay {
     pub v7: bool,
     /// Layout v8 (ENGINE.md 236, the game `mtg`): v7's head and tail plus `tail_v8`'s segments.
     pub v8: bool,
-    /// The game history's segments (ENGINE.md 284; `history_encode`): their ids in this layout -
+    /// The game history's segments (ENGINE.md 285; `history_encode`): their ids in this layout -
     /// layout v9's (the game `mtg`) after v8's, the EoE layout 7's (the game `mtg_eoe`) after layout 6's head.
-    pub hist: Option<(u16, u16, u16)>,
+    pub hist: Option<(u16, u16, u16, u16)>,
     pub features: usize,
     /// Each object segment's offset and slot width (tail-only segments: 0).
     pub off: [usize; super::tail_encode::seg::N],
@@ -283,14 +283,18 @@ pub const LAY6: Lay = Lay {
 /// plus the tail-only gated segments of `tail_v8`.
 pub const LAY8: Lay = Lay { v8: true, ..LAY7 };
 
-/// Layout v9 (ENGINE.md 284, the game `mtg`): layout v8's row plus the game history's segments.
-pub const LAY9: Lay = Lay { hist: Some((super::tail_encode::seg::HISTORY, super::tail_encode::seg::HISTORY_ITEMS, super::tail_encode::seg::HISTORY_RELATIONS)), ..LAY8 };
+/// Layout v9 (ENGINE.md 285, the game `mtg`): layout v8's row plus the game history's segments.
+pub const LAY9: Lay = Lay {
+    hist: Some((super::tail_encode::seg::HISTORY, super::tail_encode::seg::HISTORY_ITEMS, super::tail_encode::seg::HISTORY_RELATIONS, super::tail_encode::seg::HISTORY_LINKS)),
+    ..LAY8
+};
 
-/// The EoE layout 7 (ENGINE.md 284, the game `mtg_eoe`): layout 6's head (its 11 segments) plus the game
-/// history's segments, ids 11-13.
-pub const LAY6_HIST: Lay = Lay { hist: Some((EOE_HISTORY, EOE_HISTORY + 1, EOE_HISTORY + 2)), ..LAY6 };
+/// The EoE layout 7 (ENGINE.md 285, the game `mtg_eoe`): layout 6's head (its 11 segments) plus the game
+/// history's segments, ids 11-14.
+pub const LAY6_HIST: Lay = Lay { hist: Some((EOE_HISTORY + 1, EOE_HISTORY + 2, EOE_HISTORY + 3, EOE_HISTORY)), ..LAY6 };
 
-/// The id of the EoE layout 7's `history` segment (after layout 6's 11).
+/// The id of the EoE layout 7's first history segment, `history_links` (after layout 6's 11; then `history`,
+/// `history_items`, `history_relations`).
 pub const EOE_HISTORY: u16 = 11;
 
 impl Lay {
@@ -1655,14 +1659,14 @@ impl Game {
         self.encode_lay(viewer, head, &LAY8, Some(tail));
     }
 
-    /// Layout v9's whole row for `viewer` (ENGINE.md 284): layout v8's row (head and tail, the same
+    /// Layout v9's whole row for `viewer` (ENGINE.md 285): layout v8's row (head and tail, the same
     /// floats) and the game history's tokens, into a buffer of `tail_encode::TAILS_V9`.
     pub fn encode_features_row_v9(&self, viewer: PlayerId, head: &mut [f32], tail: &mut TailBuf) {
         assert_eq!(head.len(), NUM_FEATURES, "layout v9's row");
         self.encode_lay(viewer, head, &LAY9, Some(tail));
     }
 
-    /// The EoE layout 7's whole row for `viewer` (ENGINE.md 284): layout 6's head (the same floats) and
+    /// The EoE layout 7's whole row for `viewer` (ENGINE.md 285): layout 6's head (the same floats) and
     /// the game history's tokens, into a buffer of `tail_encode::TAILS_EOE7`.
     pub fn encode_features_row_eoe7(&self, viewer: PlayerId, head: &mut [f32], tail: &mut TailBuf) {
         assert_eq!(head.len(), NUM_FEATURES_V6, "the EoE layout 7's row");
@@ -1812,10 +1816,10 @@ impl Game {
                     super::tail_v8::write_v8_segments(&cx, t);
                 }
             }
-            // The game history (ENGINE.md 284), after every other token: the stale references of the
+            // The game history (ENGINE.md 285), after every other token: the stale references of the
             // tokens before keep their keys.
-            if let Some((history, items, relations)) = lay.hist {
-                super::history_encode::write_history(&cx, t, super::history_encode::HistSegs { history, items, relations });
+            if let Some((history, items, relations, links)) = lay.hist {
+                super::history_encode::write_history(&cx, t, super::history_encode::HistSegs { history, items, relations, links });
             }
         }
     }
@@ -2260,8 +2264,8 @@ impl Game {
         st[stack::SPLICED] = squash(item.spliced.len() as f32 / 4.0);
         // Layout v6 (ENGINE.md 100.5): status 72-151. The exiled cards it
         // targets and noted (all of them in `bag::EXILE_REFS`), its first
-        // exiled target and its first noted object.
-        {
+        // exiled target and its first noted object. (Not the history's: where they are now, ENGINE.md 286.2.)
+        if !cx.hist_mode() {
             let exiled = |r: crate::ids::ObjRef| self.live(r) && matches!(self.objs[r.idx.i()].zone, Zone::Exile | Zone::FaceDown);
             let seen = |c: CardIdx| !self.hidden_obj(c) || self.knows(knower, c);
             let ex_t: Vec<crate::ids::ObjRef> = item
@@ -2381,6 +2385,8 @@ impl Game {
             let tb = &mut st[8 + 8 * k..16 + 8 * k];
             match t {
                 Target::Player(p) => tb[(p != me) as usize] = 1.0,
+                // (the history's: its targets by key in `history_relations`, ENGINE.md 286.2)
+                _ if cx.hist_mode() => {}
                 Target::Obj(r) if self.live(r) => match self.objs[r.idx.i()].zone {
                     Zone::Battlefield => {
                         let side = (self.objs[r.idx.i()].controller != me) as usize;
@@ -3516,13 +3522,13 @@ pub fn layout_json_v8(db: &'static CardDb) -> String {
     layout_json_lay(db, true, false)
 }
 
-/// Layout v9 (ENGINE.md 284, the game `mtg`): layout v8's JSON with the game history's three tail-only gated segments
+/// Layout v9 (ENGINE.md 285, the game `mtg`): layout v8's JSON with the game history's three tail-only gated segments
 /// appended, version 9, its row limit `MAX_ROW_TOKENS_HISTORY`. Checked in as `mtgz/az/layout_v9.json`.
 pub fn layout_json_v9(db: &'static CardDb) -> String {
     layout_json_lay(db, true, true)
 }
 
-/// The EoE layout 7 (ENGINE.md 284, the game `mtg_eoe`): the EoE layout 6's JSON (`layout_json` of the EoE table) with
+/// The EoE layout 7 (ENGINE.md 285, the game `mtg_eoe`): the EoE layout 6's JSON (`layout_json` of the EoE table) with
 /// the game history's three tail-only gated segments appended and a row limit, version 7. Checked in as
 /// `mtgz/az/layout_eoe7.json`.
 pub fn layout_json_eoe7(db: &'static CardDb) -> String {
@@ -3625,16 +3631,23 @@ fn layout_json_lay(db: &'static CardDb, v8: bool, hist: bool) -> String {
         }
     }
     if hist {
-        // The game history (ENGINE.md 284): tail-only gated segments after every other (layout v9: v8's; the EoE
-        // layout 7: layout 6's head segments, its first tail segments).
+        // The game history (ENGINE.md 285, 286): tail-only memory segments after every other (layout v9: v8's; the
+        // EoE layout 7: layout 6's head segments, its first tail segments), read by the blocks' cross-attention
+        // (zero-core docs/az.md 88). The entries' three are prefix segments: a token is written from its entry alone,
+        // so a seat's rows share them (the shards store them once a game).
         use super::history_encode as he;
-        let segh = |name: &str, width: usize, present: usize| {
-            json!({"name": name, "offset": null, "count": 0, "width": width, "present": present,
-                   "id": id.clone(), "actions": [], "tail": true, "gate": true})
+        let segh = |name: &str, width: usize, present: usize, prefix: bool| {
+            let mut s = json!({"name": name, "offset": null, "count": 0, "width": width, "present": present,
+                   "id": id.clone(), "actions": [], "tail": true, "memory": true});
+            if prefix {
+                s["prefix"] = json!(true);
+            }
+            s
         };
-        segments.push(segh("history", he::HS_W, CODE + he::hs::PRESENT));
-        segments.push(segh("history_items", he::HI_W, CODE));
-        segments.push(segh("history_relations", he::HR_W, CODE + te::sr::PRESENT));
+        segments.push(segh("history_links", he::HL_W, CODE + he::hl::PRESENT, false));
+        segments.push(segh("history", he::HS_W, CODE + he::hs::PRESENT, true));
+        segments.push(segh("history_items", he::HI_W, CODE, true));
+        segments.push(segh("history_relations", he::HR_W, CODE + te::sr::PRESENT, true));
     }
     let mut v = json!({
         "version": match (eoe, v8, hist) {
@@ -3673,7 +3686,7 @@ fn layout_json_lay(db: &'static CardDb, v8: bool, hist: bool) -> String {
         v["revision"] = json!(if hist { LAYOUT_V9_REVISION } else if v8 { LAYOUT_V8_REVISION } else { LAYOUT_V7_REVISION });
     }
     if hist {
-        // (ENGINE.md 284: the whole game's history in every row, uncapped; the limit only stops a runaway. The EoE
+        // (ENGINE.md 285: the whole game's history in every row, uncapped; the limit only stops a runaway. The EoE
         // layout 7 gets layout v7's keys of a variable-length layout: final, its revision.)
         v["max_row_tokens"] = json!(te::MAX_ROW_TOKENS_HISTORY);
         if !lay.v7 {

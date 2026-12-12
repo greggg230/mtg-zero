@@ -787,7 +787,7 @@ impl Game {
         let ap = self.turn.active;
         self.turn.priority = ap;
         self.turn.passes = 0;
-        // (The history's phase markers, ENGINE.md 284: the beginning phase is the turn's entry.)
+        // (The history's phase markers, ENGINE.md 285: the beginning phase is the turn's entry.)
         let phase = match self.turn.step {
             Step::Main1 => Some(crate::history::phase::MAIN1),
             Step::BeginCombat => Some(crate::history::phase::COMBAT),

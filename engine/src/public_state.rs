@@ -177,9 +177,9 @@ pub fn fields() -> Vec<Field> {
         lki_damage: Derived "the rules' copy of lki_qualities' entries, kept only when a card of the game reads it (SEEN_LKI_DAMAGE, a bit of every card in the game, hidden ones too: its presence would tell one, ENGINE.md 236)",
         lki_qualities: Public "the qualities as damage sources of permanents that left this turn (CR 608.2h, 113.7a), recorded whatever the cards of the game: layout v8's lki tokens (ENGINE.md 236)",
         lki_toughness: Public "the toughness and controller of permanents that left this turn (CR 608.2h): layout v8's lki tokens (ENGINE.md 236)",
-        history: Public "the game's public events since it began (ENGINE.md 284): layout v9's history tokens; the view lists them in order (`az::history_encode::history_view`), each identity only for a viewer who knew it",
-        hist_cause: Derived "transient: why the next move happens, consumed by it (ENGINE.md 284)",
-        hist_leave: Derived "transient: how the next spell leaving the stack by a move leaves it, consumed by it (ENGINE.md 284)",
+        history: Public "the game's public events since it began (ENGINE.md 285): layout v9's history tokens; the view lists them in order (`az::history_encode::history_view`), each identity only for a viewer who knew it",
+        hist_cause: Derived "transient: why the next move happens, consumed by it (ENGINE.md 285)",
+        hist_leave: Derived "transient: how the next spell leaving the stack by a move leaves it, consumed by it (ENGINE.md 285)",
         ref_lki: Derived "last known identities of gone objects (CR 400.7, 608.2h): what a stale reference shows, through the references the encoding writes (ENGINE.md 156)",
         lki_power: Public "the power of objects that left the battlefield as they last existed (CR 608.2h; ENGINE.md 226): layout v8's lki tokens (ENGINE.md 236)",
         loyalty: Public "loyalty abilities activated this turn (CR 606.3)",
@@ -2402,7 +2402,7 @@ pub fn perturbations() -> Vec<Perturbation> {
     v
 }
 
-/// The perturbations of the game history (ENGINE.md 284): an entry more, the last entry's amount, its turn.
+/// The perturbations of the game history (ENGINE.md 285): an entry more, the last entry's amount, its turn.
 fn history_perturbations() -> Vec<Perturbation> {
     vec![
         p!("the history has an entry more (the last one again)", "Game.history", |a, _| {
@@ -2420,7 +2420,7 @@ fn history_perturbations() -> Vec<Perturbation> {
     ]
 }
 
-/// The game history's perturbations (ENGINE.md 284): layouts v7, v8 and the EoE layout 6 have no history.
+/// The game history's perturbations (ENGINE.md 285): layouts v7, v8 and the EoE layout 6 have no history.
 pub fn history_perturbation_names() -> Vec<&'static str> {
     history_perturbations().iter().map(|p| p.name).collect()
 }
@@ -3082,7 +3082,7 @@ pub fn known_gaps() -> Vec<KnownGap> {
         },
         KnownGap {
             name: "layouts v7 (mtg_v7), v8 (mtg_v8) and the EoE layout 6 (mtg_eoe_v6) lack the game history",
-            decision: "the user's decision of 2026-12-11 (ENGINE.md 284): the history is layout v9's (the game mtg) and the EoE layout 7's (mtg_eoe); a run on an older layout keeps it until it is forked",
+            decision: "the user's decision of 2026-12-11 (ENGINE.md 285): the history is layout v9's (the game mtg) and the EoE layout 7's (mtg_eoe); a run on an older layout keeps it until it is forked",
             layouts: V7 | V6,
             alone: history_perturbation_names(),
             alike: vec![],
@@ -3528,7 +3528,7 @@ pub const OWN_STREAM_PERTURBATIONS: [&str; 6] = [
     // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
     "a draw instruction in progress has one more draw left",
     "a draw instruction in progress is or isn't the draw step's (its beginning event follows)",
-    // (ENGINE.md 284: the game history.)
+    // (ENGINE.md 285: the game history.)
     "the history has an entry more (the last one again)",
     "the history's last entry has another amount",
     "the history's last entry is a turn earlier",
@@ -3563,8 +3563,8 @@ mod tests {
         assert!(!c(V6, &["life + 1"], &["a stun counter"]), "unrelated changes are no known gap");
         assert!(!c(V6, &[red], &[red]), "the same perturbations: no difference to cover");
         assert!(c(V6, &[], &["a permanent was harnessed"]) && !c(V7, &[], &["a permanent was harnessed"]), "a v7 fact: a v6 gap only");
-        // (the current layout's - `V8`, layout v9 since ENGINE.md 284 - one known gap: the framed row's, found
-        // 2026-11-13, a decision of its own; layout v7's: that one, v8's facts and the history, ENGINE.md 236, 284)
+        // (the current layout's - `V8`, layout v9 since ENGINE.md 285 - one known gap: the framed row's, found
+        // 2026-11-13, a decision of its own; layout v7's: that one, v8's facts and the history, ENGINE.md 236, 285)
         assert!(k.iter().filter(|g| g.layouts & V8 != 0).count() == 1, "layout v9's known gaps");
         assert!(k.iter().filter(|g| g.layouts & V7 != 0).count() == 3, "layout v7's known gaps");
         assert!(c(V7, &[], &["a payment's Phyrexian life is two higher"]) && !c(V8, &[], &["a payment's Phyrexian life is two higher"]), "a v8 fact: a v7 gap only");

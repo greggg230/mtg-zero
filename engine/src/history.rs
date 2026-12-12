@@ -1,11 +1,11 @@
-//! The game's history (ENGINE.md 284): one entry per public event since the game began, in the order
+//! The game's history (ENGINE.md 285): one entry per public event since the game began, in the order
 //! they happened, kept by the engine and read only by the encoding (layout v9's `history` segments, the
 //! game `mtg`; the EoE layout 7's, the game `mtg_eoe`). No rule reads it: behaviour is unchanged
 //! (`DIGEST_ENCODING=0`), and every layout before v9 (and EoE's layout 6) encodes exactly as before.
 //!
 //! **Only public state transitions are recorded, never a decision.** The engine answers a priority
 //! decision whose only option is a pass itself (`auto_single`, ENGINE.md 10, 149: the pass-only-priority
-//! leak, ENGINE.md 284.4), so whether a player was asked, or what they answered, can tell what they hold: an entry exists because
+//! leak, ENGINE.md 285.4), so whether a player was asked, or what they answered, can tell what they hold: an entry exists because
 //! the state changed in a way every player sees (a card moved, an item went on or left the stack, life
 //! changed, a creature attacked, a look happened), never because someone was asked or declined.
 //!
@@ -23,7 +23,7 @@
 //! everywhere else (`ObjRef`, CR 400.7): the encoding writes it live (zone and place) while the object
 //! still exists, else as a gone object's stale key. History references are not references of the
 //! public state (`Game::for_each_public_ref`) and not holders of objects (`Game::named_objects`): no
-//! rule reads them, so they keep nothing alive and split no payment class (ENGINE.md 284.2).
+//! rule reads them, so they keep nothing alive and split no payment class (ENGINE.md 285.2).
 //!
 //! **Storage.** Append-only chunks shared between clones (`HistLog`): a clone of the game (every search
 //! simulation's world) copies at most one partial chunk.
@@ -34,7 +34,7 @@ use crate::db::Counter;
 use crate::game::{Game, StackItem, Step};
 use crate::ids::{CardIdx, DefId, ObjRef, PlayerId, Zone};
 
-/// What happened (ENGINE.md 284.3's table).
+/// What happened (ENGINE.md 285.3's table).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(u8)]
 pub enum HistKind {
@@ -157,7 +157,44 @@ pub struct HistEv {
     /// A stack item's id (0: none; ids start at 1).
     pub item: u32,
     /// `StackLeave`: the item as it left, and the definition a stack slot shows for it.
-    pub snap: Option<Arc<(DefId, StackItem)>>,
+    pub snap: Option<Arc<Snap>>,
+}
+
+/// A `StackLeave` entry's item as it left (ENGINE.md 286.2).
+#[derive(Clone, Debug)]
+pub struct Snap {
+    /// The definition a stack slot shows for it.
+    pub def: DefId,
+    pub item: StackItem,
+    /// Its references to objects then live in a hidden zone (a hand-activated ability's source, a noted hand card):
+    /// the history never names them (as `Game::hist` drops an entry's), so no reference of the public state tells
+    /// that card apart.
+    pub hidden: Vec<ObjRef>,
+}
+
+impl Snap {
+    /// Every object `item` names: its source, its targets, its event's objects, its noted objects, the planeswalker
+    /// it attacks.
+    pub fn objects(item: &StackItem) -> impl Iterator<Item = ObjRef> + '_ {
+        let source = match item.kind {
+            crate::game::StackKind::Ability { source, .. } => Some(source),
+            crate::game::StackKind::Spell { .. } => None,
+        };
+        let targets = item.targets.iter().filter_map(|&(_, t)| match t {
+            crate::ids::Target::Obj(r) => Some(r),
+            _ => None,
+        });
+        source.into_iter().chain(targets).chain([item.ev.obj, item.ev.obj2].into_iter().flatten()).chain(item.noted.iter().copied()).chain(item.attack_as.flatten())
+    }
+
+    /// Every stack item `item` names: its targets', its event's.
+    pub fn items(item: &StackItem) -> impl Iterator<Item = u32> + '_ {
+        let targets = item.targets.iter().filter_map(|&(_, t)| match t {
+            crate::ids::Target::Stack(id) => Some(id),
+            _ => None,
+        });
+        targets.chain((item.ev.item != 0).then_some(item.ev.item))
+    }
 }
 
 const CHUNK: usize = 16;
@@ -300,7 +337,7 @@ impl Game {
     /// The identity entry `e` shows `viewer`, if `viewer` knew it (module docs): the recorded one, or - in a
     /// world dealt for another viewer (`observer`), an entry that viewer did not know - the identity the deal
     /// gave its card.
-    /// Who knew entry `e`'s card, as `viewer` can tell (ENGINE.md 284.4): its own bit, and another player's only
+    /// Who knew entry `e`'s card, as `viewer` can tell (ENGINE.md 285.4): its own bit, and another player's only
     /// where `viewer` can tell the card apart - it sees the identity, or the card went to a public zone - or that
     /// player knew it by the entry's own kind (its look, a card from or into its hand). A card that stays hidden
     /// and that `viewer` cannot follow may be either of several, which another player knew or not (a card put back
@@ -388,7 +425,10 @@ impl Game {
             e.card = Some(card);
             e.known = self.hist_spell_known(card);
         }
-        e.snap = Some(Arc::new((def, item.clone())));
+        let mut hidden: Vec<ObjRef> = Snap::objects(item).filter(|&r| self.live(r) && !crate::az::history_encode::public_zone(self.objs[r.idx.i()].zone)).collect();
+        hidden.sort_by_key(|r| (r.idx.i(), r.inc));
+        hidden.dedup();
+        e.snap = Some(Arc::new(Snap { def, item: item.clone(), hidden }));
         self.hist(e);
     }
 }

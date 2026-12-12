@@ -172,7 +172,7 @@ def viewer_view(state, viewer, decides):
 def row_bits(game, viewer, history=True):
     """`viewer`'s whole row of `game` (`mtgz.az.games.row`: the head, the sealed tail tokens, the pointer overrides when
     the viewer decides; ENGINE.md 125) as its bits, for exact comparisons (-0.0 is not 0.0); `history=False` without
-    the game history's tokens (ENGINE.md 284)."""
+    the game history's tokens (ENGINE.md 285)."""
     import numpy as np
     from mtgz.az.games import row
     return np.ascontiguousarray(row(game, viewer, history), np.float64).view(np.uint64)
@@ -190,7 +190,7 @@ def round_trip(game, viewer, seed=0, spec=None, p1_deck=None):
     decides = game.to_move == viewer
     if decides and list(game.legal()) != list(b.legal()):
         bad.append(f'legal: {list(game.legal())} vs {list(b.legal())}')
-    # (A described position has no past: the rows without the game history, ENGINE.md 284.)
+    # (A described position has no past: the rows without the game history, ENGINE.md 285.)
     ea, eb = row_bits(game, viewer, False), row_bits(b, viewer, False)
     if not np.array_equal(ea, eb):
         n = int((ea != eb).sum()) if ea.shape == eb.shape else 'the lengths differ: all'

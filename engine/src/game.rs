@@ -953,10 +953,10 @@ pub struct Game {
     /// are not kept; at each turn's start only the departures a reference of
     /// the public state still names stay (`Game::for_each_public_ref`).
     pub(crate) ref_lki: Vec<(ObjRef, DefId, u8)>,
-    /// The game's history: every public event since the game began (ENGINE.md 284; `history.rs`). No
+    /// The game's history: every public event since the game began (ENGINE.md 285; `history.rs`). No
     /// rule reads it; layout v9 and the EoE layout 7 encode it.
     pub(crate) history: crate::history::HistLog,
-    /// Transients of the history (ENGINE.md 284): why the next move happens (`history::cause`), how the
+    /// Transients of the history (ENGINE.md 285): why the next move happens (`history::cause`), how the
     /// next spell leaving the stack by a move leaves it (`history::leave`, +1; 0: removed). Set and
     /// consumed within one step.
     pub(crate) hist_cause: Option<(CardIdx, u8)>,
@@ -2731,7 +2731,7 @@ impl Game {
         let stamp = ts;
         let turn = self.turn.number;
         let known_before = if from.is_hidden() { self.objs[idx.i()].known } else { 0b11 };
-        // (Who knew the card as it moved, for its history entry: `ref_lki`'s rule, and a hand's owner; ENGINE.md 284.)
+        // (Who knew the card as it moved, for its history entry: `ref_lki`'s rule, and a hand's owner; ENGINE.md 285.)
         let hist_known: u8;
         // What a stale reference to the object leaving shows (`ref_lki`,
         // ENGINE.md 156): everyone knew it if it was public, goes to a public
@@ -2878,7 +2878,7 @@ impl Game {
         }
         let new = self.obj_ref(idx);
         self.note(|g| format!("{} {:?} -> {:?}", g.name(idx), from, to));
-        // The history's entry (ENGINE.md 284): the card, both zones, its identity for whoever knew it, the object it
+        // The history's entry (ENGINE.md 285): the card, both zones, its identity for whoever knew it, the object it
         // is now where that zone is public, the one it was where that zone was.
         {
             let mut e = self.hist_ev(crate::history::HistKind::Move);
@@ -3785,7 +3785,7 @@ impl Game {
                 }
             }
         }
-        // (ENGINE.md 284: after the results it had - life lost, counters, damage marked.)
+        // (ENGINE.md 285: after the results it had - life lost, counters, damage marked.)
         {
             let mut e = self.hist_ev(crate::history::HistKind::Damage);
             e.how = self.combat_damage_now as u8;

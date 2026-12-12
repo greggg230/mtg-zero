@@ -2135,7 +2135,7 @@ impl Game {
             self.advance();
             self.no_auto = false;
             debug_assert!(self.keys.is_empty(), "refreshing a decision revealed something");
-            debug_assert_eq!(self.history.len(), n, "refreshing a decision made history (ENGINE.md 284)");
+            debug_assert_eq!(self.history.len(), n, "refreshing a decision made history (ENGINE.md 285)");
             self.keys.clear();
         }
     }

@@ -78,10 +78,10 @@ fn legal(g: &MtgAz) -> Vec<u16> {
     v
 }
 
-/// The whole row of `viewer` (the head first): layout v9's, the default game `mtg`'s (ENGINE.md 284); with
+/// The whole row of `viewer` (the head first): layout v9's, the default game `mtg`'s (ENGINE.md 285); with
 /// `DIGEST_ENCODING=v8` layout v8's (`mtg_v8`), with `DIGEST_ENCODING=v7` layout v7's (`mtg_v7`).
 fn row(g: &MtgAz, viewer: usize) -> Vec<f32> {
-    // (Layout v9's, the game `mtg`'s, ENGINE.md 284; `DIGEST_ENCODING=v8` / `v7`: layout v8's / v7's.)
+    // (Layout v9's, the game `mtg`'s, ENGINE.md 285; `DIGEST_ENCODING=v8` / `v7`: layout v8's / v7's.)
     match std::env::var("DIGEST_ENCODING").as_deref() {
         Ok("v7") => engine::az::tail_encode::Row::of_az_layout(g, viewer, false).flat(),
         Ok("v8") => engine::az::tail_encode::Row::of_az_layout(g, viewer, true).flat(),
@@ -990,7 +990,7 @@ fn dealt_digests() {
         }
     }
     println!("dealt_digests: {} matches in {:.1} s; combined digest {:016x}", lines.len(), t.elapsed().as_secs_f64(), all.0);
-    // (`DIGEST_ENCODING=v7` / `v8`: layout v7's / v8's rows, the combined digest printed only: ENGINE.md 236, 284.)
+    // (`DIGEST_ENCODING=v7` / `v8`: layout v7's / v8's rows, the combined digest printed only: ENGINE.md 236, 285.)
     if std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "v7" || v == "v8") {
         return;
     }

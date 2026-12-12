@@ -367,7 +367,7 @@ class Pilot:
         return self._model
 
     def game(self):
-        """The EoE game the pilot plays (ENGINE.md 284): its checkpoint's - layout 6 `mtg_eoe_v6` or the EoE layout 7
+        """The EoE game the pilot plays (ENGINE.md 285): its checkpoint's - layout 6 `mtg_eoe_v6` or the EoE layout 7
         `mtg_eoe` -, a bot's the default `mtg_eoe` (a bot reads no encoding)."""
         from mtgz.az import layouts
         return layouts.checkpoint_eoe_game(self.spec) if self.is_net else layouts.EOE_GAME
@@ -526,7 +526,7 @@ class Comparison:
         return [[h, o], [o, h]]                     # the deck under test sits in seat (game id % 2)
 
     def game(self):
-        """The one EoE game of the comparison's pilots (ENGINE.md 284: two layouts cannot share a match)."""
+        """The one EoE game of the comparison's pilots (ENGINE.md 285: two layouts cannot share a match)."""
         from mtgz.az import layouts
         pilots = [p for p in (self.pilot, self.opp_pilot) if p is not None]
         nets = [p.game() for p in pilots if p.is_net]

@@ -267,7 +267,7 @@ fn round_trip(base: &Value, g: &MtgAz, viewer: u8, seed: u64) -> Result<Value, (
         Ok(d2) => return fail("redescribe", diff(&desc, &d2, "").unwrap_or_default()),
         Err(e) => return fail("redescribe", e),
     }
-    // (A described position has no past: the views without the game history, ENGINE.md 284.)
+    // (A described position has no past: the views without the game history, ENGINE.md 285.)
     if g.g.view_of_before_history(viewer) != b.g.view_of_before_history(viewer) {
         let (x, y) = (g.g.view_of_before_history(viewer), b.g.view_of_before_history(viewer));
         let i = (0..x.len().min(y.len())).find(|&i| x[i] != y[i]).unwrap_or(x.len().min(y.len()));

@@ -225,7 +225,7 @@ def check_deck(name, fmt):
 
 def recipe_game(game, layout, stored):
     """recipe.game and recipe.game_layout -> (the stew's engine game, the layout record its stew.json keeps), docs/ENGINE.md
-    284: `mtg` with a record is that layout's game (zero-core's game alias: 8 `mtg_v8`, 9 `mtg`); without one a new
+    285: `mtg` with a record is that layout's game (zero-core's game alias: 8 `mtg_v8`, 9 `mtg`); without one a new
     config's (`stored` False) is the current `mtg`, and a stored stew.json's - every stew made before layout v9, all on
     layout v8 (ENGINE.md 236) - is `mtg_v8`."""
     import mtgz.az  # noqa: F401  (the game package: its aliases)

@@ -653,7 +653,7 @@ impl Game {
             lki_qualities: _,
             lki_toughness,
             ref_lki,
-            // (ENGINE.md 284: the history names objects, but no rule reads it - whichever twin is tapped, the game
+            // (ENGINE.md 285: the history names objects, but no rule reads it - whichever twin is tapped, the game
             // plays alike; the history shows which one, as the battlefield's places do.)
             history: _,
             hist_cause: _,

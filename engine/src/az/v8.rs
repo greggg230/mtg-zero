@@ -1,4 +1,4 @@
-//! The zero-core game `mtg_v8` (ENGINE.md 236; named `mtg` until layout v9, ENGINE.md 284, made `mtg` layout v9
+//! The zero-core game `mtg_v8` (ENGINE.md 236; named `mtg` until layout v9, ENGINE.md 285, made `mtg` layout v9
 //! and this the compatibility game of layout v8: `mtg` with `game_layout` 8). Layout v8 is
 //! layout v7 (the compatibility game `mtg_v7`, `MtgAz`, ENGINE.md 125) plus six tail-only gated
 //! segments (`tail_v8`): a payment's picks and state in progress, the payment decisions' option
@@ -17,7 +17,7 @@ use zero_search::tail::{TailBuf, TailSeg};
 
 use super::{encode, tail_encode, MtgAz, MtgSpec};
 
-/// The game's name: `mtg_v8`, the compatibility game of layout v8 (ENGINE.md 284: `mtg` is layout v9 from now on;
+/// The game's name: `mtg_v8`, the compatibility game of layout v8 (ENGINE.md 285: `mtg` is layout v9 from now on;
 /// what names `mtg` with `game_layout` 8 is this game, zero-core's game alias, docs/az.md 73.3).
 pub const NAME: &str = "mtg_v8";
 

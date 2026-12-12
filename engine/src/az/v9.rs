@@ -1,4 +1,4 @@
-//! The zero-core game `mtg` (ENGINE.md 284): MTG in layout v9, the default from now on. Layout v9 is
+//! The zero-core game `mtg` (ENGINE.md 285): MTG in layout v9, the default from now on. Layout v9 is
 //! layout v8 (the compatibility game `mtg_v8`, `MtgV8Az`, ENGINE.md 236) plus the game history's three
 //! tail-only gated segments (`history_encode`: one token per public event since the game began, the
 //! items that left the stack and their relations). A v8 network widens onto it bit for bit
@@ -15,7 +15,7 @@ use zero_search::tail::{TailBuf, TailSeg};
 
 use super::{encode, tail_encode, MtgAz, MtgSpec};
 
-/// The game's name: `mtg` is layout v9 (ENGINE.md 284; `mtg_v8` and `mtg_v7` the compatibility layouts, zero-core's
+/// The game's name: `mtg` is layout v9 (ENGINE.md 285; `mtg_v8` and `mtg_v7` the compatibility layouts, zero-core's
 /// game alias).
 pub const NAME: &str = "mtg";
 
@@ -41,6 +41,8 @@ impl SearchGame for MtgV9Az {
     const MAX_PLAYERS: usize = <MtgAz as SearchGame>::MAX_PLAYERS;
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
     const TAILS: &'static [TailSeg] = &tail_encode::TAILS_V9;
+    // (the history's prefix segments, zero-core docs/az.md 88: a seat's rows hold them append-only - one store per seat)
+    const PREFIX_SEGS: &'static [u16] = &[tail_encode::seg::HISTORY, tail_encode::seg::HISTORY_ITEMS, tail_encode::seg::HISTORY_RELATIONS];
     const OPTION_POINTERS: bool = true;
     const MAX_ROW_TOKENS: usize = tail_encode::MAX_ROW_TOKENS_HISTORY;
     const HEAD_TOKENS: usize = tail_encode::HEAD_TOKENS;
@@ -100,7 +102,7 @@ impl SearchGame for MtgV9Az {
     fn encode(&self, viewer: usize, out: &mut [f32]) {
         let mut t = TailBuf::new(&tail_encode::TAILS_V9);
         self.0.encode_row_v9(viewer, out, &mut t);
-        assert!(t.is_empty(), "a head-only encoding of a layout v9 row with {} tail tokens (use encode_row; zero-core R1, ENGINE.md 284)", t.len());
+        assert!(t.is_empty(), "a head-only encoding of a layout v9 row with {} tail tokens (use encode_row; zero-core R1, ENGINE.md 285)", t.len());
     }
 
     fn encode_row(&self, viewer: usize, head: &mut [f32], tail: &mut TailBuf) {
@@ -190,14 +192,14 @@ impl SearchGame for MtgV9Az {
         <MtgAz as SearchGame>::key_obs(key, viewer)
     }
 
-    /// `MtgAz`'s key (ENGINE.md 233) and both seats' history tokens (ENGINE.md 284): layout v9's rows hold the
+    /// `MtgAz`'s key (ENGINE.md 233) and both seats' history tokens (ENGINE.md 285): layout v9's rows hold the
     /// history, so two states merge only where both players' histories read alike (the key's guard of the rows).
     fn merge_key(&self) -> Option<u128> {
         let k = self.0.merge_key()?;
         let mut h = super::merge_key::StableHash::new();
         for seat in 0..2 {
             let r = tail_encode::Row::of_az_v9(&self.0, seat);
-            for (sg, slot, v) in r.tail.iter().filter(|t| t.0 >= tail_encode::seg::HISTORY) {
+            for (sg, slot, v) in r.tail.iter().filter(|t| t.0 >= tail_encode::seg::HISTORY_LINKS) {
                 h.word(((*sg as u64) << 32) | *slot as u64);
                 for x in v {
                     h.word(x.to_bits() as u64);
@@ -220,7 +222,7 @@ mod tests {
 
     /// Every method `MtgV8Az` gives zero-core is forwarded (a default left in place would change the
     /// game): the constants agree, and one random game plays alike in both, the same rows but v9's
-    /// segments (ENGINE.md 284).
+    /// segments (ENGINE.md 285).
     #[test]
     fn mtg_is_mtg_v8_in_layout_v9() {
         assert_eq!(<MtgV9Az as SearchGame>::NUM_ACTIONS, <MtgV8Az as SearchGame>::NUM_ACTIONS);

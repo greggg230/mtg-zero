@@ -3641,7 +3641,7 @@ fn check_row(g: &Game, viewer: u8, row: &crate::az::tail_encode::Row, what: &dyn
     let tail7: Vec<_> = row.tail.iter().filter(|t| (t.0 as usize) < seg::N).cloned().collect();
     let ov7: Vec<(u32, i64)> = row.ov.iter().copied().filter(|&(_, t)| t < 0 || zero_search::tail::unpack_tok(t).0 != seg::PAY_OPTIONS).collect();
     assert!(r7.head == row.head && r7.tail == tail7 && r7.ov == ov7, "{}: layout v8's row is not layout v7's plus v8's segments (viewer P{viewer})", what());
-    // Layout v9's row (ENGINE.md 284) is layout v8's plus the history's tokens, one per entry of the game's history.
+    // Layout v9's row (ENGINE.md 285) is layout v8's plus the history's tokens, one per entry of the game's history.
     let tail8: Vec<_> = row.tail.iter().filter(|t| (t.0 as usize) < seg::N_V8).cloned().collect();
     let r8 = crate::az::tail_encode::Row::of_v8(g, viewer);
     assert!(r8.head == row.head && r8.tail == tail8 && r8.ov == row.ov, "{}: layout v9's row is not layout v8's plus the history's tokens (viewer P{viewer})", what());
@@ -3685,7 +3685,7 @@ fn check_encoding(g: &Game, viewer: u8, buf: &mut Vec<f32>, what: &dyn Fn() -> S
 
 /// Layout v8's own tokens in the rows checked (ENGINE.md 236).
 static V8_TOKENS: AtomicU64 = AtomicU64::new(0);
-/// The game history's tokens in the rows checked (ENGINE.md 284).
+/// The game history's tokens in the rows checked (ENGINE.md 285).
 static HISTORY_TOKENS: AtomicU64 = AtomicU64::new(0);
 
 /// The rows' report: pointers checked, v6 projections, the limit.
@@ -4488,7 +4488,7 @@ fn check_dropped_loops(kind: &str, checked: u64, recur: u64) {
     assert_eq!(recur, 0, "{kind}: a dropped loop record's hash came back {recur} times in {checked} checks (ENGINE.md 233)");
 }
 static IS_STEPS: AtomicU64 = AtomicU64::new(0);
-/// The information-set walks' passes of priority chosen in one world and forced in the other (ENGINE.md 284.4).
+/// The information-set walks' passes of priority chosen in one world and forced in the other (ENGINE.md 285.4).
 static IS_PASS_SYNCS: AtomicU64 = AtomicU64::new(0);
 /// ENGINE.md 160, 161: two worlds of `viewer`'s whose keys of one step differ only by the other player's forced answers
 /// (`KEY_AUTO`: that player had one option, which may read its hidden cards) while everything else zero-core's child
@@ -4643,7 +4643,7 @@ fn check_information_set(g: &Game, viewer: u8, seed: u64, rng: &mut Rng) {
         let (mut ka, mut kb) = (Vec::new(), Vec::new());
         a.apply(act, &mut ka).unwrap();
         b.apply(act, &mut kb).unwrap();
-        // The pass-only-priority leak (ENGINE.md 284.4): where the other player holds priority in one world
+        // The pass-only-priority leak (ENGINE.md 285.4): where the other player holds priority in one world
         // with a choice (a castable response) and the engine answered its only option, a pass, in the other
         // (`KEY_AUTO`), the walk passes for it in the first world, keyed as the second world keyed its forced
         // pass, and goes on: a chosen pass and a forced one are the same to the viewer, so the views and the
@@ -4836,7 +4836,7 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
     // The information-set walks compared states (ENGINE.md 148): open decklists' (`check_information_set`) or
     // hidden decklists' (`check_hidden_information_set`).
     let (isw, iss, hds) = (IS_WALKS.load(Ordering::Relaxed), IS_STEPS.load(Ordering::Relaxed), HD_STEPS.load(Ordering::Relaxed));
-    println!("information sets (ENGINE.md 148): {isw} open-decklist walks, {iss} states compared after a common action (the view and the viewer's whole row); {hds} hidden-decklist steps; {} passes chosen in one world, forced in the other (ENGINE.md 284.4)", IS_PASS_SYNCS.load(Ordering::Relaxed));
+    println!("information sets (ENGINE.md 148): {isw} open-decklist walks, {iss} states compared after a common action (the view and the viewer's whole row); {hds} hidden-decklist steps; {} passes chosen in one world, forced in the other (ENGINE.md 285.4)", IS_PASS_SYNCS.load(Ordering::Relaxed));
     if let Some(c) = chance_every() {
         let (w, s, f, x) = (
             CHANCE_WALKS.load(Ordering::Relaxed),

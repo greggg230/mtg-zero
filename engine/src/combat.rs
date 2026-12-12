@@ -182,7 +182,7 @@ impl Game {
                     let r = self.obj_ref(c);
                     self.players[ap as usize].attacked_with.push(r);
                 }
-                // (The history's entries, ENGINE.md 284: after the attackers tapped.)
+                // (The history's entries, ENGINE.md 285: after the attackers tapped.)
                 for &c in &attackers {
                     let mut e = self.hist_ev(crate::history::HistKind::Attack);
                     e.player = Some(ap);

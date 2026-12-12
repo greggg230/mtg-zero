@@ -85,7 +85,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_v7.js
 # segments' gates exactly 0).
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_v8.json'), encoding='utf-8') as _f:
     LAYOUT_V8 = json.load(_f)
-# Layout v9 (ENGINE.md 284, the user's decision of 2026-12-11) is the game `mtg` from now on: layout v8's rows plus the
+# Layout v9 (ENGINE.md 285, the user's decision of 2026-12-11) is the game `mtg` from now on: layout v8's rows plus the
 # whole game's public history, one token per entry since the game began (three tail-only gated segments: `history`,
 # `history_items`, `history_relations`; uncapped). Layout v8 is the game `mtg_v8`: every run, checkpoint and record
 # made since layout v8 names `mtg` with `game_layout` 8, which zero-core's alias revisions (docs/az.md 73.3) resolve to
@@ -95,9 +95,9 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_v9.js
     LAYOUT_V9 = json.load(_f)
 # (the games of `mtg`'s rules and identity space: v9's rows, the default, and v8's and v7's, the compatibility layouts)
 MTG_GAMES = ('mtg', 'mtg_v8', 'mtg_v7')
-# zero-core's game alias (docs/az.md 73, 73.3; ENGINE.md 236.9, 284): the game `mtg` is layout revision 9; a record
+# zero-core's game alias (docs/az.md 73, 73.3; ENGINE.md 236.9, 285): the game `mtg` is layout revision 9; a record
 # naming `mtg` with layout record 8 is `mtg_v8`, and without one `mtg_v7`. The game `mtg_eoe` is the EoE layout 7 (layout
-# 6 plus the history, ENGINE.md 284); a record naming `mtg_eoe` without a layout record (every EoE run, checkpoint and
+# 6 plus the history, ENGINE.md 285); a record naming `mtg_eoe` without a layout record (every EoE run, checkpoint and
 # record made before it: EoE run 3 among them) is `mtg_eoe_v6`, the EoE layout 6, exactly as before.
 GAME_ALIASES = {'mtg': {'layout': 9, 'before': 'mtg_v7', 'revisions': {8: 'mtg_v8'}},
                 'mtg_eoe': {'layout': 7, 'before': 'mtg_eoe_v6'}}
@@ -425,7 +425,7 @@ PRESETS['legacy-pair-bo3-varied-smoke'] = dict(dict(PRESETS['mtg-smoke'], **_DEL
 # finished game's decks, modes and result go to the run's game log (<run>/games/, mtgz.sealed.games).
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_eoe.json'), encoding='utf-8') as _f:
     LAYOUT_EOE = json.load(_f)
-# The EoE layout 7 (ENGINE.md 284): layout 6's head and the game history's three tail-only gated segments - the game
+# The EoE layout 7 (ENGINE.md 285): layout 6's head and the game history's three tail-only gated segments - the game
 # `mtg_eoe` from now on; layout 6 is `mtg_eoe_v6` (the alias above), and a layout 6 network widens onto 7 exactly
 # (`python tools/fork_run.py <checkpoint> <new run> --game mtg_eoe`).
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout_eoe7.json'), encoding='utf-8') as _f:
@@ -508,7 +508,7 @@ PRESETS['eoe-2e-smoke'] = dict(PRESETS['eoe-smoke'], spec=json.dumps(dict(json.l
 # presets, mtg-1 and mtg-2-mlp, layout v6's, are refused on v7 at the start: an MLP takes no tail tokens, R4.)
 # Layout v8 (ENGINE.md 236) is every MTG preset's: `game='mtg'` - a new run records `game_layout` 8 at its first start (a
 # run made before saved `mtg` without one: it stays `mtg_v7`, zero.run's resolve_run_game; presets never set game_layout).
-# Layout v9 (ENGINE.md 284: v8 plus the game history) the same way: a new `mtg` run records `game_layout` 9, a new
+# Layout v9 (ENGINE.md 285: v8 plus the game history) the same way: a new `mtg` run records `game_layout` 9, a new
 # `mtg_eoe` run 7 (EoE's layout with the history, whose tail tokens need sparse shards too; a run made before saved
 # `mtg_eoe` without a record and stays `mtg_eoe_v6`).
 for _p in PRESETS.values():
@@ -637,7 +637,7 @@ PACKAGE = register(GamePackage(
     # when the farm can play exactly the match (--backend auto, the default), else here - decided before any game
     h2h_backend='mtgz.az.h2h_farm:BACKEND',
     # `mtg` = layout v9; `mtg` with layout record 8 = `mtg_v8`; `mtg` without a layout record (everything made before
-    # layout v8) = `mtg_v7` (ENGINE.md 236.9, 284); `mtg_eoe` = the EoE layout 7, without a layout record `mtg_eoe_v6`
+    # layout v8) = `mtg_v7` (ENGINE.md 236.9, 285); `mtg_eoe` = the EoE layout 7, without a layout record `mtg_eoe_v6`
     game_aliases=GAME_ALIASES,
     selfplay_specs={'mtg_eoe': 'mtgz.sealed.rolling:selfplay_spec', 'mtg_eoe_v6': 'mtgz.sealed.rolling:selfplay_spec',
                     'mtg': 'mtgz.az.decklists:selfplay_spec', 'mtg_v8': 'mtgz.az.decklists:selfplay_spec',

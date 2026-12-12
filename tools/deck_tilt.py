@@ -73,7 +73,7 @@ def cmd_deals(a):
     from zero.net import load
     low_priority(a.torch_threads)
     from mtgz.az import layouts
-    game = layouts.checkpoint_eoe_game(a.model)   # (layout 6 or the EoE layout 7, ENGINE.md 284)
+    game = layouts.checkpoint_eoe_game(a.model)   # (layout 6 or the EoE layout 7, ENGINE.md 285)
     m, _ = load(a.model, 'cpu', game=game)
     ev = NetEvaluator(m, 'cpu')
     spec = a.spec or json.loads(open(os.path.join(os.path.dirname(os.path.dirname(a.model)), 'config.json')).read())['spec']

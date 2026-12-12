@@ -39,7 +39,7 @@
 //! Per game or match the first two hash, decision by decision: the decider, the pending decision's
 //! kind and player (a sideboarding's decider and kind, a deck choice), the legal actions, the action
 //! taken and the chance keys; every 10th decision the decider's encoding (`mtg`: the whole layout v9
-//! row - head, tail tokens with the game history, pointer overrides, ENGINE.md 284; `DIGEST_ENCODING=v8`:
+//! row - head, tail tokens with the game history, pointer overrides, ENGINE.md 285; `DIGEST_ENCODING=v8`:
 //! layout v8's, ENGINE.md 236, and `DIGEST_ENCODING=v7`: layout v7's, the combined digests printed only;
 //! `mtg_eoe`: its EoE layout 7 row - layout 6's floats and the history's tokens -, with `DIGEST_ENCODING=v8`
 //! layout 6's floats alone); every 20th the
@@ -123,7 +123,7 @@ fn layout_v7() -> bool {
     std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "v7")
 }
 
-/// `DIGEST_ENCODING=v8` (ENGINE.md 284): the layouts before the game history - `mtg`'s layout v8 rows, `mtg_eoe`'s
+/// `DIGEST_ENCODING=v8` (ENGINE.md 285): the layouts before the game history - `mtg`'s layout v8 rows, `mtg_eoe`'s
 /// layout 6 floats, the driver's `mtg_v8` - the combined digests printed only (the recorded files of main 7e7382af
 /// while the history only adds segments and changes no play).
 fn layout_v8() -> bool {
@@ -662,7 +662,7 @@ fn pair_explore_digests() {
 #[test]
 #[ignore]
 fn eoe_digests() {
-    // (The EoE layout 7, `mtg_eoe`, ENGINE.md 284; `DIGEST_ENCODING=v8`: layout 6, `mtg_eoe_v6`.)
+    // (The EoE layout 7, `mtg_eoe`, ENGINE.md 285; `DIGEST_ENCODING=v8`: layout 6, `mtg_eoe_v6`.)
     if layout_v8() {
         eoe_digests_of::<MtgEoeV6Az>()
     } else {
@@ -716,7 +716,7 @@ const DRIVER_EVERY: u64 = 1_000;
 #[test]
 #[ignore]
 fn driver_digest() {
-    // (The default game's, `mtg`, layout v9's rows, ENGINE.md 284; `DIGEST_ENCODING=v8`: `mtg_v8`'s, layout v8;
+    // (The default game's, `mtg`, layout v9's rows, ENGINE.md 285; `DIGEST_ENCODING=v8`: `mtg_v8`'s, layout v8;
     // `DIGEST_ENCODING=v7`: the game `mtg_v7`'s, layout v7.)
     if layout_v7() {
         driver_digest_of::<MtgAz>()

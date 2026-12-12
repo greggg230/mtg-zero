@@ -1298,7 +1298,6 @@
     {
       "actions": [],
       "count": 0,
-      "gate": true,
       "id": {
         "at": 0,
         "radix": [
@@ -1307,16 +1306,35 @@
           8
         ]
       },
+      "memory": true,
+      "name": "history_links",
+      "offset": null,
+      "present": 52,
+      "tail": true,
+      "width": 187
+    },
+    {
+      "actions": [],
+      "count": 0,
+      "id": {
+        "at": 0,
+        "radix": [
+          16,
+          8,
+          8
+        ]
+      },
+      "memory": true,
       "name": "history",
       "offset": null,
+      "prefix": true,
       "present": 52,
       "tail": true,
-      "width": 651
+      "width": 421
     },
     {
       "actions": [],
       "count": 0,
-      "gate": true,
       "id": {
         "at": 0,
         "radix": [
@@ -1325,16 +1343,17 @@
           8
         ]
       },
+      "memory": true,
       "name": "history_items",
       "offset": null,
+      "prefix": true,
       "present": 52,
       "tail": true,
-      "width": 471
+      "width": 438
     },
     {
       "actions": [],
       "count": 0,
-      "gate": true,
       "id": {
         "at": 0,
         "radix": [
@@ -1343,8 +1362,10 @@
           8
         ]
       },
+      "memory": true,
       "name": "history_relations",
       "offset": null,
+      "prefix": true,
       "present": 52,
       "tail": true,
       "width": 210

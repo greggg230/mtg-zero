@@ -226,7 +226,7 @@ fn mtg_eoe_is_mtg_on_the_eoe_table() {
                 // (`mtg_eoe`'s layout v6 encoding, and the v7 row's head of the same game: its v6
                 // projection is that encoding, ENGINE.md 125; the Cavern block is zero.)
                 let mut xb = vec![0.0; encode::NUM_FEATURES_V6];
-                // (the EoE layout 7's head: layout 6's encoding, ENGINE.md 284)
+                // (the EoE layout 7's head: layout 6's encoding, ENGINE.md 285)
                 let mut tb = zero_search::tail::TailBuf::new(<MtgEoeAz as SearchGame>::TAILS);
                 a.encode_row(v, &mut xb, &mut tb);
                 let xa = engine::az::tail_encode::Row::of_az(&b, v).head;
@@ -274,10 +274,10 @@ fn a_shared_card_takes_its_eoe_identity_on_the_eoe_table() {
     assert_ne!(ie, ic);
 }
 
-/// The EoE layout 7 (ENGINE.md 284, the game `mtg_eoe`): `mtgz/az/layout_eoe7.json` = `encode::layout_json_eoe7`
+/// The EoE layout 7 (ENGINE.md 285, the game `mtg_eoe`): `mtgz/az/layout_eoe7.json` = `encode::layout_json_eoe7`
 /// (MTGZ_WRITE_LAYOUT=1 rewrites it): `layout_eoe.json` (layout 6, the game `mtg_eoe_v6`) with the same features,
-/// segments, bags and globals, then the game history's three tail-only gated segments (ids 11-13, `TAILS_EOE7`), a row
-/// limit, version 7 - so a layout 6 network widens onto it exactly (the new segments' gates 0).
+/// segments, bags and globals, then the game history's four tail-only memory segments (ids 11-14, `TAILS_EOE7`; ENGINE.md
+/// 286), a row limit, version 7 - so a layout 6 network widens onto it exactly (the new reads' output maps 0).
 #[test]
 fn eoe_layout7_is_checked_in_and_widens_layout6_exactly() {
     use engine::az::eoe::MtgEoeV6Az;
@@ -298,9 +298,11 @@ fn eoe_layout7_is_checked_in_and_widens_layout6_exactly() {
     assert_eq!(s7[..11], s6[..], "layout 6's segments, unchanged");
     assert!(s6.iter().all(|s| s.get("tail").is_none()), "layout 6 has no tail");
     let names: Vec<&str> = s7[11..].iter().map(|s| s["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["history", "history_items", "history_relations"]);
-    for (t, s) in engine::az::tail_encode::TAILS_EOE7.iter().zip(&s7[11..]) {
-        assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["gate"].as_bool()), (Some(0), Some(true), Some(true)));
+    assert_eq!(names, ["history_links", "history", "history_items", "history_relations"]);
+    for (k, (t, s)) in engine::az::tail_encode::TAILS_EOE7.iter().zip(&s7[11..]).enumerate() {
+        assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["memory"].as_bool()), (Some(0), Some(true), Some(true)));
+        assert_eq!(s["prefix"].as_bool(), (k > 0).then_some(true));
+        assert!(s.get("gate").is_none());
         assert_eq!((t.name, t.width), (s["name"].as_str().unwrap(), s["width"].as_u64().unwrap() as usize));
         assert_eq!(&s7[t.seg as usize], s);
     }

@@ -279,7 +279,7 @@ def first_start(cfg):
     """`cfg` (DEFAULTS + a preset) as a run's first start writes it, and so its mirrors (zero.run.resolve_run_game:
     each game the name's current revision with its layout record - `mtg` layout 9, `mtg_eoe` layout 7). A mirror config
     naming `mtg` without a record is a run's of before layout v8, the game `mtg_v7`, and `mtg_eoe` without one a run's
-    of before the game history, `mtg_eoe_v6` (zero-core docs/az.md 73.2, docs/ENGINE.md 284)."""
+    of before the game history, `mtg_eoe_v6` (zero-core docs/az.md 73.2, docs/ENGINE.md 285)."""
     from zero.run import resolve_run_game
     return resolve_run_game(cfg, {}, {})
 
@@ -342,7 +342,7 @@ def test_a_worker_plays_mtg(tmp_path, mode):
         if mode == 'matches':
             for k in range(3):
                 send(cmd='enqueue', tag=f'7/{k}', spec=json.dumps(dict(json.loads(SPEC_BO3), seed=100 + k)))
-            # (in any order; ~7x the time of layout v8's rows since the game history, ENGINE.md 284.6)
+            # (in any order; ~7x the time of layout v8's rows since the game history, ENGINE.md 285.6)
             wait_for(lambda e: sum(x['ev'] == 'row' for x in events) >= 3, 2400)
         else:
             send(cmd='cap', n=3)

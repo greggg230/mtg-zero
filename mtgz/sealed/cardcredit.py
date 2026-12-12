@@ -100,7 +100,7 @@ class Valuer:
         from zero.infer import NetEvaluator
         from zero.net import load
         from mtgz.az import layouts
-        # (the EoE game the checkpoint records - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 284 -
+        # (the EoE game the checkpoint records - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 285 -
         # whose games the replays play and encode)
         self.game = layouts.checkpoint_eoe_game(checkpoint)
         m, _ = load(checkpoint, device, game=self.game)
@@ -108,7 +108,7 @@ class Valuer:
         self.batch, self.rows, self.values = int(batch), [], {}
 
     def add(self, row):
-        """`row`: an engine game's `encode_row(viewer)` (the history's tail tokens too, ENGINE.md 284)."""
+        """`row`: an engine game's `encode_row(viewer)` (the history's tail tokens too, ENGINE.md 285)."""
         self.rows.append(row)
         return len(self.values) + len(self.rows) - 1
 

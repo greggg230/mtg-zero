@@ -72,13 +72,15 @@ pub mod seg {
     pub const FIND_GROUPS: u16 = 30;
     /// The number of segments of layout v8.
     pub const N_V8: usize = 31;
-    /// Layout v9 (ENGINE.md 284, the game `mtg`): the game history's tail-only gated segments
+    /// Layout v9 (ENGINE.md 285, 286, the game `mtg`): the game history's tail-only memory segments
     /// (`history_encode`), after v8's.
-    pub const HISTORY: u16 = 31;
-    pub const HISTORY_ITEMS: u16 = 32;
-    pub const HISTORY_RELATIONS: u16 = 33;
+    /// (the mutable one first: the prefix segments are a layout's last, zero-core docs/az.md 88)
+    pub const HISTORY_LINKS: u16 = 31;
+    pub const HISTORY: u16 = 32;
+    pub const HISTORY_ITEMS: u16 = 33;
+    pub const HISTORY_RELATIONS: u16 = 34;
     /// The number of segments of layout v9.
-    pub const N_V9: usize = 34;
+    pub const N_V9: usize = 35;
 }
 
 /// An object reference (`ObjRef`) inside a token: what it names now, publicly (ENGINE.md 125).
@@ -525,9 +527,9 @@ const _: () = assert!(HEAD_TOKENS == 170);
 /// game is aborted, counted and logged by zero-core's driver (never truncated).
 pub const MAX_ROW_TOKENS: usize = 4096;
 
-/// The resource limit of the layouts with the game history (ENGINE.md 284: layout v9, the EoE layout 7): a whole
+/// The resource limit of the layouts with the game history (ENGINE.md 285: layout v9, the EoE layout 7): a whole
 /// game's history is in every row, uncapped, so the limit only guards against a runaway (a loop of public events
-/// past any real game: ENGINE.md 284.5 measures the rows).
+/// past any real game: ENGINE.md 285.5 measures the rows).
 pub const MAX_ROW_TOKENS_HISTORY: usize = 1 << 16;
 
 const fn ts(seg: u16, name: &'static str) -> TailSeg {
@@ -577,7 +579,7 @@ pub const SEG_W_V8: [usize; seg::N_V8] = {
     w
 };
 
-/// Every segment's slot width in layout v9 (ENGINE.md 284): v8's, then the history's three.
+/// Every segment's slot width in layout v9 (ENGINE.md 285): v8's, then the history's three.
 pub const SEG_W_V9: [usize; seg::N_V9] = {
     let mut w = [0usize; seg::N_V9];
     let mut i = 0;
@@ -588,6 +590,7 @@ pub const SEG_W_V9: [usize; seg::N_V9] = {
     w[seg::HISTORY as usize] = super::history_encode::HS_W;
     w[seg::HISTORY_ITEMS as usize] = super::history_encode::HI_W;
     w[seg::HISTORY_RELATIONS as usize] = super::history_encode::HR_W;
+    w[seg::HISTORY_LINKS as usize] = super::history_encode::HL_W;
     w
 };
 
@@ -626,28 +629,30 @@ const fn ts9(seg: u16, name: &'static str) -> TailSeg {
     TailSeg { seg, name, width: SEG_W_V9[seg as usize], head: 0 }
 }
 
-/// The tail segments of layout v9 (the game `mtg`, ENGINE.md 284): v8's, then the history's.
-pub const TAILS_V9: [TailSeg; 30] = {
-    let mut t = [ts9(seg::HISTORY, "history"); 30];
+/// The tail segments of layout v9 (the game `mtg`, ENGINE.md 285): v8's, then the history's.
+pub const TAILS_V9: [TailSeg; 31] = {
+    let mut t = [ts9(seg::HISTORY_LINKS, "history_links"); 31];
     let mut i = 0;
     while i < TAILS_V8.len() {
         t[i] = TAILS_V8[i];
         i += 1;
     }
-    t[27] = ts9(seg::HISTORY, "history");
-    t[28] = ts9(seg::HISTORY_ITEMS, "history_items");
-    t[29] = ts9(seg::HISTORY_RELATIONS, "history_relations");
+    t[27] = ts9(seg::HISTORY_LINKS, "history_links");
+    t[28] = ts9(seg::HISTORY, "history");
+    t[29] = ts9(seg::HISTORY_ITEMS, "history_items");
+    t[30] = ts9(seg::HISTORY_RELATIONS, "history_relations");
     t
 };
 
-/// The tail segments of the EoE layout 7 (the game `mtg_eoe`, ENGINE.md 284): the history's three, after
+/// The tail segments of the EoE layout 7 (the game `mtg_eoe`, ENGINE.md 285, 286): the history's four, after
 /// layout 6's 11 head segments (no tail of its own).
-pub const TAILS_EOE7: [TailSeg; 3] = {
+pub const TAILS_EOE7: [TailSeg; 4] = {
     let h = super::encode::EOE_HISTORY;
     [
-        TailSeg { seg: h, name: "history", width: SEG_W_V9[seg::HISTORY as usize], head: 0 },
-        TailSeg { seg: h + 1, name: "history_items", width: SEG_W_V9[seg::HISTORY_ITEMS as usize], head: 0 },
-        TailSeg { seg: h + 2, name: "history_relations", width: SEG_W_V9[seg::HISTORY_RELATIONS as usize], head: 0 },
+        TailSeg { seg: h, name: "history_links", width: SEG_W_V9[seg::HISTORY_LINKS as usize], head: 0 },
+        TailSeg { seg: h + 1, name: "history", width: SEG_W_V9[seg::HISTORY as usize], head: 0 },
+        TailSeg { seg: h + 2, name: "history_items", width: SEG_W_V9[seg::HISTORY_ITEMS as usize], head: 0 },
+        TailSeg { seg: h + 3, name: "history_relations", width: SEG_W_V9[seg::HISTORY_RELATIONS as usize], head: 0 },
     ]
 };
 
@@ -747,10 +752,9 @@ pub(crate) struct Cx<'g> {
     pub fd: Vec<CardIdx>,
     pub picks: Picks,
     stale: RefCell<Vec<ObjRef>>,
-    /// Writing a history entry's departed stack item (ENGINE.md 284.2): a reference to a live object in a hidden zone
-    /// (a hand-activated ability's source still in its hand, a noted hand card) is written as no reference - no
-    /// reference of the public state tells that card apart any more.
-    pub(crate) history_item: std::cell::Cell<bool>,
+    /// Writing the history's entries (ENGINE.md 286.2): its keys. A reference is then written by its key
+    /// (`history_encode::hk::*`, `write_ref`, `write_item_ref`), from the entry alone: no identity, no place now.
+    hist: RefCell<Option<super::history_encode::HistKeys>>,
 }
 
 /// The cards exiled face down in the order the encoding shows them to `knower` (ENGINE.md 142.3):
@@ -801,7 +805,7 @@ impl<'g> Cx<'g> {
             fd: face_down_order(g, knower, me),
             picks: Picks::default(),
             stale: RefCell::new(Vec::new()),
-            history_item: std::cell::Cell::new(false),
+            hist: RefCell::new(None),
         };
         cx.picks = cx.picks_in_progress();
         cx
@@ -919,7 +923,7 @@ impl<'g> Cx<'g> {
     ///   ENGINE.md 235): as a stale reference - nothing (it has no departure
     ///   recorded), as its departure would record for the viewer.
     pub fn ref_def(&self, r: ObjRef) -> Option<DefId> {
-        if self.hidden_in_history(r) {
+        if self.hist_mode() {
             return None;
         }
         if !self.live(r) {
@@ -928,9 +932,19 @@ impl<'g> Cx<'g> {
         self.live_def(r)
     }
 
-    /// A history entry's departed item's reference to a live object in a hidden zone (`history_item`): not written.
-    fn hidden_in_history(&self, r: ObjRef) -> bool {
-        self.history_item.get() && self.g.live(r) && !super::history_encode::public_zone(self.g.objs[r.idx.i()].zone)
+    /// Writing the history's entries (`hist`)?
+    pub(crate) fn hist_mode(&self) -> bool {
+        self.hist.borrow().is_some()
+    }
+
+    /// Enter (Some: the history's keys) or leave the history's writing (`hist`).
+    pub(crate) fn set_hist(&self, k: Option<super::history_encode::HistKeys>) -> Option<super::history_encode::HistKeys> {
+        std::mem::replace(&mut *self.hist.borrow_mut(), k)
+    }
+
+    /// The history's keys while writing it (`hist`).
+    pub(crate) fn hist_keys(&self) -> std::cell::Ref<'_, Option<super::history_encode::HistKeys>> {
+        self.hist.borrow()
     }
 
     /// The identity the viewer sees of the object at card slot `c` now, named
@@ -962,7 +976,8 @@ impl<'g> Cx<'g> {
 
     /// An object reference (`rf::*`), its identity [`ref_def`](Self::ref_def)'s.
     pub fn write_ref(&self, out: &mut [f32], r: ObjRef) {
-        if self.hidden_in_history(r) {
+        if let Some(k) = self.hist.borrow().as_ref() {
+            super::history_encode::write_hkey(out, k.obj(r), Some(self.g.objs[r.idx.i()].owner == self.me));
             return;
         }
         let d = self.ref_def(r);
@@ -1027,6 +1042,10 @@ impl<'g> Cx<'g> {
     /// A reference to the stack item with id `id` (a target that is an ability, an event's item):
     /// zone Stack and its place, or present only when it left.
     pub fn write_item_ref(&self, out: &mut [f32], id: u32) {
+        if let Some(k) = self.hist.borrow().as_ref() {
+            super::history_encode::write_hkey(out, k.item(id), None);
+            return;
+        }
         out[rf::PRESENT] = 1.0;
         if let Some(p) = self.stack_pos(id) {
             out[rf::LIVE] = 1.0;
@@ -1051,7 +1070,8 @@ impl<'g> Cx<'g> {
         }
         if e.item != 0 {
             out[ev::ITEM] = 1.0;
-            if let Some(p) = self.stack_pos(e.item) {
+            // (the history's: from the item alone, `hist`)
+            if let Some(p) = self.stack_pos(e.item).filter(|_| !self.hist_mode()) {
                 out[ev::ITEM_ON_STACK] = 1.0;
                 out[ev::ITEM_POS] = (p + 1) as f32 / 32.0;
             }
@@ -1884,7 +1904,7 @@ fn sr_token<'a>(tail: &'a mut TailBuf, sg: u16, k: &mut u32, kind: usize, pos: O
         x[CODE + sr::ITEM_POS] = (pos + 1) as f32 / 32.0;
     }
     x[CODE + sr::INDEX] = (index + 1) as f32 / 8.0;
-    // (`n` binary digits: layout v8's `lki_relations` 16, the history's 32 with its own scale, ENGINE.md 284.)
+    // (`n` binary digits: layout v8's `lki_relations` 16, the history's 32 with its own scale, ENGINE.md 285.)
     if let Some((at, key, n)) = key {
         x[at] = if n == 16 { (key + 1) as f32 / 32.0 } else { squash(key as f32 / 1024.0) };
         bits(&mut x[at + 1..at + 1 + n], key as u64);
@@ -2146,7 +2166,7 @@ impl Row {
         Row::of_layout(g, viewer, true)
     }
 
-    /// `viewer`'s layout v9 row of game `g` (ENGINE.md 284: v8's row and the game history's tokens).
+    /// `viewer`'s layout v9 row of game `g` (ENGINE.md 285: v8's row and the game history's tokens).
     pub fn of_v9(g: &Game, viewer: PlayerId) -> Row {
         let mut head = vec![0.0f32; encode::NUM_FEATURES];
         let mut t = TailBuf::new(&TAILS_V9);
@@ -2485,7 +2505,7 @@ impl Row {
     }
 
     /// `viewer`'s layout v9 row of match `a` (the game `mtg`'s `encode_row` and `option_overrides`,
-    /// ENGINE.md 284).
+    /// ENGINE.md 285).
     pub fn of_az_v9(a: &super::MtgAz, viewer: usize) -> Row {
         use zero_search::game::SearchGame;
         let mut head = vec![0.0f32; encode::NUM_FEATURES];

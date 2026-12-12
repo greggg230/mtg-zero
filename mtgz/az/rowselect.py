@@ -239,7 +239,7 @@ def row_select(select, shard, ctx):
     mg = metagame_of(ctx.get('config'))
     parsed = parse(select, mg)
     meta = ctx.get('meta') or {}
-    # (any MTG layout's shard - v7 `mtg_v7`, v8 `mtg_v8`, v9 `mtg`, docs/ENGINE.md 284: the bags it reads are the head's,
+    # (any MTG layout's shard - v7 `mtg_v7`, v8 `mtg_v8`, v9 `mtg`, docs/ENGINE.md 285: the bags it reads are the head's,
     # alike in all three; a shard without a game is an old `mtg` run's)
     from mtgz.az import MTG_GAMES, layouts
     game = layouts.record_game(meta) if 'game' in meta else 'mtg'

@@ -34,7 +34,7 @@ pytestmark = pytest.mark.skipif(WORKER is None, reason='mtgz-worker is not built
 
 def settings(game, sparse):
     # (EoE sealed's layout 6 - the game mtg_eoe_v6 - has no tail tokens and plays both shard formats; layout 7 - the game
-    # mtg_eoe, with the game history's tail tokens, docs/ENGINE.md 284 - and the MTG table's rows with tail tokens are
+    # mtg_eoe, with the game history's tail tokens, docs/ENGINE.md 285 - and the MTG table's rows with tail tokens are
     # sparse only (zero-core docs/az.md 43.1, R8); the MTG table's worker shards are byte-identical to the Python remote
     # worker's in tools/farm_compat.py's gate 2, every gate's farm-compat step: ENGINE.md 155)
     ns = type('A', (), {k: None for k in R.DEFAULTS})()

@@ -2305,7 +2305,7 @@ fn public_states_encode_apart() {
             atoms,
             what,
             view: [public_view(b, 0), public_view(b, 1)],
-            // (the game mtg's whole rows: layout v9, ENGINE.md 284 - the layout bit `V8` names the current one)
+            // (the game mtg's whole rows: layout v9, ENGINE.md 285 - the layout bit `V8` names the current one)
             row: [row_hash(&Row::of_az_v9(b, 0)), row_hash(&Row::of_az_v9(b, 1))],
             row6: v6.then(|| [v6_hash(&v6_enc(b, 0)), v6_hash(&v6_enc(b, 1))]),
         };
@@ -3764,7 +3764,7 @@ fn root_view_leaves_encode_alike_whatever_the_deciders_options() {
                 break;
             }
             if a.to_move().is_some_and(|p| p != viewer) {
-                // (The whole layout-v9 row too: the game history, ENGINE.md 284.)
+                // (The whole layout-v9 row too: the game history, ENGINE.md 285.)
                 let (ra, rb) = (engine::az::tail_encode::Row::of_az_v9(&a, viewer), engine::az::tail_encode::Row::of_az_v9(&b, viewer));
                 assert!(ra == rb, "the root decider's (P{viewer}) layout-v9 row of the other player's decision differs");
                 assert_eq!(enc(&a, viewer), enc(&b, viewer), "the root decider's encoding of the other player's decision differs");
@@ -4620,7 +4620,7 @@ fn layout_v8_cost() {
     }
 }
 
-/// ENGINE.md 284.5's cost measurement (not a gate: `--ignored --nocapture`): heuristic games (`COST_GAMES` a pool,
+/// ENGINE.md 285.5's cost measurement (not a gate: `--ignored --nocapture`): heuristic games (`COST_GAMES` a pool,
 /// default 100) of the Delver mirror, the cube and EoE sealed, the new layout and the old one stepped in lockstep (the
 /// same rules), at every decision the decider's row in each: the history's tokens a row (median, p95, max), the tail
 /// tokens a row old -> new, the floats a row (head + each tail token's width) and the encode time a row old -> new
@@ -4710,7 +4710,7 @@ fn history_cost() {
     run::<MtgEoeAz, MtgEoeV6Az>("eoe", eoe, games, h..h + 3);
 }
 
-/// The pass-only-priority leak (ENGINE.md 284.4): the engine answers a priority whose only option is a pass itself
+/// The pass-only-priority leak (ENGINE.md 285.4): the engine answers a priority whose only option is a pass itself
 /// (`auto_single`), so whether the other player was asked depends on its hidden hand. The history records public
 /// events only, never a decision: two worlds that differ only in the other player's hidden hand - Force of Will and a
 /// blue card to pitch (it is asked, and passes) or two lands (P1 has no permanent, no mana ability: its pass is
@@ -4761,7 +4761,7 @@ fn the_history_does_not_show_a_pass_only_priority() {
     assert_eq!(a.view_of(0), b.view_of(0), "P0's view");
 }
 
-/// Layout v9 (ENGINE.md 284, the game `mtg`): `mtgz/az/layout_v9.json` = `encode::layout_json_v9` (MTGZ_WRITE_LAYOUT=1
+/// Layout v9 (ENGINE.md 285, the game `mtg`): `mtgz/az/layout_v9.json` = `encode::layout_json_v9` (MTGZ_WRITE_LAYOUT=1
 /// rewrites it), and it widens layout v8 additively and exactly: the same features and head (the widen's map is the
 /// identity), v8's 31 segments unchanged, then the game history's three tail-only gated segments (zero-core's widen
 /// gives them a gate of exactly 0: docs/az.md 43.8); the tail segments are `TAILS_V9`, the game `mtg`'s.
@@ -4789,10 +4789,12 @@ fn layout_v9_is_checked_in_and_widens_layout_v8_exactly() {
     let (s8, s9) = (j8["segments"].as_array().unwrap(), j9["segments"].as_array().unwrap());
     assert_eq!(s9[..31], s8[..], "v8's segments, unchanged");
     let names: Vec<&str> = s9[31..].iter().map(|s| s["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["history", "history_items", "history_relations"]);
-    for s in &s9[31..] {
-        assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["gate"].as_bool(), s["offset"].is_null()), (Some(0), Some(true), Some(true), true), "{}", s["name"]);
-        assert!(s.get("columns").is_none());
+    assert_eq!(names, ["history_links", "history", "history_items", "history_relations"]);
+    // (ENGINE.md 286: memory segments, not gated; the entries' three prefix segments, the links not)
+    for (k, s) in s9[31..].iter().enumerate() {
+        assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["memory"].as_bool(), s["offset"].is_null()), (Some(0), Some(true), Some(true), true), "{}", s["name"]);
+        assert_eq!(s["prefix"].as_bool(), (k > 0).then_some(true), "{}", s["name"]);
+        assert!(s.get("columns").is_none() && s.get("gate").is_none());
     }
     let tails: Vec<(&str, usize)> = s9.iter().filter(|s| s["tail"] == true).map(|s| (s["name"].as_str().unwrap(), s["width"].as_u64().unwrap() as usize)).collect();
     let want: Vec<(&str, usize)> = engine::az::tail_encode::TAILS_V9.iter().map(|t| (t.name, t.width)).collect();

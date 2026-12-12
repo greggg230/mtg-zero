@@ -58,7 +58,7 @@ def test_the_rows_of_a_game_with_and_without_tails():
     assert x.shape == (G.info('mtg')['num_features'],) and len(rr[0]['t_seg']) > 0
     assert len(rr[1][0]) == len(rr[1][1])                            # (the overrides: option index, token)
     # without variable-length rows: `encode`, no rr
-    # (`mtg_eoe`, the EoE layout 7, has the game history's tail tokens, docs/ENGINE.md 284)
+    # (`mtg_eoe`, the EoE layout 7, has the game history's tail tokens, docs/ENGINE.md 285)
     assert rowkit.kind('mtg_eoe') is not None and rowkit.kind('mtg_eoe').widths
     for game, spec in (('mtg_eoe_v6', A.SPEC_EOE), ('toy', None)):
         assert rowkit.kind(game) is None

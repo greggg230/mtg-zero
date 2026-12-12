@@ -977,7 +977,7 @@ impl MtgSpec {
     /// never fed another's encodings through the wrong game's name.
     pub fn check_game(&self, game: &str) -> Result<(), String> {
         let mine = self.game();
-        // (`mtg` is layout v9, `mtg_v8` layout v8 and `mtg_v7` layout v7, ENGINE.md 236.9, 284: the same specs; so
+        // (`mtg` is layout v9, `mtg_v8` layout v8 and `mtg_v7` layout v7, ENGINE.md 236.9, 285: the same specs; so
         // are `mtg_eoe`'s, the EoE layout 7, and `mtg_eoe_v6`'s, layout 6.)
         if mine == game || (mine == v9::NAME && (game == v8::NAME || game == NAME_V7)) || (mine == eoe::NAME && game == eoe::NAME_V6) {
             return Ok(());
@@ -1446,7 +1446,7 @@ impl MtgAz {
         tail_encode::write_my_revealed(&self.m, self.frame_seat(viewer as u8), tail);
     }
 
-    /// `viewer`'s row in layout v9 (ENGINE.md 284): layout v8's and the game history's tokens.
+    /// `viewer`'s row in layout v9 (ENGINE.md 285): layout v8's and the game history's tokens.
     pub fn encode_row_v9(&self, viewer: usize, head: &mut [f32], tail: &mut zero_search::tail::TailBuf) {
         if self.m.choice.is_some() {
             encode::encode_deck_choice(self, viewer as u8, head);
@@ -1459,7 +1459,7 @@ impl MtgAz {
         tail_encode::write_my_revealed(&self.m, self.frame_seat(viewer as u8), tail);
     }
 
-    /// `viewer`'s row in the EoE layout 7 (ENGINE.md 284): layout 6's head (`encode`'s) and the game history's
+    /// `viewer`'s row in the EoE layout 7 (ENGINE.md 285): layout 6's head (`encode`'s) and the game history's
     /// tokens. The deck choice's and sideboarding's encodings have no tail.
     pub fn encode_row_eoe7(&self, viewer: usize, head: &mut [f32], tail: &mut zero_search::tail::TailBuf) {
         if self.m.choice.is_some() {

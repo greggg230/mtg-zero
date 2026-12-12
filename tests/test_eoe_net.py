@@ -44,7 +44,7 @@ def test_mtg_eoe_is_registered_with_its_layout_and_targets():
     # mtg_eoe's head is layout v6's; mtg's layout v7 appends a block the EoE table's mana can't fill (ENGINE.md 124.2)
     assert (a['num_features'], b['num_features'], G.info('mtg_eoe_v6')['num_features']) == (56384, 44212, 44212)
     assert P.PACKAGE.aux_of('mtg_eoe') == P.PACKAGE.aux_of('mtg') == P.PACKAGE.aux_of('mtg_eoe_v6')
-    # mtg_eoe: layout 7, layout 6 plus the game history's three segments (ENGINE.md 284); mtg_eoe_v6 keeps layout 6
+    # mtg_eoe: layout 7, layout 6 plus the game history's three segments (ENGINE.md 285); mtg_eoe_v6 keeps layout 6
     h = P.PACKAGE.tokens_of('mtg_eoe')
     assert h is P.LAYOUT_EOE7 and h['name'] == 'eoe' and h['version'] == 7
     lay = P.PACKAGE.tokens_of('mtg_eoe_v6')
@@ -107,7 +107,7 @@ def test_the_belief_target_names_eoe_cards_and_hides_nothing():
         assert deck.sum() > 0 and all(nm[i] is not None and i < B.EOE_CAP for i in np.flatnonzero(deck))
         assert collections.Counter({nm[i]: int(t[i]) for i in np.flatnonzero(t)}) == \
             collections.Counter(c['name'] for c in opp['hand'])
-        x = G.row(g, me)        # (the whole row: the game history's tokens too, ENGINE.md 284)
+        x = G.row(g, me)        # (the whole row: the game history's tokens too, ENGINE.md 285)
         for k in range(2):
             d = g.clone()
             d.determinize(me, 1000 + k)
@@ -181,7 +181,7 @@ def test_the_eoe_deck_reader_reads_the_eoe_identities_of_the_declared_inputs():
     seen = 0
     for g in positions(20, 3):
         for v in (0, 1):
-            x = np.asarray(g.encode_row(v)[0])   # (the head; the game history is tail tokens, ENGINE.md 284)
+            x = np.asarray(g.encode_row(v)[0])   # (the head; the game history is tail tokens, ENGINE.md 285)
             assert not x[lost].any(), 'an EoE encoding has a declared feature outside the EoE reader\'s inputs'
             seen += int((x[read] != 0).sum())
     assert seen > 0

@@ -25,11 +25,11 @@ def nf():
 def test_engine_module_registers_the_games():
     from mtgz import _engine as E
     assert G.engine() is E and E.game_names() == ['toy', 'mtg_v7', 'team_draft', 'mtg_eoe_v6', 'mtg_eoe', 'mtg_v8', 'mtg']
-    assert G.info('mtg')['num_features'] == 56384 and G.info('mtg')['num_actions'] == 1024   # layout v9: v7's head (ENGINE.md 284)
+    assert G.info('mtg')['num_features'] == 56384 and G.info('mtg')['num_actions'] == 1024   # layout v9: v7's head (ENGINE.md 285)
     assert G.info('mtg_v8')['num_features'] == 56384                                       # layout v8 (ENGINE.md 236)
     info = G.info('mtg_v7')
     assert info['num_actions'] == 1024 and info['num_features'] == 56384      # layout v7 (ENGINE.md 125)
-    assert G.info('mtg_eoe')['num_features'] == 44212                        # mtg_eoe: layout 6's head + history (ENGINE.md 284)
+    assert G.info('mtg_eoe')['num_features'] == 44212                        # mtg_eoe: layout 6's head + history (ENGINE.md 285)
     assert G.info('mtg_eoe_v6')['num_features'] == 44212                     # mtg_eoe_v6: layout v6 (ENGINE.md 100.5)
     assert info['min_players'] == info['max_players'] == 2
     assert info['bots'] == ['random', 'heuristic']
@@ -397,7 +397,7 @@ def _eval_one(ev, row, legal, to_move, v, tail_widths):
 
 def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
     """ENGINE.md 236: a layout v7 token network (the game `mtg`; random weights, its policy heads too) widened
-    onto layout v8 (the game `mtg_v8` since layout v9, ENGINE.md 284: `zero.net.widen`, tools/fork_run.py's route) computes exactly what it
+    onto layout v8 (the game `mtg_v8` since layout v9, ENGINE.md 285: `zero.net.widen`, tools/fork_run.py's route) computes exactly what it
     computed. On the same states, played in lockstep in both games (the cube's random decks and the Delver
     mirror), eager on the CPU:
     * on every v7 row (the v7 network's input) the widened network's priors, value and margin are the v7
@@ -485,7 +485,7 @@ def test_a_v7_network_widened_onto_layout_v8_answers_bit_for_bit(tmp_path):
 
 
 def _eval_row(ev, model, row, legal, to_move, v):
-    """`ev`'s priors, value and margin on one row (eager, a batch of one; ENGINE.md 284): its tail for a network with
+    """`ev`'s priors, value and margin on one row (eager, a batch of one; ENGINE.md 285): its tail for a network with
     tail segments, its pointer overrides for one with option pointers."""
     from zero import rows as R
     x, t, o, tok = row
@@ -506,7 +506,7 @@ def _eval_row(ev, model, row, legal, to_move, v):
 
 @pytest.mark.parametrize('old_game, new_game', [('mtg_v8', 'mtg'), ('mtg_eoe_v6', 'mtg_eoe')])
 def test_a_network_widened_onto_the_history_layout_answers_as_before(tmp_path, old_game, new_game):
-    """ENGINE.md 284: a layout v8 token network (the game `mtg_v8`) widened onto layout v9 (`mtg`), and an EoE layout 6
+    """ENGINE.md 285: a layout v8 token network (the game `mtg_v8`) widened onto layout v9 (`mtg`), and an EoE layout 6
     network (`mtg_eoe_v6`) widened onto the EoE layout 7 (`mtg_eoe`) - random weights, policy heads too; zero.net.widen,
     tools/fork_run.py's route - compute what they computed. On the same states played in lockstep in both games (the
     cube and the Delver mirror; EoE sealed), eager on the CPU:
@@ -767,7 +767,7 @@ def test_old_runs_stay_layout_v7_and_new_runs_are_layout_v8(tmp_path):
     preset's `mtg` never lends it a layout record - its game's layout is v7 and its checkpoint loads; loading that
     checkpoint as `mtg` is refused (the encoding guard), and so is moving the run by `--game-layout 8`. A new run of the same
     preset is `mtg` with `game_layout` 8, layout v8, and its networks record it. A tool loads a checkpoint as the game it
-    records (`mtgz.az.layouts`) and refuses a second layout in one process. Since layout v9 (ENGINE.md 284) `mtg` is layout
+    records (`mtgz.az.layouts`) and refuses a second layout in one process. Since layout v9 (ENGINE.md 285) `mtg` is layout
     v9 (`game_layout` 9) and what recorded `mtg` with `game_layout` 8 reads as `mtg_v8` (the alias's revisions)."""
     import os
     import torch

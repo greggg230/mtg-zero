@@ -10,7 +10,7 @@
 //! Its spec is an `mtg` spec with the `"sealed"` key (ENGINE.md 101.3): a spec on another card
 //! table is refused, as `mtg` refuses a sealed spec (`MtgSpec::check_game`).
 //!
-//! **Layouts** (ENGINE.md 284): `mtg_eoe` is the EoE layout 7, layout 6's head plus the game history's three
+//! **Layouts** (ENGINE.md 285): `mtg_eoe` is the EoE layout 7, layout 6's head plus the game history's three
 //! tail-only gated segments (`history_encode`); `mtg_eoe_v6` is layout 6, the game `mtg_eoe` was before (zero-core's
 //! game alias: what names `mtg_eoe` without a `game_layout` is `mtg_eoe_v6`). A layout 6 network widens onto layout 7
 //! bit for bit (`tools/fork_run.py <checkpoint> <new run> --game mtg_eoe`). One type, `MtgEoeAzL<H>`: `H` the history.
@@ -26,9 +26,9 @@ use zero_search::tail::{TailBuf, TailSeg};
 
 use super::{game_log, tail_encode, MtgAz, MtgSpec};
 
-/// The game `mtg_eoe`: the EoE layout 7 (ENGINE.md 284).
+/// The game `mtg_eoe`: the EoE layout 7 (ENGINE.md 285).
 pub type MtgEoeAz = MtgEoeAzL<true>;
-/// The game `mtg_eoe_v6`: layout 6, `mtg_eoe` before the history (ENGINE.md 284).
+/// The game `mtg_eoe_v6`: layout 6, `mtg_eoe` before the history (ENGINE.md 285).
 pub type MtgEoeV6Az = MtgEoeAzL<false>;
 
 /// The name of the EoE layout 7's game, and of layout 6's.
@@ -80,8 +80,10 @@ impl<const H: bool> SearchGame for MtgEoeAzL<H> {
     const MIN_PLAYERS: usize = <MtgAz as SearchGame>::MIN_PLAYERS;
     const MAX_PLAYERS: usize = <MtgAz as SearchGame>::MAX_PLAYERS;
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
-    // (The EoE layout 7: the history's tail segments, ENGINE.md 284; layout 6 has none.)
+    // (The EoE layout 7: the history's tail segments, ENGINE.md 285; layout 6 has none.)
     const TAILS: &'static [TailSeg] = if H { &tail_encode::TAILS_EOE7 } else { &[] };
+    // (the history's prefix segments, zero-core docs/az.md 88: history, history_items, history_relations)
+    const PREFIX_SEGS: &'static [u16] = if H { &[super::encode::EOE_HISTORY + 1, super::encode::EOE_HISTORY + 2, super::encode::EOE_HISTORY + 3] } else { &[] };
     const MAX_ROW_TOKENS: usize = if H { tail_encode::MAX_ROW_TOKENS_HISTORY } else { usize::MAX };
     const HEAD_TOKENS: usize = if H { tail_encode::HEAD_TOKENS } else { 0 };
 
@@ -164,7 +166,7 @@ impl<const H: bool> SearchGame for MtgEoeAzL<H> {
         if H {
             let mut t = TailBuf::new(&tail_encode::TAILS_EOE7);
             self.0.encode_row_eoe7(viewer, out, &mut t);
-            assert!(t.is_empty(), "a head-only encoding of an EoE layout 7 row with {} tail tokens (use encode_row; zero-core R1, ENGINE.md 284)", t.len());
+            assert!(t.is_empty(), "a head-only encoding of an EoE layout 7 row with {} tail tokens (use encode_row; zero-core R1, ENGINE.md 285)", t.len());
         } else {
             self.0.encode(viewer, out)
         }
