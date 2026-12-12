@@ -32,12 +32,13 @@ WORKER = worker_exe()
 pytestmark = pytest.mark.skipif(WORKER is None, reason='mtgz-worker is not built (cargo build --release -p mtgz_worker)')
 
 
-def settings(sparse):
-    # (EoE sealed - game mtg_eoe, layout v6 - plays both shard formats; the MTG table's layout v7 rows with tail tokens
-    # are sparse only (zero-core docs/az.md 43.1, R8) and its worker shards are byte-identical to the Python remote
+def settings(game, sparse):
+    # (EoE sealed's layout 6 - the game mtg_eoe_v6 - has no tail tokens and plays both shard formats; layout 7 - the game
+    # mtg_eoe, with the game history's tail tokens, docs/ENGINE.md 284 - and the MTG table's rows with tail tokens are
+    # sparse only (zero-core docs/az.md 43.1, R8); the MTG table's worker shards are byte-identical to the Python remote
     # worker's in tools/farm_compat.py's gate 2, every gate's farm-compat step: ENGINE.md 155)
     ns = type('A', (), {k: None for k in R.DEFAULTS})()
-    cfg = R.resolve_config(ns, {'preset': 'eoe-smoke'})
+    cfg = R.resolve_config(ns, {'preset': 'eoe-smoke', 'game': game})
     cfg.update(shard_sparse=int(sparse), shard_rows=400, aux_belief_w=0.25, conc=4, threads=2, selfplay_belief_tilt=0.0,
                selfplay_belief_tilts={})        # (the uniform evaluator has no auxiliary head: no root belief)
     return cfg
@@ -50,9 +51,9 @@ class _Host:
         raise AssertionError(msg)
 
 
-@pytest.mark.parametrize('sparse', [1, 0])
-def test_worker_shards_pass_the_arrival_check_and_load(tmp_path, sparse):
-    cfg = settings(sparse)
+@pytest.mark.parametrize('game,sparse', [('mtg_eoe', 1), ('mtg_eoe_v6', 1), ('mtg_eoe_v6', 0)])
+def test_worker_shards_pass_the_arrival_check_and_load(tmp_path, game, sparse):
+    cfg = settings(game, sparse)
     cp = tmp_path / 'config.json'
     cp.write_text(json.dumps(cfg), encoding='utf-8')
     out = tmp_path / 'out'
