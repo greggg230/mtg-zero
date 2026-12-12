@@ -50532,3 +50532,69 @@ before, and a run's series stays continuous when it adopts the floor. The deck-c
 without it. The self-play spec keeps the key. Tests: `deck_scorer.rs` `the_evaluation_spec_drops_the_pair_floor` and
 `tests/test_deck_scorer.py` `test_the_evaluation_spec_drops_the_pair_floor` (the package's `eval_spec_of('mtg_eoe')`
 included).
+
+## 284. The heuristic aims each target by what the effect does to it (`az/bots.rs`; branch `fix/heuristic-harm`, 2026-12-12)
+
+### 284.1 Why
+
+The heuristic bot (`Heuristic`, the eval reference "vs heuristic" and the blue-gap audits' pilot) decided whether a
+target should be the opponent's or its own from a short list of harmful ops. Many effects were missing or misread:
+Lost in Space (`EoeA::OwnerPutsTopOrBottom`) and Orbital Plunge (`EoeB::DamageJumpUnlessExcess`) counted as helpful,
+so the bot sent its own creature to the library or burned it; Aura spells (Cryoshatter, Tractor Beam, ...) have an
+empty spell program, so every Aura was aimed as helpful and enchanted the bot's own creature; `worth_casting` did not
+ask for a target on the right side, so a harmful spell with only the bot's own creature legal was cast at it; and the
+sweeper check knew `DestroyAll` and `DamageAll` but not `ExileAll` (Beyond the Quiet, Zero Point Ballad). The blue-gap
+audit (`E:/mtg-zero-scratch/blue-audit/q1`, q2) measured those cards at 5 to 8 points below a basic land.
+
+### 284.2 What
+
+* `Aim { Harm, Help, Any }` per target requirement. `op_aim` reads every op that names a target (both tables, every
+  mode): removal, bounce, library tuck, tap, control, fight, counters, P/T and ability changes (`mods_aim`, exhaustive
+  over `Mod`), player effects (discard, mill, life) - and the helpful ones (untap, pump, protection, flicker, draw). An
+  op that can go either way (copy, reanimate a card of either graveyard, `ExilePlayUntilNextTurn`, ...) is `Any`.
+  `aim_in` combines a requirement's ops: harm over help over any (a target player's discard after their own draw, a
+  loot, is skipped).
+* Auras: `req_aim` reads an Aura spell's (or bestowed face's) host requirement by what the Aura does to its host
+  (`host_aim`): control or no-untap, a harmful `Scope::Equipped` static, a trigger that hurts its host, host ops
+  (`TapHost`, `HostFights`, ...) are harm; otherwise help; an Aura that reanimates (Animate Dead) is `Any`.
+* `target()` scores a candidate on the side its aim wants (`Any`: either). `worth_casting` waits until every required
+  target has a candidate on the right side. `sweep` counts both sides for every mass removal kind (destroy, exile,
+  damage that kills, bounce, -X/-X, -1/-1 counters, "exile each until ...", X sweepers as open) and casts a sweeper
+  only when it hits more of the opponent's permanents than the bot's own.
+* `HeuristicV1` (the frozen v1 reference) is unchanged.
+* Not changed: which activated abilities the heuristic activates and when (`classify` / `Kind`). Some activated
+  abilities whose targets now aim harm are still never activated by it (Cryogen Relic, Ghost Vacuum, Maze of Ith,
+  Parallax Wave, ...): an activation-timing gap of its own, not targeting.
+
+### 284.3 Tests
+
+`bots.rs` (lib) `aim_tests`: `every_target_requirement_is_aimed` (both tables: every requirement gets an aim or is a
+listed neutral use), `auras_are_aimed_by_what_they_do_to_their_host`, `effects_the_old_reading_missed_or_misread`.
+`tests/bots.rs`: `harmful_spells_and_auras_hit_the_opponents_creature_or_wait` (Lost in Space, Cryoshatter, Tractor
+Beam, Orbital Plunge: cast at the opponent's creature; with only the bot's own creature legal, kept in hand) and
+`an_exile_all_sweeper_waits_for_more_of_the_opponents_creatures` (Beyond the Quiet). Both fail on the old bot.
+
+### 284.4 Digests and the gates' new positions
+
+Heuristic games change, so the recorded digests were re-recorded (`DIGEST_WRITE=1`): full `5a09242cf4f2cbab` ->
+`5549bc28bb87c302` (64 of 2,500 games, all heuristic ones), `DIGEST_ENCODING=0` `be0626d4b97cebae` ->
+`882ec80a7873fca2`, EoE `33c72b73eef05cb6` -> `850770566868ca33` (1 of 160). Unchanged: constructed, metagame, pair,
+pair_around, pair_explore, driver, dealt, dealt per seat. No rules change, no `RULES_EPOCH` bump.
+
+The public-state gates sample positions from heuristic games, so they met three new things, none an engine change:
+"a spell's mode is another" flipped mode 2 to 3 on a three-mode spell (out of range; now another mode in range, none
+chosen already); layout v6 keeps the same row for an opponent's hand card promised to a delve when its viewer already
+knew the card (added to v6's v7-facts known gap, `alone`); and a combination in which control of the turn ended the
+other perturbation's find group was blamed on the find group (a combination whose views equal one of its
+perturbations' alone is now named by that perturbation).
+
+### 284.5 Measured
+
+Card value over a basic (`blue-audit/q1/cardval.py --who human`, heuristic, same decks, points): Lost in Space -8.3 ->
++0.6, Cryoshatter -5.5 -> +1.6, Tractor Beam -6.1 -> +2.7, Orbital Plunge -7.4 -> +1.2, Cut Propulsion -5.2 -> +1.5,
+Beyond the Quiet -4.1 -> -1.4, Zero Point Ballad -5.3 -> -2.2 (CIs about +-0.6 to +-1.2). Blue's residual against the
+non-blue fit to 17Lands GIH -0.4 -> +0.4. Blue gap, heuristic vs heuristic (`blue_ab.py --mode pairs`, 400 pools x 256
+games): -9.1 +-1.1 -> -5.7 +-0.8 points (paired change +3.4 +-0.7); WU -9.5 -> -7.5, UB -11.7 -> -8.3, UR -12.2 ->
+-5.3, UG -6.6 -> -2.9.
+
+A run that moves onto this build sees its "vs heuristic" evaluation step: the reference opponent plays better.
