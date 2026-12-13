@@ -50875,7 +50875,7 @@ ago, entries ago, and live references (an object's place now) were rewritten at 
 
 | segment (`mtg` id / EoE id) | width | kind | a token |
 |---|---|---|---|
-| `history_links` (31 / 11) | 187 | memory | now, or a keyed live object / stack item: key, code, live reference |
+| `history_links` (31 / 11) | 187 | memory, prefix (286.11) | now, or a keyed live object / stack item: key, code, live reference |
 | `history` (32 / 12) | 421 | memory, prefix | an entry: kind, how, turn, step, players, known, zones, place, amount, `obj`/`obj2`/item as keys, counters |
 | `history_items` (33 / 13) | 438 | memory, prefix | a departed item as it left, references as keys |
 | `history_relations` (34 / 14) | 210 | memory, prefix | its targets, divisions, noted and spliced objects as keys |
@@ -50885,7 +50885,8 @@ order). The merge key (ENGINE.md 233) hashes every history segment, links includ
 
 ### 286.3 Stored once: prefix segments (zero-core docs/az.md 88.3)
 
-The three entry segments are **prefix** segments: in a seat's rows they only grow at their ends. The driver keeps, per
+The three entry segments are **prefix** segments: in a seat's rows they only grow at their ends (and since 286.11 the
+links are one too, matched token by token; this paragraph's whole-store matching is 286.11's runs now). The driver keeps, per
 slot and seat, an append-only store; a row keeps (store, how many tokens of each prefix segment) and its own tokens
 (here: the links). A store restarts when a row's prefix does not extend it (a seat's view of simultaneous hidden moves
 re-sorts). Samples, the remote protocol and the shards carry the stores; shards are `x_version` 3, with the rows' own
@@ -50894,6 +50895,9 @@ tokens sparse too (u16 column, f16 value). The window keeps them sparse; a train
 crates/search driver/tests/prefix.rs, the worker's job_tail.rs, tests/test_prefix_rows.py).
 
 ### 286.4 The ONNX graphs and the farm worker (zero-core docs/az.md 88.2)
+
+(The first cut, memory interface version 1; superseded by version 2 in 286.12 and 286.14, which also restate the
+GPU status and the variants.)
 
 The worker sends memory tokens in the tail like any tail token; the graph takes them out of the trunk's tail (one
 scatter), embeds them (the default graph: each segment's own input map on its own tokens), maps them to keys and values
@@ -50979,13 +50983,16 @@ re-recorded on purpose, 285.7's values -> now:
 
 The layout v8 / EoE layout 6 digests (`DIGEST_ENCODING=v8`) are 285.7's, unchanged.
 
+Since (286.10-286.13): only `digests_driver.txt` moves, `b8a93ace96d3dfc1` -> `836b241287e47c5b` (its batches agree up
+to the first sample, then the links' runs (286.11) change what the samples hash); re-recorded. Every other digest
+above, and `DIGEST_ENCODING=0`, unchanged (the memo writes the fresh rows; the sparse path writes the dense batches).
+
 ### 286.8 The farm
 
 **A farm release is needed before any run uses these layouts**, as 285.8 said, and now for more: the published worker
-knows neither the layouts nor shard `x_version` 3 nor the memory graphs' inputs (`mem_cap`, `tk_cap`), and older
-readers refuse v3 shards. What it carries: the worker built from this commit (zero-core `feat/history-memory`), the
-export of a memory network (default graph for CPUs; `fixed-fp16` for CUDA; no DirectML `matmul` variant until 286.4's
-gap is closed), and the fp16 fix (every fp16 fast / fixed export changes bytes, fp32 do not: a speed gate of an old
+knows neither the layouts nor shard `x_version` 3 (as packed in 286.11) nor the memory graphs' version-2 inputs
+(`mn_*`, `mc_kv`, `m_off`, `m_ref`, `mem_cap`; 286.12), and older readers refuse v3 shards. What it carries: the worker built from this commit (zero-core `feat/history-memory`), the
+export of a memory network (the variants: 286.14), and the fp16 fix (every fp16 fast / fixed export changes bytes, fp32 do not: a speed gate of an old
 run's re-pin will see a new fp16 graph digest). Live runs on their own pins are untouched. The engine tier's
 `farm-compat` step (the worker's self-play against zero-core's Python remote worker on the dealt preset, now layout v9
 with prefix stores, and its records replayed by the trainer's path) covers the worker.
@@ -50997,9 +51004,102 @@ python tools/fork_run.py <runs>/eoe3/models/iter_K.pt <runs>/eoe3-hist --game mt
 python tools/fork_run.py <runs>/eoe3/models/iter_K.pt <runs>/eoe3-ctl --game mtg_eoe_v6   # control
 ```
 
-The treatment's `pool_variants` per 286.4 (CUDA `fixed-fp16`, no DirectML `matmul`).
+The treatment's `pool_variants` per 286.14. (The user has since chosen to skip the A/B: the EoE run moves onto
+`mtg_eoe` itself after the release.)
 
 ### 286.9 Gates
 
 `suite` then `engine --tested-sha` on the branch's commit, zero-core at `feat/history-memory`; the
 reports `gates/<sha12>-suite.json` and `-engine.json`.
+
+### 286.10 A leaf writes only the entries that changed (the history memo, `history_encode::write_history_memo`)
+
+286.5 found the engine re-encoding every history token at every leaf. A thread-local memo per game lineage (the
+history's first full chunk `Arc`, which every clone and world of a game shares; up to 64 a thread, dead lineages
+dropped first, then the least recently used) and per viewer (knower, frame seat, card db) keeps each entry's sealed
+tokens sparse. A row reuses a place's tokens only when three things are the same: the entry (the same chunk memory at
+the same index, or else `HistEv::same`: equal in every field, the departed item the same `Arc`); what the tokens read
+beyond the entry (`Desc`: the identity the viewer sees in this world, a departed spell's copy flag, each written
+object's owner; past 64 objects an entry is never reused); and the keys written (certain before the first place whose
+keyed objects differ, since a key is the first place naming an object; compared from there on). Keys are kept
+incrementally and rebuilt from that place. Links are written afresh, first; the tokens are emitted a segment at a time
+(through `TailBuf::token_sparse`, 286.13), so `seal` moves nothing. Histories shorter than one chunk (16 entries) take
+the fresh path. Every row is bit for bit the fresh one: `misc_suite history_memo::the_memo_writes_the_fresh_rows`
+(Delver, cube and EoE; every decision's rows for both viewers and simulated leaves: clones, determinized worlds for
+either viewer, 1-4 random steps; 27.5k rows, re-sorted runs and key rebuilds in every pool). `MTGZ_HISTORY_MEMO=0` (or
+`set_history_memo(false)`) writes every entry afresh. Leaf rows 53.9 / 47.9 / 39.8 -> 32.9 / 27.0 / 24.5 us (Delver /
+cube / EoE, x0.56-0.62); in-game rows (`history_cost`) EoE x5.2 -> x3.0 the old layout's encode. Digests unchanged.
+
+### 286.11 The links stored too (zero-core docs/az.md 88.3)
+
+286.5 left the links (~15 tokens a row, ~300 non-zeros) as each row's own tokens, stored with every sample. They are a
+prefix segment now (`v9.rs` / `eoe.rs` `PREFIX_SEGS`, the layouts' `"prefix": true`), and zero-core's stores match
+every prefix segment **token by token**: a seat's store holds one append-only list per segment; a row is runs of each
+list (the next token of the run, else an equal token found by key and confirmed exactly, else appended). Whole-list
+reuse would have saved nothing: a seat's links equal its previous row's 6% of the time (the now token changes every
+row), but 84% of link tokens equal one of the previous row's. A history that only grows stays one run a row. The two
+seats share no token (viewer-relative encoding). Shards v3 pack the floats (a float exactly 1.0 stores no value; 87%
+are), columns as delta bytes, narrow counts, slot deltas zigzag. Rust's and Python's v3 shards are byte for byte
+equal (`farm-compat`). EoE (663 samples, against layout 6): c0 960 -> 1,415 B a sample (**x1.47**), c1 126 -> 268
+(x2.13); per sample (c0 / c1) the store tokens are 397 / 127 bytes (~13 new tokens, ~262 new non-zeros a row: the
+history's own new information), the runs 35 / 10. Training x0.485 (302.8 -> 146.8 samples/s).
+
+### 286.12 Keys and values cached per search (zero-core docs/az.md 88.2, 88.6, 88.7)
+
+A memory token's keys and values depend on the token alone and a search's leaves share almost all of them, so both
+evaluators cache them by content (exact: a hit compares the whole token):
+
+* **The farm worker** (zero-core `memcache.rs`): the ONNX memory interface is version 2: the graph embeds only the
+  tokens it is given (`mn_*`), takes the others' cached keys / values (`mc_kv`) and each row's references (`m_off`,
+  `m_ref`), and returns the new tokens' (`mn_kv`). A version-1 export is refused: re-export. 99.6% of tokens hit.
+* **The torch evaluator** (`NetEvaluator(memory_cache_mb=256)`): 99.7% hit; identical batches answer identically
+  (0.0). Training embeds the window's sparse memory one segment at a time at its own width.
+
+### 286.13 The history's tokens travel sparse (zero-core docs/az.md 88.8)
+
+The memo emits each entry's tokens by their non-zeros (`token_sparse`), the driver's batches carry them so
+(`Batch::ts_*`: every history segment is one of `SPARSE_SEGS`, zero-core's default of `PREFIX_SEGS`), and the worker
+keys its cache from them without scanning and builds floats only for misses; only the Python boundary densifies.
+Exact: digests unchanged (286.7), the EoE self-play shard byte for byte the same, `farm-compat` identical. The farm
+worker's 16-game EoE window: driver search ~52 -> ~38 s, feed ~23 -> ~16 s.
+
+### 286.14 The targets now, the graphs, the farm variants
+
+**The graphs of a memory-only tail.** EoE layout 7's tail segments are all memory segments, so its trunk takes no tail
+token: the default and fast graphs leave the trunk's tail machinery out (zero-core az.md 88.2 `mem_only`: default
+1,740 -> 1,627 nodes, fast 1,551 -> 1,437; interface unchanged; outputs bit-identical on real EoE batches; `refused`
+row by row the same), and the memory is put into its read form once a call. A fused attention read
+(MultiHeadAttention) was bit-identical but slower on the CPU: not used.
+
+Measured as 286.5 (ratios against the same network without history, layout 6, eoe3 iteration 388 and its fork; CPU,
+below normal, beside the live run: each row's ratio counts, absolute rates drift):
+
+| target | 618abc84 (285) | 286.5 | now | goal |
+|---|---|---|---|---|
+| EoE self-play, the farm worker (ONNX Runtime CPU, 16 games a window, ABBA; default / fast graph) | not measured | x0.47 (default) | **x0.69 / x0.64** (one clean set each, pruned graphs; sets of the K/V cache and sparse path alone x0.58-0.68) | >= 0.8 |
+| EoE self-play, torch eager CPU | x0.29 | x0.69 (games/h) | x0.60 (with the K/V cache; x0.57 without it in the same session: 286.5's x0.69 was another session's) | >= 0.8 |
+| EoE shard bytes a sample, c0 / c1 (663 samples) | (mtg-smoke x142) | x3.5 / x2.9 | **960 -> 1,415: x1.47** / 126 -> 268: x2.13 | <= 1.5 |
+| EoE training samples/s (CPU, `forward_static`, sparse window, batch 256) | (mtg-smoke x0.02) | x0.45 | x0.38-0.49 (four runs: x0.485, x0.38, x0.42, x0.41) | |
+
+**What limits the worker** (profiled, ORT CPU, one thread, cached memory: old ~13.1 ms a call, pruned fast 16.3,
+pruned default 21.8): the memory read's own compute, ~40% of a block's time (Q K^T and A V over B x 2 heads x T x
+~270 keys, the softmax, the mask add), not dispatch; then the worker's feed (~1.2 ms a call: hash, lookup, exact
+compare, a 512-byte row copy per reference) and the engine's per-leaf memo validation (~+120 us a leaf). With the feed
+at zero the wall ratio would be ~x0.71. Going further means less read work: fewer blocks with a read, a smaller or
+shared query: a network change, not made (the history is not capped either). Shards c1: the store tokens are the
+history's own new information (~13 tokens, ~262 non-zeros a row). Training: the XBlock reads (`TokenGraphRunner`, the
+torch CUDA-graph path, has no memory support: a memory network's torch evaluator runs eager). The GPU, where runs train
+and most farm PCs play, was not measured: the live run holds it.
+
+**The farm release for a memory run** (one release, with the worker and the exports of this commit):
+
+* CPU: the default graph (`''`) or `fast`: both pruned, both version 2; within noise of each other here (x0.69 /
+  x0.64; the K/V-cache sets had `fast` ahead, x0.65 / x0.59). `ZERO_WORKER_MEM_CACHE_MB` default 256 (peak RSS ~1.1 GB
+  a worker against ~0.36 GB without history).
+* CUDA: `fixed-fp16` (`fast-fixed`, checked on the GPU with interface version 1; version 2 not yet run on a GPU).
+  `gpu=fp16` (`farm_builds.VARIANT_OF`'s default: the default graph in fp16) not checked on a GPU: do not name it for
+  a memory run until checked.
+* DirectML: none until checked (`matmul` / `matmul-fp16` failed with version 1: an AMD PC then plays the CPU graph).
+* The check, once the GPU is free: zero-core `ZERO_TEST_GPU=cuda python -m pytest tests/test_onnx_memory_gpu.py`
+  (every variant above, fp32 and fp16, on the provider against torch; `dml` on a DirectML PC), then `zw_probe`'s
+  self-test of the real exports.
