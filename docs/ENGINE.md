@@ -51399,21 +51399,30 @@ never made batches dense; causes 2 and 3 apply to it too (not measured here).
 
 ### 287.17 The evaluations' memory cache on CUDA: emptied at every call (zero-core 903d4c4, 2026-12-13)
 
-eoe4's evaluations ran about 20 times slower than eoe3's: vs the heuristic 14 min against 38 s, the deck choice
-18 min against 50 s, real decks over 60 min against 3 min. The run evaluates on `torch.device('cuda')`. The torch
-evaluator's memory key / value cache (zero-core docs/az.md 88.7) compared its pool's device, which reports cuda:0, with
-that unindexed device. They never matched, so every call made a new pool: no hit ever, every memory token embedded
-again, and the cache's per-token host work on every token.
+**What is slow.** eoe4's evaluations in the run process ran about 20 times slower than eoe3's: vs the heuristic 14 min
+against 38 s, the deck choice 18 min against 50 s, real decks over 60 min against 3 min. Not a hang.
 
-Measured: py-spy on the live run showed 72% of its main thread in `memkv.prepare`. A 32-game real-decks evaluation of
-eoe4's iteration 0 took 2218 s, 923 s of it in `prepare`, with a hit rate of 8% over 79k calls and 659 entries at the
-end (the last batch's).
+**The cache bug (fixed, not the main cost).** The run evaluates on `torch.device('cuda')`. The torch evaluator's
+memory key / value cache (zero-core docs/az.md 88.7) compared its pool's device, which reports cuda:0, with that
+unindexed device. They never matched, so every call made a new pool: no hit ever, every memory token embedded again.
+- The fix: the device compared normalised (`memkv._device`), and `stats()['resets']` counts the pools made.
+- Exact by the cache's contract: the answers are those without the cache, to float rounding.
+- Measured on a 32-game real-decks evaluation of eoe4's iteration 0: hit rate 8% -> 99.6%, time in `prepare` 923 s
+  -> 598 s, total 2218 s -> 2055 s (about 8%).
 
-The fix: the device compared normalised (`memkv._device`), and `stats()['resets']` counts the pools made.
+**The main cost: a fixed cost per network batch, run eager.** The evaluations' driver batches are tiny (a mean of 1.2
+rows at 4 games, 3.4 at 16), and evaluate is 95% of the wall time.
+- A memory network's torch evaluator runs eager: `TokenGraphRunner` (CUDA graphs) has no memory support, az.md 88.7.
+  eoe3 replayed CUDA graphs (ZERO_TOKEN_GRAPHS=1).
+- One forward of 2-3 rows is about 65 linear layers and some 180 other small ops: about 6 ms on the CPU (8 threads),
+  and 19 ms a batch eager on CUDA, against 9.2 ms a batch on the CPU over the same 60,684 batches (identical results).
+- The farm's ONNX graph through the Python `OnnxEvaluator` on the CPU is no faster (5-6 ms; no key / value cache;
+  9e-6 from torch).
+- The fix is memory support in `TokenGraphRunner` (not done). Until then the run's deck-choice and real-deck
+  evaluations are off (eoe4 since 12-13).
 
-Exact by the cache's contract: the answers are those without the cache, to float rounding. CPU evaluators were never
-affected, nor were training and the farm worker. Local CUDA self-play was: the eoe4 held-out generation ran at 253
-games/h.
+Local CUDA self-play is affected the same way: the eoe4 held-out generation ran at 253 games/h. CPU evaluators,
+training and the farm worker had no cache bug.
 
-Also pinned here, zero-core f9d81eb: `heldout make` keeps the shards' `game_layout`. Without it, a layout-7 set reads
-as `mtg_eoe_v6` and the run refuses it. E:/mtg-zero/heldout/eoe4_it0_seed2.npz was made with that behaviour.
+**Also pinned here: zero-core f9d81eb.** `heldout make` keeps the shards' `game_layout`. Without it, a layout-7 set
+reads as `mtg_eoe_v6` and the run refuses it. E:/mtg-zero/heldout/eoe4_it0_seed2.npz was made with that behaviour.
