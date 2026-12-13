@@ -703,6 +703,16 @@ impl Game {
             }
         }
         self.objs[c.i()].known |= 1 << q;
+        {
+            let mut e = self.hist_ev(crate::history::HistKind::Look);
+            e.player = Some(q);
+            e.player2 = Some(owner);
+            e.card = Some(c);
+            e.def = Some(d);
+            e.known = self.objs[c.i()].known;
+            e.from = zone;
+            self.hist(e);
+        }
         // (A listed card the viewer may be seeing again is not a new one, and its chance is the mixture: 140.9.)
         self.sighted(q, owner, c, d, !merged, terms);
         if q != owner {
@@ -2120,10 +2130,12 @@ impl Game {
     /// current (resampled) state. Never auto-answers.
     pub(crate) fn refresh_pending(&mut self) {
         if self.pending.take().is_some() {
+            let n = self.history.len();
             self.no_auto = true;
             self.advance();
             self.no_auto = false;
             debug_assert!(self.keys.is_empty(), "refreshing a decision revealed something");
+            debug_assert_eq!(self.history.len(), n, "refreshing a decision made history (ENGINE.md 286)");
             self.keys.clear();
         }
     }

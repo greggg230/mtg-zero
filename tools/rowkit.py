@@ -19,7 +19,8 @@ import numpy as np
 
 
 def kind(game):
-    """The game's (layout v8 `mtg` or v7 `mtg_v7`: a network's own, mtgz.az.layouts, docs/ENGINE.md 236) variable-length rows (`zero.mcts.Rows`) on the active engine, None for an engine or game without
+    """The game's (layout v9 `mtg`, v8 `mtg_v8`, v7 `mtg_v7`, the EoE layout 7 `mtg_eoe`: a network's own, mtgz.az.layouts,
+    docs/ENGINE.md 236, 286) variable-length rows (`zero.mcts.Rows`) on the active engine, None for an engine or game without
     them (the info of an older engine has no 'tails' key)."""
     from zero import games as G
     info = G.info(game)

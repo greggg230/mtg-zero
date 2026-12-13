@@ -18,10 +18,15 @@ static GAMES: &[zero_worker::GameEntry] = &[
     zero_worker::GameEntry::of::<engine::az::MtgAz>("mtg_v7").before_of("mtg"),
     zero_worker::GameEntry::of::<engine::az::draft::TeamDraftAz>("team_draft"),
     // Edge of Eternities sealed: `mtg` on the EoE table, its own identity space (ENGINE.md 105)
-    zero_worker::GameEntry::of::<engine::az::eoe::MtgEoeAz>("mtg_eoe"),
-    // `mtg`: layout v8 (ENGINE.md 236), `game_layout` 8: v7's rows plus the payment, last-known-information and
+    // `mtg_eoe_v6`: layout 6, what names `mtg_eoe` without a `game_layout` (ENGINE.md 286)
+    zero_worker::GameEntry::of::<engine::az::eoe::MtgEoeV6Az>("mtg_eoe_v6").before_of("mtg_eoe"),
+    // `mtg_eoe`: the EoE layout 7 (ENGINE.md 286), `game_layout` 7: layout 6 plus the game history
+    zero_worker::GameEntry::of::<engine::az::eoe::MtgEoeAz>("mtg_eoe").layout(7),
+    // `mtg_v8`: layout v8 (ENGINE.md 236), what names `mtg` with `game_layout` 8 (zero-core docs/az.md 73.3): v7's rows plus the payment, last-known-information and
     // find-group segments
-    zero_worker::GameEntry::of::<engine::az::v8::MtgV8Az>("mtg").layout(8),
+    zero_worker::GameEntry::of::<engine::az::v8::MtgV8Az>("mtg_v8").revision_of("mtg", 8),
+    // `mtg`: layout v9 (ENGINE.md 286), `game_layout` 9: v8's rows plus the game history
+    zero_worker::GameEntry::of::<engine::az::v9::MtgV9Az>("mtg").layout(9),
 ];
 
 /// The game package's own run settings (`mtgz.az`'s `GamePackage.settings`: `mtgz.sealed.rolling.SETTINGS` and

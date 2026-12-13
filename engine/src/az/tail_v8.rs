@@ -834,7 +834,7 @@ fn write_lki(cx: &Cx, tail: &mut TailBuf) {
                     x[ls::MV] = squash(*mv as f32 / 8.0);
                     bits(&mut x[ls::MV_BITS..ls::MV_BITS + 64], *mv);
                 }
-                super::tail_encode::item_relations(cx, item, None, tail, seg::LKI_RELATIONS, &mut kr, Some((lr::KEY, key)));
+                super::tail_encode::item_relations(cx, item, None, tail, seg::LKI_RELATIONS, &mut kr, Some((lr::KEY, key, 16)));
             }
         }
         key += 1;

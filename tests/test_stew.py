@@ -286,7 +286,9 @@ def test_init_layout_and_specialist_settings(stew, tmp_path):
     # path), every specialist forked onto it, its config naming `mtg` with game_layout 8 (the source's names none: v7)
     assert ('widen', os.path.join(str(tmp_path), 'source', 'models', 'iter_0007.pt'), 'mtg') in stew.ops.calls
     assert st.version('main', 0)['game'] == 'mtg' and stew.ops.games == ['mtg'] * 3
-    assert cfg['game'] == 'mtg' and cfg['game_layout'] == 8
+    # (since layout v9, docs/ENGINE.md 286: a new stew's `mtg` is layout v9, its stew.json keeping the record)
+    assert cfg['game'] == 'mtg' and cfg['game_layout'] == 9
+    assert jload(stew.p('stew.json'))['recipe']['game_layout'] == 9
     assert [d['name'] for d in spec['metagame']['decks']] == [DEL] and spec['metagame']['weights'] == [[1]]
     assert 'forced_find' not in spec and cfg['forced_find_schedule'] == {}
     assert cfg['eval_spec'] == cfg['spec']
@@ -700,6 +702,15 @@ def test_the_stall_config():
     base = {'name': 'x', 'decks': [{'name': d, 'share': 1} for d in META3], 'candidates': [DEL],
             'source': {'run': 'r'}}
     assert C.normalize(base, check_lists=False)['recipe']['stall'] == C.DEFAULT_STALL
+    # recipe.game (docs/ENGINE.md 286): a new config's `mtg` is layout v9; a stored stew.json naming `mtg` without a
+    # layout record is a stew of before layout v9 (layout v8, `mtg_v8`); with one, that layout's game
+    r = lambda c: (c['recipe']['game'], c['recipe']['game_layout'])  # noqa: E731
+    assert r(C.normalize(base, check_lists=False)) == ('mtg', 9)
+    assert r(C.normalize(base, check_lists=False, stored=True)) == ('mtg_v8', None)
+    assert r(C.normalize(dict(base, recipe={'game_layout': 9}), check_lists=False, stored=True)) == ('mtg', 9)
+    assert r(C.normalize(dict(base, recipe={'game_layout': 8}), check_lists=False)) == ('mtg_v8', None)
+    with pytest.raises(C.ConfigError):
+        C.normalize(dict(base, recipe={'game_layout': 10}), check_lists=False)
     assert C.normalize(dict(base, recipe={'stall': None}), check_lists=False)['recipe']['stall'] is None
     for bad in ({'window': 0}, {'matches': 3}, {'matches': 200, 'max_matches': 300}, {'z': 0}, {'nope': 1},
                 {'window': True}):

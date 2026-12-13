@@ -653,7 +653,7 @@ impl Describer<'_> {
             // (layout v7 engines, ENGINE.md 95.11: the hidden decklists' sightings and a search's finds - kept only
             // where whole-deck clouds are -, the last known identities of gone objects - described with each stale
             // reference, `obj` -, a loop action's activation in progress)
-            sightings, sight_at: _, found, finds_told, find_groups, sightings_lost: _, ref_lki: _, loop_open,
+            sightings, sight_at: _, found, finds_told, find_groups, sightings_lost: _, ref_lki: _, history: _, hist_cause: _, hist_leave: _, loop_open,
             // (ENGINE.md 180: the forced find's records, a self-play setting's; a described position's game has none)
             ff: _,
         } = g;

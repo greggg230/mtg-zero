@@ -10,6 +10,11 @@
 //! Its spec is an `mtg` spec with the `"sealed"` key (ENGINE.md 101.3): a spec on another card
 //! table is refused, as `mtg` refuses a sealed spec (`MtgSpec::check_game`).
 //!
+//! **Layouts** (ENGINE.md 286): `mtg_eoe` is the EoE layout 7, layout 6's head plus the game history's three
+//! tail-only gated segments (`history_encode`); `mtg_eoe_v6` is layout 6, the game `mtg_eoe` was before (zero-core's
+//! game alias: what names `mtg_eoe` without a `game_layout` is `mtg_eoe_v6`). A layout 6 network widens onto layout 7
+//! bit for bit (`tools/fork_run.py <checkpoint> <new run> --game mtg_eoe`). One type, `MtgEoeAzL<H>`: `H` the history.
+//!
 //! With the game log on (`game_log::set`, ENGINE.md 107.1) each live game carries its record: a
 //! search's worlds drop it (`determinize`, `determinize_with`), the live game writes it at the step
 //! that ends it. Nothing else of the game reads it.
@@ -17,22 +22,32 @@ use std::sync::Arc;
 
 use zero_search::game::{Belief, Bot, SearchGame, MAX_SEATS};
 use zero_search::rng::Rng;
+use zero_search::tail::{TailBuf, TailSeg};
 
-use super::{game_log, MtgAz, MtgSpec};
+use super::{game_log, tail_encode, MtgAz, MtgSpec};
+
+/// The game `mtg_eoe`: the EoE layout 7 (ENGINE.md 286).
+pub type MtgEoeAz = MtgEoeAzL<true>;
+/// The game `mtg_eoe_v6`: layout 6, `mtg_eoe` before the history (ENGINE.md 286).
+pub type MtgEoeV6Az = MtgEoeAzL<false>;
+
+/// The name of the EoE layout 7's game, and of layout 6's.
+pub const NAME: &str = "mtg_eoe";
+pub const NAME_V6: &str = "mtg_eoe_v6";
 
 /// An `mtg` game on the EoE table, as the zero-core game `mtg_eoe`; with the game log on, the live
 /// game's record (ENGINE.md 107.1) and whether this is the live game (a game `new_game` made: its clones
 /// are not, ENGINE.md 107.3 - only the live game writes its trace and its line).
-pub struct MtgEoeAz(pub MtgAz, Option<Arc<game_log::Record>>, bool);
+pub struct MtgEoeAzL<const H: bool>(pub MtgAz, Option<Arc<game_log::Record>>, bool);
 
-impl Clone for MtgEoeAz {
+impl<const H: bool> Clone for MtgEoeAzL<H> {
     /// A clone carries the record (a world drops it, marking its seat's search) but is never the live game.
     fn clone(&self) -> Self {
-        MtgEoeAz(self.0.clone(), self.1.clone(), false)
+        Self(self.0.clone(), self.1.clone(), false)
     }
 }
 
-impl MtgEoeAz {
+impl<const H: bool> MtgEoeAzL<H> {
     /// Does this game carry a game-log record (a live game while the log is on, ENGINE.md 107.1)?
     pub fn logging(&self) -> bool {
         self.1.is_some()
@@ -49,15 +64,15 @@ impl MtgEoeAz {
 /// One of `MtgAz`'s bots playing `mtg_eoe` (the same game underneath).
 struct EoeBot(Box<dyn Bot<MtgAz>>);
 
-impl Bot<MtgEoeAz> for EoeBot {
-    fn choose(&mut self, g: &MtgEoeAz, legal: &[u16]) -> u16 {
+impl<const H: bool> Bot<MtgEoeAzL<H>> for EoeBot {
+    fn choose(&mut self, g: &MtgEoeAzL<H>, legal: &[u16]) -> u16 {
         self.0.choose(&g.0, legal)
     }
 }
 
-impl SearchGame for MtgEoeAz {
+impl<const H: bool> SearchGame for MtgEoeAzL<H> {
     type Spec = MtgSpec;
-    const NAME: &'static str = "mtg_eoe";
+    const NAME: &'static str = if H { NAME } else { NAME_V6 };
     const NUM_ACTIONS: usize = <MtgAz as SearchGame>::NUM_ACTIONS;
     // (Layout v6: the EoE table's mana can't fill layout v7's block,
     // ENGINE.md 124.2.)
@@ -65,6 +80,12 @@ impl SearchGame for MtgEoeAz {
     const MIN_PLAYERS: usize = <MtgAz as SearchGame>::MIN_PLAYERS;
     const MAX_PLAYERS: usize = <MtgAz as SearchGame>::MAX_PLAYERS;
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
+    // (The EoE layout 7: the history's tail segments, ENGINE.md 286; layout 6 has none.)
+    const TAILS: &'static [TailSeg] = if H { &tail_encode::TAILS_EOE7 } else { &[] };
+    // (the history's prefix segments, zero-core docs/az.md 88: history_links, history, history_items, history_relations)
+    const PREFIX_SEGS: &'static [u16] = if H { &[super::encode::EOE_HISTORY, super::encode::EOE_HISTORY + 1, super::encode::EOE_HISTORY + 2, super::encode::EOE_HISTORY + 3] } else { &[] };
+    const MAX_ROW_TOKENS: usize = if H { tail_encode::MAX_ROW_TOKENS_HISTORY } else { usize::MAX };
+    const HEAD_TOKENS: usize = if H { tail_encode::HEAD_TOKENS } else { 0 };
 
     fn parse_spec(json: &str) -> Result<MtgSpec, String> {
         let s = MtgSpec::parse(json)?;
@@ -83,7 +104,7 @@ impl SearchGame for MtgEoeAz {
     fn new_game(spec: &MtgSpec, players: usize, seed: u64) -> Result<Self, String> {
         let g = <MtgAz as SearchGame>::new_game(spec, players, seed)?;
         // (the record of the game log, ENGINE.md 107.1: None while it is off; the match seed as `new_game`'s)
-        Ok(MtgEoeAz(g, game_log::Record::start(spec, spec.seed.unwrap_or(seed)), true))
+        Ok(Self(g, game_log::Record::start(spec, spec.seed.unwrap_or(seed)), true))
     }
 
     fn num_players(&self) -> usize {
@@ -139,8 +160,24 @@ impl SearchGame for MtgEoeAz {
         self.0.determinize(viewer, rng)
     }
 
+    /// Layout 6: `MtgAz`'s; the EoE layout 7: the head of `encode_row` (zero-core R1: a loud failure on a row with
+    /// tail tokens).
     fn encode(&self, viewer: usize, out: &mut [f32]) {
-        self.0.encode(viewer, out)
+        if H {
+            let mut t = TailBuf::new(&tail_encode::TAILS_EOE7);
+            self.0.encode_row_eoe7(viewer, out, &mut t);
+            assert!(t.is_empty(), "a head-only encoding of an EoE layout 7 row with {} tail tokens (use encode_row; zero-core R1, ENGINE.md 286)", t.len());
+        } else {
+            self.0.encode(viewer, out)
+        }
+    }
+
+    fn encode_row(&self, viewer: usize, head: &mut [f32], tail: &mut TailBuf) {
+        if H {
+            self.0.encode_row_eoe7(viewer, head, tail);
+        } else {
+            self.0.encode(viewer, head)
+        }
     }
 
     fn rounds(&self) -> u32 {

@@ -267,8 +267,9 @@ fn round_trip(base: &Value, g: &MtgAz, viewer: u8, seed: u64) -> Result<Value, (
         Ok(d2) => return fail("redescribe", diff(&desc, &d2, "").unwrap_or_default()),
         Err(e) => return fail("redescribe", e),
     }
-    if g.g.view_of(viewer) != b.g.view_of(viewer) {
-        let (x, y) = (g.g.view_of(viewer), b.g.view_of(viewer));
+    // (A described position has no past: the views without the game history, ENGINE.md 286.)
+    if g.g.view_of_before_history(viewer) != b.g.view_of_before_history(viewer) {
+        let (x, y) = (g.g.view_of_before_history(viewer), b.g.view_of_before_history(viewer));
         let i = (0..x.len().min(y.len())).find(|&i| x[i] != y[i]).unwrap_or(x.len().min(y.len()));
         let w = |v: &[u64]| v[i.saturating_sub(12)..(i + 6).min(v.len())].iter().map(|n| if *n > 1 << 40 { format!("M-{}", u64::MAX - n) } else { n.to_string() }).collect::<Vec<_>>().join(" ");
         return fail("view_of", format!("first difference at {i} of {} / {}: [{}] vs [{}]", x.len(), y.len(), w(&x), w(&y)));

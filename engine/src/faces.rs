@@ -119,7 +119,12 @@ impl Game {
                     // number is none, 107.1b.)
                     let n = self.amount(f, *n).max(0);
                     let total = self.players[p as usize].poison as crate::num::Wide + n;
+                    let before = self.players[p as usize].poison;
                     self.players[p as usize].poison = self.exact_count(total, "poison counters");
+                    let d = self.players[p as usize].poison as i64 - before as i64;
+                    if d != 0 {
+                        self.hist_player(crate::history::HistKind::PlayerCounters, p, d, 0);
+                    }
                     self.note(|_| format!("P{p} gets {n} poison counter(s)"));
                 }
                 Flow::Next
@@ -558,6 +563,7 @@ impl Game {
         let tapped = matches!(self.objs[c.i()].zone, Zone::Exile | Zone::FaceDown)
             && matches!(self.exile_permission(p, c), Some(crate::game::PermKind::TaxedLandsTapped(_)));
         self.entering_tapped |= tapped;
+        self.hist_cause = Some((c, crate::history::cause::PLAY_LAND));
         let r = self.put_onto_battlefield(c, p);
         if tapped {
             self.entering_tapped = false;

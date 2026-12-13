@@ -776,7 +776,7 @@ fn engine_271_endurances_random_order_does_not_show_in_murktides_triggers() {
                 b.legal_actions(&mut lb);
                 assert_eq!((a.to_move(), &la), (b.to_move(), &lb), "P{v} world pair {s} step {step}: the same decider and options");
                 assert_eq!(a.view_of(v), b.view_of(v), "P{v} world pair {s} step {step}: the same view");
-                assert!(bits(&Row::of_v8(&a, v)) == bits(&Row::of_v8(&b, v)), "P{v} world pair {s} step {step}: the same row\n{}", a.log_lines().join("\n"));
+                assert!(bits(&Row::of_v9(&a, v)) == bits(&Row::of_v9(&b, v)), "P{v} world pair {s} step {step}: the same row\n{}", a.log_lines().join("\n"));
                 let regent = |g: &Game| g.stack().iter().filter(|x| matches!(x.kind, StackKind::Ability { source, .. } if g.name(source.idx) == MURKTIDE)).count();
                 if regent(&a) == 5 {
                     seen_six += 1;

@@ -363,8 +363,14 @@ class Pilot:
         if self._model is None:
             _games()                                # (MTG Zero's game package registered: the encoding guard)
             from zero.net import load
-            self._model, _ = load(self.spec, self.device, game='mtg_eoe')
+            self._model, _ = load(self.spec, self.device, game=self.game())
         return self._model
+
+    def game(self):
+        """The EoE game the pilot plays (ENGINE.md 286): its checkpoint's - layout 6 `mtg_eoe_v6` or the EoE layout 7
+        `mtg_eoe` -, a bot's the default `mtg_eoe` (a bot reads no encoding)."""
+        from mtgz.az import layouts
+        return layouts.checkpoint_eoe_game(self.spec) if self.is_net else layouts.EOE_GAME
 
     def _ev(self, kind):
         if kind not in self._evs:
@@ -519,6 +525,13 @@ class Comparison:
         o = self.opp_pilot.seat()
         return [[h, o], [o, h]]                     # the deck under test sits in seat (game id % 2)
 
+    def game(self):
+        """The one EoE game of the comparison's pilots (ENGINE.md 286: two layouts cannot share a match)."""
+        from mtgz.az import layouts
+        pilots = [p for p in (self.pilot, self.opp_pilot) if p is not None]
+        nets = [p.game() for p in pilots if p.is_net]
+        return layouts.same_game(*nets, where='the pilots') if nets else layouts.EOE_GAME
+
     def _evaluators(self):
         evs = dict(self.pilot.evaluators())
         if self.opp_pilot is not None:
@@ -534,7 +547,7 @@ class Comparison:
         # (Game mtg_eoe takes only sealed specs, docs/ENGINE.md 105: the driver's own spec is the
         # block's first game's; every game is enqueued with its own.)
         kw = {'sparse': True} if sparse else {}
-        drv = G.Driver('mtg_eoe', self._seats(), spec=specs[0], concurrency=max(1, len(ks)), seed=self.driver_seed(i, b),
+        drv = G.Driver(self.game(), self._seats(), spec=specs[0], concurrency=max(1, len(ks)), seed=self.driver_seed(i, b),
                        threads=self.threads if threads is None else threads, groups=2 if self._evaluators() else 1,
                        record=False, max_steps=self.max_steps, rolling=True, queue_only=True, **kw)
         drv.resume(BIG, 0)
@@ -905,7 +918,7 @@ def value_pick(pool_names, pilot, k=32, worlds=8, seed=0, collation='arena', max
     # (the flat seat and the usual evaluator whatever the race's pilot search and evaluator: a value choice
     # searches nothing, and every pilot setting picks the same build - docs/ENGINE.md 110.3)
     s0 = dict(pilot.seat('flat', cache=False), value_choice_worlds=int(worlds), value_choice_temp=0.0)
-    drv = G.Driver('mtg_eoe', [[s0, G.seat_dict('random')]], spec=json.dumps(spec), concurrency=1, seed=int(seed),
+    drv = G.Driver(pilot.game(), [[s0, G.seat_dict('random')]], spec=json.dumps(spec), concurrency=1, seed=int(seed),
                    max_steps=1, move_log=1, threads=1)
     from zero.infer import drive
     drive(drv, pilot.evaluators('default'))

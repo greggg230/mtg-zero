@@ -29,7 +29,7 @@ fn spec() -> MtgSpec {
 /// `viewer`'s whole row (layout v8, ENGINE.md 236: v7's, ENGINE.md 125, and v8's segments): the head
 /// ([`NUM_FEATURES`] floats first), then the tail tokens and the pointer overrides (`tail_encode::Row::flat`).
 fn enc(g: &MtgAz, viewer: usize) -> Vec<f32> {
-    engine::az::tail_encode::Row::of_az_v8(g, viewer).flat()
+    engine::az::tail_encode::Row::of_az_v9(g, viewer).flat()
 }
 
 /// `viewer`'s layout v7 row (the game `mtg_v7`'s): the gate checks that it lacks exactly layout v8's facts.
@@ -2284,7 +2284,7 @@ fn public_states_encode_apart() {
     let mut credit = vec![0usize; known.len()];
     let mut example: Vec<Option<String>> = vec![None; known.len()];
     let (mut states_n, mut combos_n, mut panics, mut pairs_n, mut past_caps) = (0usize, 0usize, 0usize, 0usize, 0usize);
-    let lv = |l: u8| if l == V8 { "v8" } else { "v6" };
+    let lv = |l: u8| if l == V8 { "v9" } else { "v6" };
     for (pi, (spec, a)) in pos.iter().enumerate() {
         let v6 = v6_checked(spec, a);
         past_caps += (v6 == Some(false)) as usize;
@@ -2305,7 +2305,8 @@ fn public_states_encode_apart() {
             atoms,
             what,
             view: [public_view(b, 0), public_view(b, 1)],
-            row: [row_hash(&Row::of_az_v8(b, 0)), row_hash(&Row::of_az_v8(b, 1))],
+            // (the game mtg's whole rows: layout v9, ENGINE.md 286 - the layout bit `V8` names the current one)
+            row: [row_hash(&Row::of_az_v9(b, 0)), row_hash(&Row::of_az_v9(b, 1))],
             row6: v6.then(|| [v6_hash(&v6_enc(b, 0)), v6_hash(&v6_enc(b, 1))]),
         };
         let mut sts = vec![state(a, Vec::new(), BASE.to_string())];
@@ -3775,6 +3776,9 @@ fn root_view_leaves_encode_alike_whatever_the_deciders_options() {
                 break;
             }
             if a.to_move().is_some_and(|p| p != viewer) {
+                // (The whole layout-v9 row too: the game history, ENGINE.md 286.)
+                let (ra, rb) = (engine::az::tail_encode::Row::of_az_v9(&a, viewer), engine::az::tail_encode::Row::of_az_v9(&b, viewer));
+                assert!(ra == rb, "the root decider's (P{viewer}) layout-v9 row of the other player's decision differs");
                 assert_eq!(enc(&a, viewer), enc(&b, viewer), "the root decider's encoding of the other player's decision differs");
                 compared += 1;
                 other_options += (la != lb) as u32;
@@ -4625,5 +4629,189 @@ fn layout_v8_cost() {
             100.0 * (t8.as_secs_f64() / t7.as_secs_f64() - 1.0),
             segs.join("; ")
         );
+    }
+}
+
+/// ENGINE.md 286.5's cost measurement (not a gate: `--ignored --nocapture`): heuristic games (`COST_GAMES` a pool,
+/// default 100) of the Delver mirror, the cube and EoE sealed, the new layout and the old one stepped in lockstep (the
+/// same rules), at every decision the decider's row in each: the history's tokens a row (median, p95, max), the tail
+/// tokens a row old -> new, the floats a row (head + each tail token's width) and the encode time a row old -> new
+/// (each timed first on every other row), and the entries a game ends with.
+#[test]
+#[ignore]
+fn history_cost() {
+    use engine::az::eoe::{MtgEoeAz, MtgEoeV6Az};
+    use engine::az::tail_encode::seg;
+    use engine::az::v8::MtgV8Az;
+    use engine::az::v9::MtgV9Az;
+    use zero_search::tail::TailBuf;
+    fn pct(v: &mut [u64], q: f64) -> u64 {
+        v.sort_unstable();
+        v[((v.len() - 1) as f64 * q).round() as usize]
+    }
+    fn run<N: SearchGame, O: SearchGame>(pool: &str, spec: &str, games: u64, hist: std::ops::Range<u16>) {
+        let sn = N::parse_spec(spec).unwrap();
+        let so = O::parse_spec(spec).unwrap();
+        let (mut tn, mut to) = (TailBuf::new(N::TAILS), TailBuf::new(O::TAILS));
+        let (mut hn, mut ho) = (vec![0.0f32; N::NUM_FEATURES], vec![0.0f32; O::NUM_FEATURES]);
+        let width = |tb: &TailBuf| tb.seg().iter().map(|&s| tb.seg_info(s).unwrap().width).sum::<usize>() as u64;
+        let (mut hist_n, mut entries): (Vec<u64>, Vec<u64>) = (Vec::new(), Vec::new());
+        let (mut tail_o, mut tail_n, mut fl_o, mut fl_n) = (0u64, 0u64, 0u64, 0u64);
+        let (mut t_o, mut t_n) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+        for s in 0..games {
+            let mut gn = N::new_game(&sn, 2, 283_000 + s).unwrap();
+            let mut go = O::new_game(&so, 2, 283_000 + s).unwrap();
+            let mut bots = [N::make_bot(&sn, "heuristic", s).unwrap(), N::make_bot(&sn, "heuristic", s + 7).unwrap()];
+            let (mut kn, mut ko, mut l) = (Vec::new(), Vec::new(), Vec::new());
+            let mut last = 0u64;
+            while let Some(p) = gn.to_move() {
+                for k in 0..2 {
+                    let new = (k == 1) ^ (hist_n.len() % 2 == 1);
+                    let a = std::time::Instant::now();
+                    if new {
+                        hn.fill(0.0);
+                        tn.clear();
+                        gn.encode_row(p, &mut hn, &mut tn);
+                        tn.seal();
+                        t_n += a.elapsed();
+                    } else {
+                        ho.fill(0.0);
+                        to.clear();
+                        go.encode_row(p, &mut ho, &mut to);
+                        to.seal();
+                        t_o += a.elapsed();
+                    }
+                }
+                let h = tn.seg().iter().filter(|&&x| hist.contains(&x)).count() as u64;
+                last = tn.seg().iter().filter(|&&x| x == hist.start).count() as u64;
+                hist_n.push(h);
+                tail_o += to.len() as u64;
+                tail_n += tn.len() as u64;
+                fl_o += O::NUM_FEATURES as u64 + width(&to);
+                fl_n += N::NUM_FEATURES as u64 + width(&tn);
+                gn.legal_actions(&mut l);
+                let a = bots[p].choose(&gn, &l);
+                gn.step(a, &mut kn).unwrap();
+                go.step(a, &mut ko).unwrap();
+            }
+            entries.push(last);
+        }
+        let rows = hist_n.len() as f64;
+        let mean = hist_n.iter().sum::<u64>() as f64 / rows;
+        let (m, p95, mx) = (pct(&mut hist_n, 0.5), pct(&mut hist_n, 0.95), *hist_n.iter().max().unwrap());
+        let (em, e95, emx) = (pct(&mut entries, 0.5), pct(&mut entries, 0.95), *entries.iter().max().unwrap());
+        println!(
+            "HISTORY COST {pool}: {games} games, {rows} rows; history tokens a row mean {mean:.1}, median {m}, p95 {p95}, max {mx}; entries at a game's last decision median {em}, p95 {e95}, max {emx}; tail tokens a row {:.1} -> {:.1}; floats a row {:.0} -> {:.0} (x{:.2}); encode a row {:.2} us -> {:.2} us (x{:.2})",
+            tail_o as f64 / rows,
+            tail_n as f64 / rows,
+            fl_o as f64 / rows,
+            fl_n as f64 / rows,
+            fl_n as f64 / fl_o as f64,
+            t_o.as_secs_f64() * 1e6 / rows,
+            t_n.as_secs_f64() * 1e6 / rows,
+            t_n.as_secs_f64() / t_o.as_secs_f64()
+        );
+    }
+    let games: u64 = std::env::var("COST_GAMES").ok().and_then(|s| s.parse().ok()).unwrap_or(100);
+    let names = engine::az::constructed::Decklist::izzet_delver().main_names();
+    let delver = serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": names, "p1": names}}).to_string();
+    run::<MtgV9Az, MtgV8Az>("delver", &delver, games, seg::HISTORY_LINKS..seg::N_V9 as u16);
+    run::<MtgV9Az, MtgV8Az>("cube", r#"{"max_turns": 60}"#, games, seg::HISTORY_LINKS..seg::N_V9 as u16);
+    let eoe = r#"{"sealed": {"set": "eoe", "collation": "arena", "best_share": 0.5}, "max_turns": 60}"#;
+    let h = engine::az::encode::EOE_HISTORY;
+    run::<MtgEoeAz, MtgEoeV6Az>("eoe", eoe, games, h..h + 4);
+}
+
+/// The pass-only-priority leak (ENGINE.md 286.4): the engine answers a priority whose only option is a pass itself
+/// (`auto_single`), so whether the other player was asked depends on its hidden hand. The history records public
+/// events only, never a decision: two worlds that differ only in the other player's hidden hand - Force of Will and a
+/// blue card to pitch (it is asked, and passes) or two lands (P1 has no permanent, no mana ability: its pass is
+/// forced) - give the caster equal history tokens, an equal whole row and an equal view after the Bolt resolves (P0
+/// keeps a second Bolt and a Mountain: it is asked next in both worlds).
+#[test]
+fn the_history_does_not_show_a_pass_only_priority() {
+    use engine::az::tail_encode::{seg, Row};
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Game, Step, Target, Zone};
+    // (The same deck in both worlds - the decklists are open: only where its cards are differs.)
+    let world = |response: &[&str], rest: &[&str]| {
+        let lib1: Vec<&str> = rest.iter().copied().chain(["Island"; 8]).collect();
+        let mut g = Scenario::new(CardDb::constructed())
+            .library(0, &["Island"; 10])
+            .library(1, &lib1)
+            .battlefield(0, &["Mountain", "Mountain"])
+            .hand(0, &["Lightning Bolt", "Lightning Bolt"])
+            .hand(1, response)
+            .at(Step::Main1, 0)
+            .start();
+        let bolt = g.card(0, "Lightning Bolt", Zone::Hand);
+        g.choose(Choice::Cast(bolt));
+        to_priority(&mut g, |_| Some(Choice::Target(Target::Player(1))));
+        g.pass();
+        g
+    };
+    let mut a = world(&["Force of Will", "Counterspell"], &["Island", "Island"]);
+    let d = a.pending_decision().unwrap();
+    assert_eq!((d.player, d.kind), (1, DecisionKind::Priority), "P1 holds priority with a castable response");
+    a.pass();
+    let b = world(&["Island", "Island"], &["Force of Will", "Counterspell"]);
+    for g in [&a, &b] {
+        let d = g.pending_decision().unwrap();
+        assert_eq!((d.player, d.kind), (0, DecisionKind::Priority), "{}", g.log_lines().join("\n"));
+        assert_eq!(g.life(1), 17);
+        assert!(g.stack().is_empty());
+    }
+    let hist = |g: &Game| -> Vec<(u16, u32, Vec<f32>)> { Row::of_v9(g, 0).tail.into_iter().filter(|t| t.0 >= seg::HISTORY).collect() };
+    let (ha, hb) = (hist(&a), hist(&b));
+    assert!(ha.iter().filter(|t| t.0 == seg::HISTORY).count() >= 4, "the cast, the resolution, the damage, the life: {}", ha.len());
+    assert_eq!(a.history().len(), b.history().len());
+    assert!(ha == hb, "P0's history tokens differ: P1 was asked in one world only");
+    let (ra, rb) = (Row::of_v9(&a, 0), Row::of_v9(&b, 0));
+    let hd: Vec<usize> = (0..ra.head.len()).filter(|&i| ra.head[i] != rb.head[i]).collect();
+    let td: Vec<(u16, u32)> = ra.tail.iter().zip(&rb.tail).filter(|(x, y)| x != y).map(|(x, _)| (x.0, x.1)).collect();
+    assert!(ra == rb, "P0's whole row: head floats {hd:?}, tail tokens {td:?} ({} / {})", ra.tail.len(), rb.tail.len());
+    assert_eq!(a.view_of(0), b.view_of(0), "P0's view");
+}
+
+/// Layout v9 (ENGINE.md 286, the game `mtg`): `mtgz/az/layout_v9.json` = `encode::layout_json_v9` (MTGZ_WRITE_LAYOUT=1
+/// rewrites it), and it widens layout v8 additively and exactly: the same features and head (the widen's map is the
+/// identity), v8's 31 segments unchanged, then the game history's three tail-only gated segments (zero-core's widen
+/// gives them a gate of exactly 0: docs/az.md 43.8); the tail segments are `TAILS_V9`, the game `mtg`'s.
+#[test]
+fn layout_v9_is_checked_in_and_widens_layout_v8_exactly() {
+    let want = encode::layout_json_v9(CardDb::cube());
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../mtgz/az/layout_v9.json");
+    if std::env::var("MTGZ_WRITE_LAYOUT").is_ok_and(|v| v == "1") {
+        std::fs::write(&path, &want).unwrap();
+    }
+    let have = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+    assert!(have == want, "{} differs from encode::layout_json_v9 (MTGZ_WRITE_LAYOUT=1 cargo test -p engine --test az layout)", path.display());
+    let (l8, l9) = (read_layout("layout_v8.json"), read_layout("layout_v9.json"));
+    assert_eq!(l9.features, l8.features);
+    let id: Vec<usize> = (0..NUM_FEATURES).collect();
+    assert_eq!(widen_map(&l8, &l9), id, "the widen's map is the identity");
+    let j8: serde_json::Value = serde_json::from_str(&encode::layout_json_v8(CardDb::cube())).unwrap();
+    let j9: serde_json::Value = serde_json::from_str(&want).unwrap();
+    assert_eq!(j9["version"], 9);
+    assert_eq!(j9["revision"].as_u64(), Some(encode::LAYOUT_V9_REVISION as u64));
+    assert_eq!(j9["max_row_tokens"].as_u64(), Some(engine::az::tail_encode::MAX_ROW_TOKENS_HISTORY as u64));
+    for k in ["features", "vocab", "bags", "globals", "cards", "option_pointers", "draft"] {
+        assert_eq!(j8[k], j9[k], "{k}");
+    }
+    let (s8, s9) = (j8["segments"].as_array().unwrap(), j9["segments"].as_array().unwrap());
+    assert_eq!(s9[..31], s8[..], "v8's segments, unchanged");
+    let names: Vec<&str> = s9[31..].iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["history_links", "history", "history_items", "history_relations"]);
+    // (ENGINE.md 287: memory segments, not gated; all four prefix segments - zero-core docs/az.md 88)
+    for s in s9[31..].iter() {
+        assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["memory"].as_bool(), s["offset"].is_null()), (Some(0), Some(true), Some(true), true), "{}", s["name"]);
+        assert_eq!(s["prefix"].as_bool(), Some(true), "{}", s["name"]);
+        assert!(s.get("columns").is_none() && s.get("gate").is_none());
+    }
+    let tails: Vec<(&str, usize)> = s9.iter().filter(|s| s["tail"] == true).map(|s| (s["name"].as_str().unwrap(), s["width"].as_u64().unwrap() as usize)).collect();
+    let want: Vec<(&str, usize)> = engine::az::tail_encode::TAILS_V9.iter().map(|t| (t.name, t.width)).collect();
+    assert_eq!(tails, want, "the tail segments are TAILS_V9");
+    for t in engine::az::tail_encode::TAILS_V9.iter() {
+        assert_eq!(s9[t.seg as usize]["name"].as_str().unwrap(), t.name);
     }
 }

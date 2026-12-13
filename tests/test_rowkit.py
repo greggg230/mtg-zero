@@ -1,6 +1,6 @@
 """tools/rowkit.py and the analysis tools on it (docs/ENGINE.md 125): on a game with variable-length rows (layout v7's
 `mtg`) every row a tool evaluates is whole - its head, its tail tokens and, for a decider's row, its pointer overrides -
-and on a game without them (a layout v5 / v6 engine's `mtg`; here `mtg_eoe`, layout v6, and the toy) the helpers take
+and on a game without them (a layout v5 / v6 engine's `mtg`; here `mtg_eoe_v6`, layout v6, and the toy) the helpers take
 the call of before. The tools' searches (root_view, gumbel_eval, mull_floor, belief_search, delver_blunders) run on a
 Delver mirror position whose rows have tail tokens, with a small token network of this build's layout."""
 import importlib.util
@@ -58,7 +58,9 @@ def test_the_rows_of_a_game_with_and_without_tails():
     assert x.shape == (G.info('mtg')['num_features'],) and len(rr[0]['t_seg']) > 0
     assert len(rr[1][0]) == len(rr[1][1])                            # (the overrides: option index, token)
     # without variable-length rows: `encode`, no rr
-    for game, spec in (('mtg_eoe', A.SPEC_EOE), ('toy', None)):
+    # (`mtg_eoe`, the EoE layout 7, has the game history's tail tokens, docs/ENGINE.md 286)
+    assert rowkit.kind('mtg_eoe') is not None and rowkit.kind('mtg_eoe').widths
+    for game, spec in (('mtg_eoe_v6', A.SPEC_EOE), ('toy', None)):
         assert rowkit.kind(game) is None
         h = G.engine().Game(game, spec, 2, 1) if spec else G.engine().Game(game, None, 2, 1)
         x0, rr0 = rowkit.row(h, h.to_move, None)

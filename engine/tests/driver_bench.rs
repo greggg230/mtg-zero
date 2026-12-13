@@ -192,7 +192,7 @@ fn drv() {
             for &a in &b.opt_action {
                 mix(&mut hash, a as u64);
             }
-            for &v in &b.t_val {
+            for &v in &b.dense_t_val() {
                 mix(&mut hash, v.to_bits() as u64);
             }
             for &s in &b.t_slot {

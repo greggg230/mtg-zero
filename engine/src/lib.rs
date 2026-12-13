@@ -22,6 +22,7 @@ pub mod game;
 /// worker call them (docs/ENGINE.md 114.1).
 pub mod fuzz;
 pub mod hidden;
+pub mod history;
 pub mod ids;
 pub mod lower;
 mod loops;

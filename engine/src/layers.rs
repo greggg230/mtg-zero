@@ -815,6 +815,9 @@ impl Game {
             None => self.counters.push((c, k, after)),
         }
         self.note(|g| format!("{n} {k:?} counter(s) on {}", g.name(c)));
+        if n > 0 {
+            self.hist_counters(c, k, n as i64);
+        }
         if k == Counter::Lore && self.objs[c.i()].zone == Zone::Battlefield {
             self.chapters_reached(c, before, after);
         }
@@ -838,6 +841,9 @@ impl Game {
         self.counters[i].2 -= m;
         if self.counters[i].2 == 0 {
             self.counters.remove(i);
+        }
+        if m > 0 {
+            self.hist_counters(c, k, -(m as i64));
         }
         m
     }

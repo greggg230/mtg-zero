@@ -983,7 +983,7 @@ fn wheel_walk(seed: u64) -> WheelSeen {
         let mut s = a.clone();
         s.g.strip_forced_find();
         for v in 0..2 {
-            assert!(Row::of_az_v8(a, v) == Row::of_az_v8(&s, v), "{}: P{v}'s row shows the forced find", what());
+            assert!(Row::of_az_v9(a, v) == Row::of_az_v9(&s, v), "{}: P{v}'s row shows the forced find", what());
         }
         seen.rows += 1;
     };
@@ -1232,7 +1232,7 @@ fn meta_lockstep(meta: &str, seed: u64) -> ([u8; 2], u64, u64) {
     loop {
         if step % 3 == 0 {
             for v in 0..2 {
-                assert!(Row::of_az_v8(&a, v) == Row::of_az_v8(&b, v), "{}: P{v}'s row differs from the pairing's fixed game", what(step));
+                assert!(Row::of_az_v9(&a, v) == Row::of_az_v9(&b, v), "{}: P{v}'s row differs from the pairing's fixed game", what(step));
             }
         }
         let Some(p) = a.to_move() else {
@@ -1276,7 +1276,7 @@ fn meta_lockstep(meta: &str, seed: u64) -> ([u8; 2], u64, u64) {
                     let o = 1 - viewer;
                     assert_eq!(hd_deck(&da, o as u8), mains[o], "{}: the opponent's cards are its pairing's main", w());
                 }
-                assert!(Row::of_az_v8(&da, viewer) == Row::of_az_v8(&db, viewer), "{}: the viewer's row", w());
+                assert!(Row::of_az_v9(&da, viewer) == Row::of_az_v9(&db, viewer), "{}: the viewer's row", w());
                 worlds += 1;
             }
         }
@@ -3646,7 +3646,14 @@ fn check_row(g: &Game, viewer: u8, row: &crate::az::tail_encode::Row, what: &dyn
     let tail7: Vec<_> = row.tail.iter().filter(|t| (t.0 as usize) < seg::N).cloned().collect();
     let ov7: Vec<(u32, i64)> = row.ov.iter().copied().filter(|&(_, t)| t < 0 || zero_search::tail::unpack_tok(t).0 != seg::PAY_OPTIONS).collect();
     assert!(r7.head == row.head && r7.tail == tail7 && r7.ov == ov7, "{}: layout v8's row is not layout v7's plus v8's segments (viewer P{viewer})", what());
-    V8_TOKENS.fetch_add(row.tail.len() as u64 - tail7.len() as u64, Ordering::Relaxed);
+    // Layout v9's row (ENGINE.md 286) is layout v8's plus the history's tokens, one per entry of the game's history.
+    let tail8: Vec<_> = row.tail.iter().filter(|t| (t.0 as usize) < seg::N_V8).cloned().collect();
+    let r8 = crate::az::tail_encode::Row::of_v8(g, viewer);
+    assert!(r8.head == row.head && r8.tail == tail8 && r8.ov == row.ov, "{}: layout v9's row is not layout v8's plus the history's tokens (viewer P{viewer})", what());
+    let hist = row.tail.iter().filter(|t| t.0 == seg::HISTORY).count();
+    assert_eq!(hist, g.history().len(), "{}: a history token per entry (viewer P{viewer})", what());
+    V8_TOKENS.fetch_add(tail8.len() as u64 - tail7.len() as u64, Ordering::Relaxed);
+    HISTORY_TOKENS.fetch_add(row.tail.len() as u64 - tail8.len() as u64, Ordering::Relaxed);
     if r7.tail.is_empty() {
         let mut h = vec![0.0f32; crate::az::NUM_FEATURES];
         g.encode_features(viewer, &mut h);
@@ -3667,7 +3674,7 @@ fn check_row(g: &Game, viewer: u8, row: &crate::az::tail_encode::Row, what: &dyn
     POINTERS.fetch_add(n as u64, Ordering::Relaxed);
     let cap = row.capacity() as u64;
     MAX_CAPACITY.fetch_max(cap, Ordering::Relaxed);
-    if cap > crate::az::tail_encode::MAX_ROW_TOKENS as u64 {
+    if cap > crate::az::tail_encode::MAX_ROW_TOKENS_HISTORY as u64 {
         ROWS_OVER_LIMIT.fetch_add(1, Ordering::Relaxed);
     }
     census::record(g, viewer, row);
@@ -3676,24 +3683,27 @@ fn check_row(g: &Game, viewer: u8, row: &crate::az::tail_encode::Row, what: &dyn
 /// `viewer`'s whole row of `g` (`buf`: the row as one vector, `Row::flat`, the head first), checked
 /// (`check_row`).
 fn check_encoding(g: &Game, viewer: u8, buf: &mut Vec<f32>, what: &dyn Fn() -> String) {
-    let row = crate::az::tail_encode::Row::of_v8(g, viewer);
+    let row = crate::az::tail_encode::Row::of_v9(g, viewer);
     check_row(g, viewer, &row, what);
     *buf = row.flat();
 }
 
 /// Layout v8's own tokens in the rows checked (ENGINE.md 236).
 static V8_TOKENS: AtomicU64 = AtomicU64::new(0);
+/// The game history's tokens in the rows checked (ENGINE.md 286).
+static HISTORY_TOKENS: AtomicU64 = AtomicU64::new(0);
 
 /// The rows' report: pointers checked, v6 projections, the limit.
 fn rows_report() -> String {
     format!(
-        "rows: {} options' pointers checked; layout v8's own tokens {}; v6 projection equal on {} rows, {} on pages v6 showed as a window; the most tokens in a row {} (limit {}), {} rows past it",
+        "rows: {} options' pointers checked; layout v8's own tokens {}; the history's tokens {}; v6 projection equal on {} rows, {} on pages v6 showed as a window; the most tokens in a row {} (limit {}), {} rows past it",
         POINTERS.load(Ordering::Relaxed),
         V8_TOKENS.load(Ordering::Relaxed),
+        HISTORY_TOKENS.load(Ordering::Relaxed),
         V6_SAME.load(Ordering::Relaxed),
         V6_PAGED.load(Ordering::Relaxed),
         MAX_CAPACITY.load(Ordering::Relaxed),
-        crate::az::tail_encode::MAX_ROW_TOKENS,
+        crate::az::tail_encode::MAX_ROW_TOKENS_HISTORY,
         ROWS_OVER_LIMIT.load(Ordering::Relaxed)
     )
 }
@@ -4144,10 +4154,10 @@ pub fn play(seed: u64, checks: bool) -> Played {
             // 65.10).
             // (Layout v7, ENGINE.md 125: the whole row, every option's pointer.)
             let mover = g.to_move().unwrap();
-            let row = crate::az::tail_encode::Row::of_v8(&g, mover);
+            let row = crate::az::tail_encode::Row::of_v9(&g, mover);
             check_row(&g, mover, &row, &|| format!("seed {seed} step {steps}"));
             if census::on() {
-                let other = crate::az::tail_encode::Row::of_v8(&g, 1 - mover);
+                let other = crate::az::tail_encode::Row::of_v9(&g, 1 - mover);
                 census::record(&g, 1 - mover, &other);
             }
             check_graveyard_list(&g, &row, &|| format!("seed {seed} step {steps}"));
@@ -4483,6 +4493,8 @@ fn check_dropped_loops(kind: &str, checked: u64, recur: u64) {
     assert_eq!(recur, 0, "{kind}: a dropped loop record's hash came back {recur} times in {checked} checks (ENGINE.md 233)");
 }
 static IS_STEPS: AtomicU64 = AtomicU64::new(0);
+/// The information-set walks' passes of priority chosen in one world and forced in the other (ENGINE.md 286.4).
+static IS_PASS_SYNCS: AtomicU64 = AtomicU64::new(0);
 /// ENGINE.md 160, 161: two worlds of `viewer`'s whose keys of one step differ only by the other player's forced answers
 /// (`KEY_AUTO`: that player had one option, which may read its hidden cards) while everything else zero-core's child
 /// signature reads is equal and the viewer sees them the same (neither over, the same next decider and legal actions,
@@ -4536,7 +4548,7 @@ fn row_difference(x: &crate::az::tail_encode::Row, y: &crate::az::tail_encode::R
         let k = (0..bx.len().min(by.len())).find(|&k| bx[k] != by[k]).unwrap_or(bx.len().min(by.len()));
         let name = |t: Option<&(u16, u32, Vec<u32>)>| {
             t.map_or("-".to_string(), |(g, s, _)| {
-                let seg = crate::az::tail_encode::TAILS.iter().find(|ts| ts.seg == *g).map_or("?", |ts| ts.name);
+                let seg = crate::az::tail_encode::TAILS_V9.iter().find(|ts| ts.seg == *g).map_or("?", |ts| ts.name);
                 format!("{seg} slot {s}")
             })
         };
@@ -4624,7 +4636,7 @@ fn check_information_set(g: &Game, viewer: u8, seed: u64, rng: &mut Rng) {
             assert_eq!(a.outcome(), b.outcome(), "seed {seed} step {step}: same keys, different outcomes");
             return;
         }
-        let (ra, rb) = (crate::az::tail_encode::Row::of_v8(&a, viewer), crate::az::tail_encode::Row::of_v8(&b, viewer));
+        let (ra, rb) = (crate::az::tail_encode::Row::of_v9(&a, viewer), crate::az::tail_encode::Row::of_v9(&b, viewer));
         if let Some(d) = row_difference(&ra, &rb) {
             panic!("seed {seed} step {step}: same keys, different rows of P{viewer} ({d}); {}", tell(&a, &b, &path));
         }
@@ -4636,6 +4648,34 @@ fn check_information_set(g: &Game, viewer: u8, seed: u64, rng: &mut Rng) {
         let (mut ka, mut kb) = (Vec::new(), Vec::new());
         a.apply(act, &mut ka).unwrap();
         b.apply(act, &mut kb).unwrap();
+        // The pass-only-priority leak (ENGINE.md 286.4): where the other player holds priority in one world
+        // with a choice (a castable response) and the engine answered its only option, a pass, in the other
+        // (`KEY_AUTO`), the walk passes for it in the first world, keyed as the second world keyed its forced
+        // pass, and goes on: a chosen pass and a forced one are the same to the viewer, so the views and the
+        // viewer's whole rows (the history among them) must stay equal.
+        for _ in 0..8 {
+            if ka == kb {
+                break;
+            }
+            let held = |x: &Game, other: &Game| {
+                x.pending_decision().is_some_and(|d| {
+                    d.kind == DecisionKind::Priority && d.player != viewer && x.decider_of(d.player) == d.player && d.options.iter().any(|o| o.action == crate::act::PASS)
+                }) && other.to_move() != x.to_move()
+            };
+            let (x, kx) = if held(&a, &b) {
+                (&mut a, &mut ka)
+            } else if held(&b, &a) {
+                (&mut b, &mut kb)
+            } else {
+                break;
+            };
+            let p = x.to_move().unwrap();
+            let seen = Game::forced_answer_seen(DecisionKind::Priority, crate::act::PASS).unwrap();
+            kx.push(crate::hidden::key(crate::hidden::KEY_AUTO, p, seen));
+            x.apply(crate::act::PASS, kx).unwrap();
+            path.push(format!("P{p} passes priority in one world only (a forced pass in the other)"));
+            IS_PASS_SYNCS.fetch_add(1, Ordering::Relaxed);
+        }
         if ka != kb {
             // Keys that tell the worlds apart only by the other player's answers the game made itself (`KEY_AUTO`:
             // that player had a single option, which may read its hidden cards) must mark something the viewer sees
@@ -4808,7 +4848,7 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
     // The information-set walks compared states (ENGINE.md 148): open decklists' (`check_information_set`) or
     // hidden decklists' (`check_hidden_information_set`).
     let (isw, iss, hds) = (IS_WALKS.load(Ordering::Relaxed), IS_STEPS.load(Ordering::Relaxed), HD_STEPS.load(Ordering::Relaxed));
-    println!("information sets (ENGINE.md 148): {isw} open-decklist walks, {iss} states compared after a common action (the view and the viewer's whole row); {hds} hidden-decklist steps");
+    println!("information sets (ENGINE.md 148): {isw} open-decklist walks, {iss} states compared after a common action (the view and the viewer's whole row); {hds} hidden-decklist steps; {} passes chosen in one world, forced in the other (ENGINE.md 286.4)", IS_PASS_SYNCS.load(Ordering::Relaxed));
     if let Some(c) = chance_every() {
         let (w, s, f, x) = (
             CHANCE_WALKS.load(Ordering::Relaxed),
@@ -5836,7 +5876,7 @@ fn check_match_information_set(g: &crate::az::MtgAz, viewer: usize, seed: u64, r
             assert!(!(a.to_move() == Some(viewer) && b.to_move() == Some(viewer)), "match {seed} step {step}: the viewer's options differ");
             return;
         }
-        let (ra, rb) = (crate::az::tail_encode::Row::of_az_v8(&a, viewer), crate::az::tail_encode::Row::of_az_v8(&b, viewer));
+        let (ra, rb) = (crate::az::tail_encode::Row::of_az_v9(&a, viewer), crate::az::tail_encode::Row::of_az_v9(&b, viewer));
         xa = ra.flat();
         xb = rb.flat();
         if let Some(i) = (0..xa.len().min(xb.len())).find(|&i| xa[i] != xb[i]).or((xa.len() != xb.len()).then(|| xa.len().min(xb.len()))) {
@@ -6309,7 +6349,7 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
                 } else {
                     assert_eq!(d.to_move(), Some(p), "match {seed}: determinize changed the decider: {:?} -> {:?}", g.pending_decision(), d.pending_decision());
                 }
-                x1 = crate::az::tail_encode::Row::of_az_v8(&g, viewer).flat();
+                x1 = crate::az::tail_encode::Row::of_az_v9(&g, viewer).flat();
                 x2 = az_row_checked(&d, viewer, &|| format!("match {seed}: a world determinized for P{viewer}"));
                 if let Some(i) = (0..x1.len()).find(|&i| x1[i] != x2[i]) {
                     panic!("match {seed}: determinize changed the encoding of P{viewer} (mover P{p}) at {i}: {} -> {}", x1[i], x2[i]);
@@ -6336,7 +6376,7 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
                     if viewer == p {
                         assert_eq!(legal, legal2, "match {seed}: a weighted deal changed the decider's actions");
                     }
-                    x2 = crate::az::tail_encode::Row::of_az_v8(&dw, viewer).flat();
+                    x2 = crate::az::tail_encode::Row::of_az_v9(&dw, viewer).flat();
                     if let Some(i) = (0..x1.len()).find(|&i| x1[i] != x2[i]) {
                         panic!("match {seed}: a weighted deal changed the encoding of P{viewer} at {i}");
                     }
@@ -7012,17 +7052,17 @@ const HD_LONG_TURN: u64 = 500;
 
 /// `viewer`'s whole row of match `a` as one vector (`Row::flat`; layout v7, ENGINE.md 125).
 fn az_encode(a: &crate::az::MtgAz, viewer: u8, buf: &mut Vec<f32>) {
-    *buf = crate::az::tail_encode::Row::of_az_v8(a, viewer as usize).flat();
+    *buf = crate::az::tail_encode::Row::of_az_v9(a, viewer as usize).flat();
 }
 
 /// `viewer`'s whole row of match `a` as one vector, its values bounded; in a game (not between
 /// the games of a match, not the deck choice) the game's row checked (`check_row`).
 fn az_row_checked(a: &crate::az::MtgAz, viewer: usize, what: &dyn Fn() -> String) -> Vec<f32> {
-    let row = crate::az::tail_encode::Row::of_az_v8(a, viewer);
+    let row = crate::az::tail_encode::Row::of_az_v9(a, viewer);
     let vals: Vec<f32> = row.head.iter().chain(row.tail.iter().flat_map(|t| t.2.iter())).copied().collect();
     check_bounded(&vals, &|| format!("{} (viewer P{viewer})", what()));
     if a.sideboarding().is_none() && a.deck_choice().is_none() && a.g.pending_decision().is_some() {
-        let r = crate::az::tail_encode::Row::of_v8(&a.g, viewer as u8);
+        let r = crate::az::tail_encode::Row::of_v9(&a.g, viewer as u8);
         check_row(&a.g, viewer as u8, &r, what);
     }
     row.flat()

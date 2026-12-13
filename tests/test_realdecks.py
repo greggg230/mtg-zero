@@ -197,9 +197,10 @@ def test_a_remote_evaluation_runs_it_on_the_mirror(tmp_path):
     """The remote side (`python -m mtgz.az.remote eval`: zero.remote.evaluate_mirror on the mirror, with its config's
     real_decks settings) runs the extra evaluation with the rest and puts extras.real_decks in its result (the metrics
     row it prints and appends); zero.remote brings `extras` back into the run's evals.jsonl (zero-core docs/az.md 40)."""
-    from zero.run import DEFAULTS, PRESETS, Run, model_path
+    from zero.run import DEFAULTS, PRESETS, Run, model_path, resolve_run_game
     from zero.net import save
-    cfg = dict(DEFAULTS, **PRESETS['eoe-smoke'])
+    # (as a run's first start writes it: `mtg_eoe` with its layout record 7, docs/ENGINE.md 286)
+    cfg = resolve_run_game(dict(DEFAULTS, **PRESETS['eoe-smoke']), {}, {})
     cfg.update(eval_games=2, eval_random_games=0, ref_games=2, elo_games=2, elo_paired=1, elo_opponents=1, threads=2,
                eval_sims=2, real_decks_every=1, real_decks_pools=2, real_decks_games=2,
                eval_spec=json.dumps(dict(FAST, decks='eval', eval_seed=1, eval_decks=64)))

@@ -495,6 +495,7 @@ impl Game {
             times: 0,
             spliced: Vec::new(),
         });
+        self.hist_item_pushed(id, crate::history::item_kind::ACTIVATED);
         self.agenda.push(Task::PayCosts { id, picked: Vec::new(), early: None, order: None });
         self.agenda.push(Task::ActPay { id });
         let ab = self.db.ability(ability);

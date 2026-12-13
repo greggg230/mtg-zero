@@ -87,9 +87,9 @@ def test_delver_rows_in_sparse_shards(tmp_path):
 def test_presets_leave_shard_sparse_off():
     """Off by default and in every preset of a game without variable-length rows; on in every `mtg` preset (layout v7,
     ENGINE.md 125.12: a game with tail tokens and overrides writes sparse shards only, zero-core R8; and `mtg`'s,
-    layout v8, ENGINE.md 236)."""
+    layout v8, ENGINE.md 236) and every `mtg_eoe` preset (its game history's tokens, ENGINE.md 286)."""
     from mtgz.az.run import DEFAULTS, PRESETS
-    tails = ('mtg_v7', 'mtg')
+    tails = ('mtg_v7', 'mtg', 'mtg_eoe')
     assert DEFAULTS['shard_sparse'] == 0
     assert all(not p.get('shard_sparse') for p in PRESETS.values() if p.get('game') not in tails)
     assert all(p.get('shard_sparse') == 1 for p in PRESETS.values() if p.get('game') in tails)

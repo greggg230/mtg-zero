@@ -56,7 +56,7 @@ DEFAULT_JUDGE = {'backend': 'local', 'matches': 400, 'gen_matches': 400, 'sims':
 # while it stands. None: no stall test (every specialist trains every round).
 DEFAULT_STALL = {'window': 2, 'matches': 200, 'max_matches': 600, 'z': 1.645}
 JUDGE_BACKENDS = ('local',)            # ('farm': campaigns later - one backend per comparison)
-DEFAULT_RECIPE = {'game': 'mtg', 'turn_iters': 32, 'format': 'bo3', 'game_episodes': True, 'start_game': 1, 'settings': {},
+DEFAULT_RECIPE = {'game': 'mtg', 'game_layout': None, 'turn_iters': 32, 'format': 'bo3', 'game_episodes': True, 'start_game': 1, 'settings': {},
                   'pair_settings': {}, 'spec_extra': {}, 'deck_spec_extra': {}, 'farm': True, 'distill': DEFAULT_DISTILL, 'distill_cli': ['--device', 'cuda'],
                   'distill_iters': 6, 'retention_share': 'field', 'judge': DEFAULT_JUDGE, 'hold_after': [], 'env': {},
                   'archive': 'copy', 'stall': DEFAULT_STALL, 'distill_every': 1, 'sb_health': True}
@@ -223,8 +223,26 @@ def check_deck(name, fmt):
         raise ConfigError(f'deck {name}: {e}') from None
 
 
-def normalize(cfg, check_lists=True):
-    """stew.json -> the config with every default filled in (a new dict). ConfigError naming what is wrong."""
+def recipe_game(game, layout, stored):
+    """recipe.game and recipe.game_layout -> (the stew's engine game, the layout record its stew.json keeps), docs/ENGINE.md
+    286: `mtg` with a record is that layout's game (zero-core's game alias: 8 `mtg_v8`, 9 `mtg`); without one a new
+    config's (`stored` False) is the current `mtg`, and a stored stew.json's - every stew made before layout v9, all on
+    layout v8 (ENGINE.md 236) - is `mtg_v8`."""
+    import mtgz.az  # noqa: F401  (the game package: its aliases)
+    from zero import package
+    if layout is None:
+        g = 'mtg_v8' if stored and game == 'mtg' else game
+    else:
+        try:
+            g = package.record_game({'game': game, 'game_layout': layout})
+        except package.GameAliasError as e:
+            raise ConfigError(f'recipe.game {game!r} game_layout {layout!r}: {e}') from None
+    return g, package.layout_stamp(g).get('game_layout')
+
+
+def normalize(cfg, check_lists=True, stored=False):
+    """stew.json -> the config with every default filled in (a new dict). ConfigError naming what is wrong. `stored`: a
+    stew's own stew.json (`recipe_game`)."""
     if not isinstance(cfg, dict):
         raise ConfigError('stew.json: a JSON object')
     known = {'name', 'decks', 'candidates', 'source', 'seeds', 'recipe', 'code', 'yield_runs', 'beside_runs',
@@ -246,6 +264,7 @@ def normalize(cfg, check_lists=True):
     bad = sorted(set(r) - set(DEFAULT_RECIPE))
     if bad:
         raise ConfigError(f'recipe: unknown keys {bad} ({sorted(DEFAULT_RECIPE)})')
+    r['game'], r['game_layout'] = recipe_game(r['game'], r['game_layout'], stored)
     if r['format'] not in ('bo1', 'bo3'):
         raise ConfigError(f"recipe.format {r['format']!r}: 'bo1' or 'bo3'")
     if r['format'] == 'bo1':
@@ -418,13 +437,13 @@ def normalize(cfg, check_lists=True):
     return out
 
 
-def load(path, check_lists=True):
+def load(path, check_lists=True, stored=False):
     with open(path, encoding='utf-8') as f:
         try:
             cfg = json.load(f)
         except ValueError as e:
             raise ConfigError(f'{path}: not JSON ({e})') from None
-    return normalize(cfg, check_lists)
+    return normalize(cfg, check_lists, stored)
 
 
 def retention_share(cfg, decks, pairs, served=None):

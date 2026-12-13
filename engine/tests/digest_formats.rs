@@ -38,9 +38,11 @@
 //!
 //! Per game or match the first two hash, decision by decision: the decider, the pending decision's
 //! kind and player (a sideboarding's decider and kind, a deck choice), the legal actions, the action
-//! taken and the chance keys; every 10th decision the decider's encoding (`mtg`: the whole layout v8
-//! row - head, tail tokens, pointer overrides, ENGINE.md 236; `DIGEST_ENCODING=v7`: layout v7's, the
-//! combined digests printed only; `mtg_eoe`: its layout v6 floats); every 20th the
+//! taken and the chance keys; every 10th decision the decider's encoding (`mtg`: the whole layout v9
+//! row - head, tail tokens with the game history, pointer overrides, ENGINE.md 286; `DIGEST_ENCODING=v8`:
+//! layout v8's, ENGINE.md 236, and `DIGEST_ENCODING=v7`: layout v7's, the combined digests printed only;
+//! `mtg_eoe`: its EoE layout 7 row - layout 6's floats and the history's tokens -, with `DIGEST_ENCODING=v8`
+//! layout 6's floats alone); every 20th the
 //! decider's auxiliary targets and a world `determinize` deals it (its decision, both players' hand
 //! and library identities in order, both decks, the other player's encoding there, five random
 //! actions played in it); every 40th a world dealt by a random belief (`determinize_with`: the hand's
@@ -55,7 +57,7 @@
 //! Each test prints one line `<name>: ... combined digest <16 hex>`.
 
 use engine::az::constructed::Decklist;
-use engine::az::eoe::MtgEoeAz;
+use engine::az::eoe::{MtgEoeAz, MtgEoeAzL, MtgEoeV6Az};
 use engine::az::{identity, MtgAz, MtgSpec};
 use engine::rng::Rng;
 use zero_search::driver::{Driver, DriverCfg, KeyKind, LeafView, NnSeat, PolicyTarget, SeatCfg};
@@ -115,17 +117,29 @@ fn encodings_on() -> bool {
     !std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "0")
 }
 
-/// `DIGEST_ENCODING=v7` (ENGINE.md 236): `mtg`'s layout v7 rows hashed instead of layout v8's, the combined
-/// digests printed only (layout v7's recorded files of main e445ba27 while v8 only adds segments).
+/// `DIGEST_ENCODING=v7` (ENGINE.md 236): `mtg`'s layout v7 rows hashed instead of layout v9's, the combined
+/// digests printed only (layout v7's recorded files of main e445ba27 while v8 and v9 only add segments).
 fn layout_v7() -> bool {
     std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "v7")
+}
+
+/// `DIGEST_ENCODING=v8` (ENGINE.md 286): the layouts before the game history - `mtg`'s layout v8 rows, `mtg_eoe`'s
+/// layout 6 floats, the driver's `mtg_v8` - the combined digests printed only (the recorded files of main 7e7382af
+/// while the history only adds segments and changes no play).
+fn layout_v8() -> bool {
+    std::env::var("DIGEST_ENCODING").is_ok_and(|v| v == "v8")
+}
+
+/// An older layout's rows (`DIGEST_ENCODING=v7` or `v8`): compared with nothing, the combined digests printed.
+fn older_layout() -> bool {
+    layout_v7() || layout_v8()
 }
 
 /// A game of the `MtgAz` family, as the digests read it.
 trait Digested: SearchGame + Clone {
     fn az(&self) -> &MtgAz;
-    /// `viewer`'s encoding hashed: `mtg`'s whole layout v8 row (v7's, `mtg_v7`'s, with `DIGEST_ENCODING=v7`),
-    /// `mtg_eoe`'s layout v6 floats.
+    /// `viewer`'s encoding hashed: `mtg`'s whole layout v9 row (v8's or v7's with `DIGEST_ENCODING=v8` / `v7`),
+    /// `mtg_eoe`'s EoE layout 7 row (layout 6's floats with `DIGEST_ENCODING=v8`).
     fn hash_encoding(&self, viewer: usize, h: &mut H);
 }
 
@@ -134,7 +148,11 @@ impl Digested for MtgAz {
         self
     }
     fn hash_encoding(&self, viewer: usize, h: &mut H) {
-        let row = engine::az::tail_encode::Row::of_az_layout(self, viewer, !layout_v7());
+        let row = if older_layout() {
+            engine::az::tail_encode::Row::of_az_layout(self, viewer, !layout_v7())
+        } else {
+            engine::az::tail_encode::Row::of_az_v9(self, viewer)
+        };
         let mut x = H::new();
         x.f32s(&row.head);
         x.u64(row.tail.len() as u64);
@@ -152,15 +170,26 @@ impl Digested for MtgAz {
     }
 }
 
-impl Digested for MtgEoeAz {
+impl<const HIST: bool> Digested for MtgEoeAzL<HIST> {
     fn az(&self) -> &MtgAz {
         &self.0
     }
+    /// Layout 6's floats (the head), then with the history (the EoE layout 7) its tail tokens.
     fn hash_encoding(&self, viewer: usize, h: &mut H) {
-        let mut v = vec![0.0f32; <MtgEoeAz as SearchGame>::NUM_FEATURES];
-        self.encode(viewer, &mut v);
+        let mut v = vec![0.0f32; <Self as SearchGame>::NUM_FEATURES];
+        let mut t = zero_search::tail::TailBuf::new(<Self as SearchGame>::TAILS);
+        self.encode_row(viewer, &mut v, &mut t);
+        t.seal();
         let mut x = H::new();
         x.f32s(&v);
+        if HIST {
+            x.u64(t.len() as u64);
+            for i in 0..t.len() {
+                x.u64(t.seg()[i] as u64);
+                x.u64(t.slot()[i] as u64);
+            }
+            x.f32s(t.val());
+        }
         h.u64(x.0);
     }
 }
@@ -335,7 +364,7 @@ fn finish(name: &str, file: &str, what: &str, lines: &[String], t: std::time::In
     if let Ok(dir) = std::env::var("DIGEST_LINES") {
         std::fs::write(std::path::Path::new(&dir).join(file), lines.join("\n") + "\n").unwrap();
     }
-    if layout_v7() || (!encodings_on() && name != "driver") {
+    if older_layout() || (!encodings_on() && name != "driver") {
         return;
     }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(file);
@@ -633,6 +662,15 @@ fn pair_explore_digests() {
 #[test]
 #[ignore]
 fn eoe_digests() {
+    // (The EoE layout 7, `mtg_eoe`, ENGINE.md 286; `DIGEST_ENCODING=v8`: layout 6, `mtg_eoe_v6`.)
+    if layout_v8() {
+        eoe_digests_of::<MtgEoeV6Az>()
+    } else {
+        eoe_digests_of::<MtgEoeAz>()
+    }
+}
+
+fn eoe_digests_of<MtgEoeAz: Digested>() {
     let t = std::time::Instant::now();
     let spec = <MtgEoeAz as SearchGame>::parse_spec(&spec_json("eoe")).unwrap();
     let choice = <MtgEoeAz as SearchGame>::parse_spec(&spec_json("eoe_choice")).unwrap();
@@ -678,11 +716,14 @@ const DRIVER_EVERY: u64 = 1_000;
 #[test]
 #[ignore]
 fn driver_digest() {
-    // (The default game's, `mtg`, layout v8's rows, ENGINE.md 236; `DIGEST_ENCODING=v7`: the game `mtg_v7`'s, layout v7.)
+    // (The default game's, `mtg`, layout v9's rows, ENGINE.md 286; `DIGEST_ENCODING=v8`: `mtg_v8`'s, layout v8;
+    // `DIGEST_ENCODING=v7`: the game `mtg_v7`'s, layout v7.)
     if layout_v7() {
         driver_digest_of::<MtgAz>()
-    } else {
+    } else if layout_v8() {
         driver_digest_of::<engine::az::v8::MtgV8Az>()
+    } else {
+        driver_digest_of::<engine::az::v9::MtgV9Az>()
     }
 }
 
@@ -734,7 +775,8 @@ fn driver_digest_of<G: SearchGame>() {
         h.i64s(&b.t_off);
         h.slice(&b.t_seg[..]);
         h.slice(&b.t_slot[..]);
-        h.f32s(&b.t_val);
+        // (every token's floats dense: the sparse tokens' too, zero-core docs/az.md 88.6)
+        h.f32s(&b.dense_t_val());
         h.i64s(&b.ov_off);
         h.i32s(&b.ov_opt);
         h.i64s(&b.ov_tok);

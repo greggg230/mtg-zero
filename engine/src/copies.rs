@@ -346,6 +346,7 @@ impl Game {
             spliced: item.spliced.clone(),
         });
         self.note(|g| format!("P{controller} copies {}", g.db.def(def).name));
+        self.hist_item_pushed(id, crate::history::item_kind::COPY);
         self.event(Event { kind: crate::db::EventKind::IsCast, a: Subj::Obj(r), b: Subj::Player(controller), amount: COPIED });
         id
     }

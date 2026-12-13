@@ -64,7 +64,7 @@ class Stew:
     def __init__(self, stew_dir, ops=None, log=print, cfg=None, poll_s=None):
         self.dir = os.path.abspath(stew_dir)
         self.log = log
-        self.cfg = cfg if cfg is not None else C.load(os.path.join(self.dir, 'stew.json'), check_lists=False)
+        self.cfg = cfg if cfg is not None else C.load(os.path.join(self.dir, 'stew.json'), check_lists=False, stored=True)
         if ops is None:
             from .control import Ops
             ops = Ops(self.cfg, self.dir, log)

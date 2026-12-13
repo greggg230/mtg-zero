@@ -83,6 +83,13 @@ impl Game {
     pub(crate) fn resolve_top(&mut self) {
         let item = self.stack.last().expect("resolve with an empty stack").clone();
         self.new_event();
+        // (ENGINE.md 286: its resolution begins; 608.2b's check is part of it.)
+        {
+            let mut e = self.hist_ev(crate::history::HistKind::Resolving);
+            e.item = item.id;
+            e.player = Some(item.controller);
+            self.hist(e);
+        }
         if let StackKind::Spell { card } = item.kind {
             if self.def_of(card).aura_spell {
                 // An Aura spell (CR 608.3a): with an illegal target it doesn't
@@ -95,6 +102,8 @@ impl Game {
                 };
                 if !legal {
                     self.note(|_| "fizzles".to_string());
+                    self.hist_leave = crate::history::leave::FIZZLED + 1;
+                    self.hist_cause = Some((card, crate::history::cause::FIZZLED));
                     self.move_card(card, Zone::Graveyard, Pos::Top);
                     self.turn.priority = self.turn.active;
                     self.turn.passes = 0;
@@ -147,10 +156,13 @@ impl Game {
             self.note(|_| "fizzles".to_string());
             if let StackKind::Spell { card } = item.kind {
                 // (Leaving the stack removes its item.)
+                self.hist_leave = crate::history::leave::FIZZLED + 1;
+                self.hist_cause = Some((card, crate::history::cause::FIZZLED));
                 self.move_card(card, Zone::Graveyard, Pos::Top);
                 self.turn.priority = self.turn.active;
                 self.turn.passes = 0;
             } else {
+                self.hist_leave = crate::history::leave::FIZZLED + 1;
                 self.agenda.push(Task::FinishResolve { id: item.id });
             }
             return;
@@ -266,7 +278,14 @@ impl Game {
     pub(crate) fn finish_resolve(&mut self, id: u32) {
         if let Some(pos) = self.item_index(id) {
             let item = self.stack.remove(pos);
+            // (ENGINE.md 286: resolved, or an ability whose targets were all illegal, 608.2b.)
+            let how = match std::mem::take(&mut self.hist_leave) {
+                0 => crate::history::leave::RESOLVED,
+                k => k - 1,
+            };
+            self.hist_item_left(&item, how);
             if let StackKind::Spell { card } = item.kind {
+                self.hist_cause = Some((card, crate::history::cause::RESOLVED));
                 self.note_spell_lki(card, &item);
                 if self.objs[card.i()].zone == Zone::Stack {
                     if self.def_of(card).discard_land_to_enter && !item.discarded_land {
@@ -1393,6 +1412,8 @@ impl Game {
                     return false;
                 }
                 self.note(|g| format!("counters {}", g.name(o.idx)));
+                self.hist_leave = crate::history::leave::COUNTERED + 1;
+                self.hist_cause = Some((o.idx, crate::history::cause::COUNTERED));
                 match dest {
                     SpellDest::Graveyard => self.move_card(o.idx, Zone::Graveyard, Pos::Top),
                     SpellDest::LibraryTop => self.move_card(o.idx, Zone::Library, Pos::Top),
@@ -1404,7 +1425,8 @@ impl Game {
             Target::Stack(id) => match self.item_index(id) {
                 Some(pos) if matches!(self.stack[pos].kind, StackKind::Ability { .. }) => {
                     self.note(|g| format!("counters {}", g.describe_target(t)));
-                    self.stack.remove(pos);
+                    let gone = self.stack.remove(pos);
+                    self.hist_item_left(&gone, crate::history::leave::COUNTERED);
                     true
                 }
                 _ => false,
@@ -1444,6 +1466,7 @@ impl Game {
         if !self.marks.is_empty() && self.regenerated(c) {
             return; // CR 701.19a
         }
+        self.hist_cause = Some((c, crate::history::cause::DESTROY));
         self.move_card(c, Zone::Graveyard, Pos::Top);
     }
 }

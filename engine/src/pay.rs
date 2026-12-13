@@ -2314,6 +2314,17 @@ impl Game {
         let (cost, dmg) = (ad.cost.clone(), ad.mana().map_or(0, |m| m.damage_to_you));
         let dsrc = self.damage_source_of(c);
         self.note(|g| format!("P{p} activates a mana ability of {}", g.name(c)));
+        {
+            // (CR 602.2a: activating it from a hidden zone reveals it.)
+            let mut e = self.hist_ev(crate::history::HistKind::ManaAbility);
+            e.player = Some(p);
+            e.card = Some(c);
+            e.def = Some(self.ident(c));
+            e.known = 0b11;
+            e.obj = Some(self.obj_ref(c));
+            e.from = self.objs[c.i()].zone;
+            self.hist(e);
+        }
         if cost.tap {
             self.tap(c);
         }

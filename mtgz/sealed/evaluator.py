@@ -331,16 +331,22 @@ class NetValue:
         from zero.infer import NetEvaluator
         from zero.net import load
         import mtgz.az  # noqa: F401
-        m, _ = load(checkpoint, device, game='mtg_eoe')
-        self.ev = NetEvaluator(m, device)
+        from mtgz.az import layouts
+        # (the EoE game the checkpoint records - layout 6 `mtg_eoe_v6` or the EoE layout 7 `mtg_eoe`, ENGINE.md 286 -:
+        # the start positions are played and encoded in it)
+        self.game = layouts.checkpoint_eoe_game(checkpoint)
+        m, _ = load(checkpoint, device, game=self.game)
+        self.model, self.ev = m, NetEvaluator(m, device)
         self.batch = int(batch)
 
     def __call__(self, rows):
+        """`rows`: pre-game heads (`encode`: no tail token; the EoE layout 7's history is empty there)."""
+        from mtgz.az import layouts
         out = np.zeros(len(rows), np.float64)
         for i in range(0, len(rows), self.batch):
-            x = np.stack(rows[i:i + self.batch]).astype(np.float32)
+            x, kw = layouts.value_rows(self.model, rows[i:i + self.batch])
             b = x.shape[0]
-            _, val, _ = self.ev.evaluate(x, np.full(b, 2, np.int32), np.zeros(b + 1, np.int32), np.zeros(0, np.int32))
+            _, val, _ = self.ev.evaluate(x, np.full(b, 2, np.int32), np.zeros(b + 1, np.int32), np.zeros(0, np.int32), **kw)
             out[i:i + b] = np.asarray(val)[:, 0]
         return out
 
@@ -351,13 +357,13 @@ def _engine():
     return G.engine()
 
 
-def start_position(spec_line, seed, chooser):
+def start_position(spec_line, seed, chooser, game='mtg_eoe'):
     """A logged game's first decision (CR 103.1's play-or-draw choice, before any hand) with `chooser` forced: the
     game from its spec line (`cardcredit.replay_spec`) and seed. Checks it is the chooser's turn-0 decision."""
     from .cardcredit import replay_spec
     sp = json.loads(replay_spec(spec_line))
     sp['chooser'] = int(chooser)
-    g = _engine().Game('mtg_eoe', json.dumps(sp), 2, int(seed))
+    g = _engine().Game(game, json.dumps(sp), 2, int(seed))
     if g.over or g.rounds != 0 or g.to_move != chooser:
         raise ValueError(f'game {seed}: the start position is not chooser {chooser}\'s first decision')
     return g
@@ -414,7 +420,7 @@ def pregame_values(run, checkpoint, out=None, device='cpu', batch=256, threads=4
         for n, k in enumerate(mine):
             g = games[k]
             for c in (0, 1):
-                gm = start_position(specs[g['spec']], g['seed'], c)
+                gm = start_position(specs[g['spec']], g['seed'], c, net.game)
                 for p in (0, 1):
                     e = np.asarray(gm.encode(p), np.float32)
                     rows.append(e)
@@ -498,7 +504,7 @@ class NetJudge:
         rows = []
         for deck, side in decks:
             for c in (0, 1):
-                g = eng.Game('mtg_eoe', json.dumps(self.spec(deck, side, c)), 2, 0)
+                g = eng.Game(self.net.game, json.dumps(self.spec(deck, side, c)), 2, 0)
                 rows.append(np.asarray(g.encode(0), np.float32))
         return self.net(rows).reshape(-1, 2) if rows else np.zeros((0, 2))
 

@@ -530,6 +530,15 @@ impl Game {
     }
 
     pub fn view_of(&self, viewer: PlayerId) -> Vec<u64> {
+        let mut v = self.view_of_before_history(viewer);
+        // The game history (ENGINE.md 286): every entry as the viewer observes it.
+        crate::az::history_encode::history_view(self, viewer, &mut v);
+        v
+    }
+
+    /// [`view_of`](Self::view_of) without the game history (ENGINE.md 286): what a position described without its
+    /// past (`az::build`) can match.
+    pub fn view_of_before_history(&self, viewer: PlayerId) -> Vec<u64> {
         let mut v: Vec<u64> = Vec::with_capacity(256);
         self.view_state(viewer, None, &mut v);
         if let Some(d) = &self.pending {

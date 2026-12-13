@@ -182,6 +182,17 @@ impl Game {
                     let r = self.obj_ref(c);
                     self.players[ap as usize].attacked_with.push(r);
                 }
+                // (The history's entries, ENGINE.md 286: after the attackers tapped.)
+                for &c in &attackers {
+                    let mut e = self.hist_ev(crate::history::HistKind::Attack);
+                    e.player = Some(ap);
+                    e.obj = Some(self.obj_ref(c));
+                    match self.objs[c.i()].attacks {
+                        Some(pw) => e.obj2 = Some(pw),
+                        None => e.player2 = Some(crate::ids::opp(ap)),
+                    }
+                    self.hist(e);
+                }
                 if !attackers.is_empty() {
                     self.turn.had_attackers = true; // CR 508.8
                 }
@@ -260,6 +271,13 @@ impl Game {
                 .iter()
                 .filter_map(|&c| self.objs[c.i()].blocking.map(|a| (c, a)))
                 .collect();
+            for &(c, a) in &blocks {
+                let mut e = self.hist_ev(crate::history::HistKind::Block);
+                e.player = Some(dp);
+                e.obj = Some(self.obj_ref(c));
+                e.obj2 = Some(self.obj_ref(a));
+                self.hist(e);
+            }
             for (c, a) in blocks {
                 let (r, ar) = (self.obj_ref(c), self.obj_ref(a));
                 self.event(Event { kind: EventKind::Blocks, a: Subj::Obj(r), b: Subj::Obj(ar), amount: 0 });
