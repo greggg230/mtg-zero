@@ -51427,7 +51427,7 @@ training and the farm worker had no cache bug.
 **Also pinned here: zero-core f9d81eb.** `heldout make` keeps the shards' `game_layout`. Without it, a layout-7 set
 reads as `mtg_eoe_v6` and the run refuses it. E:/mtg-zero/heldout/eoe4_it0_seed2.npz was made with that behaviour.
 
-### 287.18 The evaluations' CUDA graphs with the history: memory support in `TokenGraphRunner` (zero-core 31fbf20, branch `feat/memkv-graphs`, 2026-12-13)
+### 287.18 The evaluations' CUDA graphs with the history: memory support in `TokenGraphRunner` (zero-core 8cf7c8f, branch `feat/memkv-graphs`, 2026-12-13)
 
 **Why.** 287.17: the evaluations' cost was a fixed eager cost per tiny network batch (19 ms on CUDA). eoe3's network
 replayed CUDA graphs; a memory network could not (its capture failed).
