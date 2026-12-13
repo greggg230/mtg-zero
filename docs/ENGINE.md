@@ -51346,3 +51346,53 @@ and most farm PCs play, was not measured: the live run holds it.
 * The check, once the GPU is free: zero-core `ZERO_TEST_GPU=cuda python -m pytest tests/test_onnx_memory_gpu.py`
   (every variant above, fp32 and fp16, on the provider against torch; `dml` on a DirectML PC), then `zw_probe`'s
   self-test of the real exports.
+
+### 287.16 The search smoke's slowdown: the batches made dense, the memo per thread, the memo's tokens one by one (branch `perf/history-search`, 2026-12-13)
+
+**The symptom.** The repin gate's search smoke on `eoe` (preset eoe-2e, 400 games, 256 at once, 8 threads, the uniform
+evaluator: no network) took 3,549 s and then timed out at 1,800 s on 0f1acbbd; earlier repins took 458-863 s.
+
+**Measured** (the smoke's `one` configuration, seed 0, 64 sims, 4 threads, below normal beside a live run; EoE layout
+6 `mtg_eoe_v6` against layout 7 `mtg_eoe`, the same games: equal decisions and sims; temporary timers, not
+committed):
+
+| games / at once | layout 6 | layout 7 (0f1acbbd) | + batches without tails | + shared memos | + contiguous tokens (this commit) |
+|---|---|---|---|---|---|
+| 16 / 16 | 21.9-28.5 s | 97.9-144.8 s (x4.5-5.1) | 49.7-64.3 s | | **44.1 s (x1.86 against 23.7)** |
+| 64 / 64 | 82.3 s | 687.9 s (**x8.4**) | 237.0 s | 216.1 s | **155.1 s (x1.96 against 79.1)** |
+
+`MTGZ_HISTORY_MEMO=0` (64 / 64, this commit): 221.8 s.
+
+**Where the time went**, three causes, the first two scaling with the games at once:
+
+1. **The Python batch made dense** (~2/3 of 0f1acbbd's time). A leaf row carries ~520 history tokens (~21k
+   non-zeros), sparse in the driver (287.13), but zero-core's binding made every batch dense before Python saw it, on
+   the thread that drives the search, holding the GIL: ~215k floats a row, 1.37M floats a batch on average at 16 games,
+   103 G floats (413 GB) over a 16-game smoke. The uniform evaluator reads none of it. With 256 games at once the
+   batches are larger and that one thread is the whole smoke. Fix: zero-core `SearchDriver.set_batch_tails(False)`
+   (zero-core docs/search.md 2.23), which tools/search_smoke.py sets: the rows are still encoded, keyed and cached by
+   the search threads; only the hand-over to Python leaves the tail out.
+2. **The memo per thread (287.10) thrashed.** The driver's threads take the chunks of slots from one queue, so every
+   thread meets every game; a thread kept at most 64 memos against games x viewers (64 / 64 at 4 threads: 128). 32% of
+   rows missed and wrote every entry afresh through `capture` (31% of entries written; at 16 / 16: 3%). Fix: one set of
+   memos shared by every thread, keyed by (the lineage's first chunk, knower, frame seat, card database), each memo
+   behind its own lock (a row whose memo another thread holds is written afresh, the same row; a memo poisoned by a
+   panic mid-row is replaced, not reused), dead lineages dropped at each new memo, at most 2,048. Written entries 31%
+   -> 2%; per-thread `history_memo_stats` as before.
+3. **The memo's tokens emitted one call a token** from scattered slots (a `Vec` per token's columns and values): ~120
+   ns a token, worse with more games (cache misses, the memos now crossing threads). Fix: the memo keeps the last row's
+   tokens of each entry segment contiguous (`Flat`), a run of reused places is one copy, and the segment goes out in
+   one zero-core `TailBuf::tokens_sparse` call; a written place's tokens move into the row's (its slot keeps none).
+   Emit 270 -> 60 s, all encoding 397 -> 182 s of thread time (64 / 64).
+
+**What is left (x~2 against layout 6, without a network)** is proportional to the history a row carries, every row:
+encoding 182 s against layout 6's ~32 s (the memo's per-entry checks `desc_of` ~18 us a row, `hist_order` ~11,
+keys ~10, the copy ~28, links ~5), the batch assembly copying each row's tokens (133 s), the evaluation cache's key
+hashing them (45 s against 11). Removing it means rows that reference the seat's stores instead of carrying copies
+(287.3's stores in the batches, the worker's key / value cache keyed per store run instead of per token): a protocol
+change, not done here.
+
+**Not changed.** Every row is bit for bit the fresh one (`misc_suite history_memo::the_memo_writes_the_fresh_rows`:
+26k rows compared, reused 4.5M / 3.0M / 5.0M against written 43k / 32k / 19k). Digests unchanged: full
+d8e693028c5d69b6, `DIGEST_ENCODING=0` 882ec80a7873fca2, eoe 818d75393adb57e8, driver 836b241287e47c5b. The farm worker
+never made batches dense; causes 2 and 3 apply to it too (not measured here).

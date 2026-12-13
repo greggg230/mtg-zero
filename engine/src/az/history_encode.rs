@@ -35,7 +35,8 @@ use super::tail_encode::{ct, rf, zone_index, Cx, SR_W};
 use crate::game::{Game, Step};
 use crate::history::{HistEv, HistKind, Snap, KINDS};
 use crate::ids::{ObjRef, PlayerId, Zone};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// n's binary digits, least significant first.
 fn bits(out: &mut [f32], n: u64) {
@@ -370,8 +371,19 @@ pub(crate) fn write_history(cx: &Cx, tail: &mut TailBuf, sg: HistSegs) {
     let order = hist_order(g, cx.knower);
     // (a history of a full chunk or more: through the memo, written bit for bit as below, ENGINE.md 287.10)
     if memo_on() && !h.chunks().is_empty() {
-        with_memo(cx, |m, st| write_history_memo(cx, tail, sg, &order, m, st));
-        return;
+        let mut memo = memo_of(cx, false);
+        if memo.is_poisoned() {
+            memo = memo_of(cx, true);
+        }
+        // (a memo another thread is writing through - a copy of the game searched at once elsewhere - is not waited
+        // for: this row is written afresh, the same row)
+        let guard = memo.try_lock().ok();
+        if let Some(mut m) = guard {
+            let mut st = history_memo_stats();
+            write_history_memo(cx, tail, sg, &order, &mut m, &mut st);
+            STATS.with(|s| s.set(st));
+            return;
+        }
     }
     cx.set_hist(Some(HistKeys::of(g, cx.knower, &order)));
     {
@@ -544,20 +556,56 @@ struct Slot {
 /// names the lineage), as of the last row written through it: its slots are that row's entries in order, `keys` that
 /// order's keys (`HistKeys::of`) and `by_key` their `objs_by_key`, `chunks` that history's full chunks.
 struct Memo {
-    knower: PlayerId,
-    me: PlayerId,
-    db: usize,
     chunks: Vec<Arc<[HistEv]>>,
     slots: Vec<Slot>,
     keys: HistKeys,
     by_key: Vec<(u32, ObjRef)>,
-    used: u64,
     raw: Vec<bool>,
+    /// Which of the last row's places reused the memo's tokens.
+    reuse: Vec<bool>,
+    /// The last row's tokens of each entry segment (`history`, `history_items`, `history_relations`), contiguous;
+    /// `next` the row being built.
+    flat: [Flat; 3],
+    next: [Flat; 3],
     /// A new entry's tokens are written here first (`capture`).
     scratch: Option<TailBuf>,
 }
 
-/// What this thread's memos did (`history_memo_stats`): rows written through a memo, entries whose tokens were
+/// A row's tokens of one segment (ENGINE.md 287.16): token j is (`slots[j]`, its non-zeros `col` / `val` up to
+/// `ends[j]`); `ent[i]`: the tokens of the row's places up to i. A run of places whose tokens are the memo's is one copy.
+#[derive(Default)]
+struct Flat {
+    slots: Vec<u32>,
+    ends: Vec<u32>,
+    col: Vec<u16>,
+    val: Vec<f32>,
+    ent: Vec<u32>,
+}
+
+impl Flat {
+    fn clear(&mut self) {
+        self.slots.clear();
+        self.ends.clear();
+        self.col.clear();
+        self.val.clear();
+        self.ent.clear();
+    }
+    /// The places a..b's tokens of `old` appended.
+    fn copy_run(&mut self, old: &Flat, a: usize, b: usize) {
+        let t0 = if a == 0 { 0 } else { old.ent[a - 1] as usize };
+        let t1 = old.ent[b - 1] as usize;
+        let nz = |t: usize| if t == 0 { 0 } else { old.ends[t - 1] };
+        let (z0, z1) = (nz(t0), nz(t1));
+        let (tb, zb) = (self.slots.len() as u32, self.col.len() as u32);
+        self.slots.extend_from_slice(&old.slots[t0..t1]);
+        self.ends.extend(old.ends[t0..t1].iter().map(|&e| e - z0 + zb));
+        self.col.extend_from_slice(&old.col[z0 as usize..z1 as usize]);
+        self.val.extend_from_slice(&old.val[z0 as usize..z1 as usize]);
+        self.ent.extend(old.ent[a..b].iter().map(|&e| e - t0 as u32 + tb));
+    }
+}
+
+/// What this thread did through the memos (`history_memo_stats`): rows written through a memo, entries whose tokens were
 /// reused and entries written, rows whose order of the memo's places differed from the memo's (`hist_order` sorted a
 /// run otherwise: another world, another entry), rows whose keys were rebuilt from an earlier entry than the memo's
 /// last.
@@ -570,19 +618,34 @@ pub struct MemoStats {
     pub rekeyed: u64,
 }
 
+/// The memos of every live game lineage and viewer, shared by every thread (ENGINE.md 287.16): a search's games
+/// move between the driver's threads from batch to batch, so a memo kept per thread met each game once in a while
+/// (a thread holding at most 64 against hundreds of games and viewers: most rows missed). Keyed by the lineage's first
+/// chunk (its address: the entry holds the chunk, so the address is not reused while it lives), the knower, the frame
+/// seat and the card database; `used` the clock at its last use.
+type MemoKey = (usize, PlayerId, PlayerId, usize);
+
+struct MemoEntry {
+    root: Arc<[HistEv]>,
+    used: u64,
+    memo: Arc<Mutex<Memo>>,
+}
+
 #[derive(Default)]
 struct Memos {
     clock: u64,
-    v: Vec<Memo>,
-    stats: MemoStats,
+    v: HashMap<MemoKey, MemoEntry>,
 }
 
-/// A thread's memos at most (the oldest used goes first; a game no clone holds any more goes at the next new memo).
-const MEMO_CAP: usize = 64;
+/// The memos at most (the oldest used goes first; a game no clone holds any more goes at the next new memo): a
+/// backstop above the live games' (two viewers a game).
+const MEMO_CAP: usize = 2048;
+
+static MEMOS: Mutex<Option<Memos>> = Mutex::new(None);
 
 thread_local! {
     static MEMO_ON: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-    static MEMOS: std::cell::RefCell<Memos> = std::cell::RefCell::new(Memos::default());
+    static STATS: std::cell::Cell<MemoStats> = const { std::cell::Cell::new(MemoStats { rows: 0, reused: 0, written: 0, reordered: 0, rekeyed: 0 }) };
 }
 
 /// Write this thread's rows through the memo (`on`, the default) or every entry afresh (as before the memo: the same
@@ -592,14 +655,18 @@ pub fn set_history_memo(on: bool) {
     MEMO_ON.with(|c| c.set(Some(on)));
 }
 
-/// This thread's memo counters since it began (`MemoStats`).
+/// This thread's memo counters since it began (`MemoStats`): the rows this thread wrote through a memo.
 pub fn history_memo_stats() -> MemoStats {
-    MEMOS.with(|m| m.borrow().stats)
+    STATS.with(|s| s.get())
 }
 
-/// Drop this thread's memos.
+/// Drop every memo (a memo in use is dropped when its row is written).
 pub fn clear_history_memo() {
-    MEMOS.with(|m| m.borrow_mut().v.clear());
+    memos().take();
+}
+
+fn memos() -> std::sync::MutexGuard<'static, Option<Memos>> {
+    MEMOS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn memo_on() -> bool {
@@ -613,49 +680,48 @@ fn memo_on() -> bool {
     })
 }
 
-/// `f` on the memo of `cx`'s game lineage and viewer (a new one if none).
-fn with_memo<R>(cx: &Cx, f: impl FnOnce(&mut Memo, &mut MemoStats) -> R) -> R {
+/// The memo of `cx`'s game lineage and viewer: a new one if none, or if `fresh` (the old one poisoned: a panic while
+/// a row was written through it left it half updated).
+fn memo_of(cx: &Cx, fresh: bool) -> Arc<Mutex<Memo>> {
     let root = &cx.g.history().chunks()[0];
     let db = cx.g.db as *const crate::db::CardDb as usize;
-    MEMOS.with(|ms| {
-        let mut ms = ms.borrow_mut();
-        let ms = &mut *ms;
-        ms.clock += 1;
-        let found = ms.v.iter().position(|m| m.knower == cx.knower && m.me == cx.me && m.db == db && Arc::ptr_eq(&m.chunks[0], root));
-        let i = match found {
-            Some(i) => i,
-            None => {
-                let v = &mut ms.v;
-                // (a lineage no game holds any more: its first chunk is held by memos only)
-                let dead: Vec<bool> =
-                    v.iter().map(|m| Arc::strong_count(&m.chunks[0]) == v.iter().filter(|o| Arc::ptr_eq(&o.chunks[0], &m.chunks[0])).count()).collect();
-                let mut k = 0;
-                v.retain(|_| {
-                    k += 1;
-                    !dead[k - 1]
-                });
-                if v.len() >= MEMO_CAP {
-                    let j = (0..v.len()).min_by_key(|&j| v[j].used).expect("a memo");
-                    v.swap_remove(j);
-                }
-                v.push(Memo {
-                    knower: cx.knower,
-                    me: cx.me,
-                    db,
-                    chunks: vec![root.clone()],
-                    slots: Vec::new(),
-                    keys: HistKeys::default(),
-                    by_key: Vec::new(),
-                    used: 0,
-                    raw: Vec::new(),
-                    scratch: None,
-                });
-                v.len() - 1
-            }
-        };
-        ms.v[i].used = ms.clock;
-        f(&mut ms.v[i], &mut ms.stats)
-    })
+    let key: MemoKey = (Arc::as_ptr(root) as *const HistEv as usize, cx.knower, cx.me, db);
+    let mut ms = memos();
+    let ms = ms.get_or_insert_with(Memos::default);
+    ms.clock += 1;
+    let clock = ms.clock;
+    if !fresh {
+        if let Some(e) = ms.v.get_mut(&key) {
+            e.used = clock;
+            return e.memo.clone();
+        }
+    }
+    if !ms.v.contains_key(&key) {
+        // (a lineage no game holds any more: its first chunk is held by its memos only, each entry and its memo
+        // holding one)
+        let mut holders: HashMap<usize, usize> = HashMap::new();
+        for (k, _) in ms.v.iter() {
+            *holders.entry(k.0).or_default() += 2;
+        }
+        ms.v.retain(|k, e| Arc::strong_count(&e.root) > holders[&k.0]);
+        if ms.v.len() >= MEMO_CAP {
+            let old = *ms.v.iter().min_by_key(|(_, e)| e.used).expect("a memo").0;
+            ms.v.remove(&old);
+        }
+    }
+    let memo = Arc::new(Mutex::new(Memo {
+        chunks: vec![root.clone()],
+        slots: Vec::new(),
+        keys: HistKeys::default(),
+        by_key: Vec::new(),
+        raw: Vec::new(),
+        reuse: Vec::new(),
+        flat: Default::default(),
+        next: Default::default(),
+        scratch: None,
+    }));
+    ms.v.insert(key, MemoEntry { root: root.clone(), used: clock, memo: memo.clone() });
+    memo
 }
 
 /// The tokens written since token `t0` (its floats from `v0`), sparse.
@@ -751,6 +817,8 @@ fn write_history_memo(cx: &Cx, tail: &mut TailBuf, sg: HistSegs, order: &[usize]
     // below)
     cx.set_hist(Some(std::mem::take(&mut m.keys)));
     let mut scratch = m.scratch.take().unwrap_or_else(|| TailBuf::new(tail.segs()));
+    m.reuse.clear();
+    m.reuse.resize(n, false);
     {
         let kb = cx.hist_keys();
         let keys = kb.as_ref().expect("the keys");
@@ -773,6 +841,7 @@ fn write_history_memo(cx: &Cx, tail: &mut TailBuf, sg: HistSegs, order: &[usize]
                 })
             {
                 m.slots[i].at = at;
+                m.reuse[i] = true;
                 st.reused += 1;
                 continue;
             }
@@ -797,21 +866,46 @@ fn write_history_memo(cx: &Cx, tail: &mut TailBuf, sg: HistSegs, order: &[usize]
     m.scratch = Some(scratch);
     m.slots.truncate(n);
     m.keys = cx.set_hist(None).expect("the keys");
-    // 4: the tokens, a segment at a time (a relation's slot: the relations before it in the row)
-    let mut kr = 0u32;
-    for seg in [sg.history, sg.items, sg.relations] {
-        for (i, s) in m.slots.iter().enumerate() {
-            for t in s.toks.iter().filter(|t| t.seg == seg) {
-                let slot = if seg == sg.relations {
-                    kr += 1;
-                    kr - 1
-                } else {
-                    i as u32
-                };
-                // (its non-zeros as they are: a sparse segment's token is kept so, no dense slice - zero-core
-                // docs/az.md 88.6)
-                tail.token_sparse(seg, slot, &t.col, &t.val);
+    // 4: the tokens, a segment at a time (a relation's slot: the relations before it in the row): a run of reused
+    // places copied from the last row's (the same tokens, contiguous), a written place's from its slot; then the
+    // segment's tokens at once, by their non-zeros as they are (a sparse segment's token is kept so, no dense slice -
+    // zero-core docs/az.md 88.6)
+    let Memo { slots, reuse, flat, next, .. } = &mut *m;
+    for (k, seg) in [sg.history, sg.items, sg.relations].into_iter().enumerate() {
+        let (old, new) = (&flat[k], &mut next[k]);
+        new.clear();
+        let mut i = 0;
+        while i < n {
+            if reuse[i] {
+                let mut j = i + 1;
+                while j < n && reuse[j] {
+                    j += 1;
+                }
+                new.copy_run(old, i, j);
+                i = j;
+                continue;
             }
+            for t in slots[i].toks.iter().filter(|t| t.seg == seg) {
+                new.slots.push(i as u32);
+                new.col.extend_from_slice(&t.col);
+                new.val.extend_from_slice(&t.val);
+                new.ends.push(new.col.len() as u32);
+            }
+            new.ent.push(new.slots.len() as u32);
+            i += 1;
+        }
+        if seg == sg.relations {
+            for (j, s) in new.slots.iter_mut().enumerate() {
+                *s = j as u32;
+            }
+        }
+        tail.tokens_sparse(seg, &new.slots, &new.ends, &new.col, &new.val);
+    }
+    std::mem::swap(flat, next);
+    // (a written place's tokens are the row's now: its slot keeps none)
+    for (s, &r) in slots.iter_mut().zip(reuse.iter()) {
+        if !r {
+            s.toks = Vec::new();
         }
     }
     m.chunks.truncate(chunks.len());
