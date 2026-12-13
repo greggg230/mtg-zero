@@ -51426,3 +51426,37 @@ training and the farm worker had no cache bug.
 
 **Also pinned here: zero-core f9d81eb.** `heldout make` keeps the shards' `game_layout`. Without it, a layout-7 set
 reads as `mtg_eoe_v6` and the run refuses it. E:/mtg-zero/heldout/eoe4_it0_seed2.npz was made with that behaviour.
+
+### 287.18 The evaluations' CUDA graphs with the history: memory support in `TokenGraphRunner` (zero-core 31fbf20, branch `feat/memkv-graphs`, 2026-12-13)
+
+**Why.** 287.17: the evaluations' cost was a fixed eager cost per tiny network batch (19 ms on CUDA). eoe3's network
+replayed CUDA graphs; a memory network could not (its capture failed).
+
+**What** (zero-core docs/az.md 88.7, "The CUDA graphs of a memory network"):
+- Each batch's memory is split off by the evaluator's key / value cache, as eager does. The cache rows the batch uses
+  are copied into a graph-owned buffer just before the replay, and each row's references are a graph input. The
+  graphs never read the cache's pool.
+- Graphs are keyed by M and S as well, both bucketed.
+- The cache's new tokens are embedded by captured graphs too, and its uploads no longer wait for the graphs in flight.
+- Opt-in as before (ZERO_TOKEN_GRAPHS=1). Eager evaluation is unchanged.
+
+**Exact.** Equal to the eager evaluator with its cache to float32 rounding (zero-core tests/test_memkv_graphs.py, CUDA:
+growing histories, rows and batches without memory, a memory-only tail like EoE layout 7, a cleared cache, new
+weights, a budget that empties every call, two launches in flight across a cache clear, long rows, chunks). eoe4's
+iteration 0 on the 40 recorded evaluation calls (E:/mtg-zero-scratch/eoe4-evalslow/calls.pkl): max difference 7.6e-6.
+
+**Measured** (the desktop's GPU beside the live eoe4 run, below normal):
+
+| | eager (287.17) | graphs |
+|---|---|---|
+| 40 recorded calls (2-3 rows), per call, cache warm | 18.7 ms | 3.2 ms |
+| the same with the cache emptied each pass | 22.5 ms | 4.4 ms |
+| real decks, iteration 0, 2 pools x 2 games (4 threads, 2 groups, sims 32) | 1,191 s | 176 s |
+| the same, per batch / per leaf | 19 ms / 15.4 ms | 3.7 ms / 2.1 ms |
+
+The real-decks runs played the same games with the same results (75,316 leaves each). eoe3's network replayed at
+~1 ms a batch. What is left of the 3.7 ms: about 1.3 ms in the cache's host work, about 1 ms packing the launch and
+about 1 ms on the device.
+
+**Re-enabling the evaluations.** With this pin and ZERO_TOKEN_GRAPHS=1 in the run's environment, the deck-choice and
+real-decks evaluations cost about a fifth of their eager time. That is still about 3-4 times eoe3's.
