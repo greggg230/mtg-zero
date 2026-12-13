@@ -4790,10 +4790,10 @@ fn layout_v9_is_checked_in_and_widens_layout_v8_exactly() {
     assert_eq!(s9[..31], s8[..], "v8's segments, unchanged");
     let names: Vec<&str> = s9[31..].iter().map(|s| s["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["history_links", "history", "history_items", "history_relations"]);
-    // (ENGINE.md 286: memory segments, not gated; the entries' three prefix segments, the links not)
-    for (k, s) in s9[31..].iter().enumerate() {
+    // (ENGINE.md 286: memory segments, not gated; all four prefix segments - zero-core docs/az.md 88)
+    for s in s9[31..].iter() {
         assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["memory"].as_bool(), s["offset"].is_null()), (Some(0), Some(true), Some(true), true), "{}", s["name"]);
-        assert_eq!(s["prefix"].as_bool(), (k > 0).then_some(true), "{}", s["name"]);
+        assert_eq!(s["prefix"].as_bool(), Some(true), "{}", s["name"]);
         assert!(s.get("columns").is_none() && s.get("gate").is_none());
     }
     let tails: Vec<(&str, usize)> = s9.iter().filter(|s| s["tail"] == true).map(|s| (s["name"].as_str().unwrap(), s["width"].as_u64().unwrap() as usize)).collect();

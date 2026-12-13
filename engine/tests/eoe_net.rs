@@ -299,9 +299,9 @@ fn eoe_layout7_is_checked_in_and_widens_layout6_exactly() {
     assert!(s6.iter().all(|s| s.get("tail").is_none()), "layout 6 has no tail");
     let names: Vec<&str> = s7[11..].iter().map(|s| s["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["history_links", "history", "history_items", "history_relations"]);
-    for (k, (t, s)) in engine::az::tail_encode::TAILS_EOE7.iter().zip(&s7[11..]).enumerate() {
+    for (t, s) in engine::az::tail_encode::TAILS_EOE7.iter().zip(&s7[11..]) {
         assert_eq!((s["count"].as_u64(), s["tail"].as_bool(), s["memory"].as_bool()), (Some(0), Some(true), Some(true)));
-        assert_eq!(s["prefix"].as_bool(), (k > 0).then_some(true));
+        assert_eq!(s["prefix"].as_bool(), Some(true), "{}", t.name);
         assert!(s.get("gate").is_none());
         assert_eq!((t.name, t.width), (s["name"].as_str().unwrap(), s["width"].as_u64().unwrap() as usize));
         assert_eq!(&s7[t.seg as usize], s);

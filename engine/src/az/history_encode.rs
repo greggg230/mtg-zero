@@ -35,6 +35,7 @@ use super::tail_encode::{ct, rf, zone_index, Cx, SR_W};
 use crate::game::{Game, Step};
 use crate::history::{HistEv, HistKind, Snap, KINDS};
 use crate::ids::{ObjRef, PlayerId, Zone};
+use std::sync::Arc;
 
 /// n's binary digits, least significant first.
 fn bits(out: &mut [f32], n: u64) {
@@ -193,18 +194,10 @@ impl HistKeys {
         for (i, &at) in order.iter().enumerate() {
             let e = h.get(at).expect("an entry");
             let i = i as u32;
-            for r in [e.obj, e.obj2].into_iter().flatten() {
-                objs.push((obj_word(r), i, r));
-            }
-            if e.item != 0 {
-                items.push((e.item, i));
-            }
-            if let (Some(s), true) = (&e.snap, g.hist_def(e, viewer).is_some()) {
-                for r in Snap::objects(&s.item).filter(|r| !s.hidden.contains(r)) {
-                    objs.push((obj_word(r), i, r));
-                }
-                items.extend(Snap::items(&s.item).map(|id| (id, i)));
-            }
+            keyed_of(g, viewer, e, |x| match x {
+                Ok(r) => objs.push((obj_word(r), i, r)),
+                Err(id) => items.push((id, i)),
+            });
         }
         // (the first entry of each: stable sorts keep the order met within a key)
         objs.sort_by_key(|x| x.0);
@@ -212,6 +205,36 @@ impl HistKeys {
         items.sort_by_key(|x| x.0);
         items.dedup_by_key(|x| x.0);
         HistKeys { objs, items }
+    }
+
+    /// Key what entry `i` (in the viewer's order) names that no entry before it named (`keyed_of`): `of`, one entry
+    /// at a time, in order (the memo's, ENGINE.md 286.10).
+    /// -> whether it keyed a new object.
+    fn add(&mut self, x: Result<ObjRef, u32>, i: u32) -> bool {
+        match x {
+            Ok(r) => {
+                let w = obj_word(r);
+                match self.objs.binary_search_by_key(&w, |x| x.0) {
+                    Err(at) => {
+                        self.objs.insert(at, (w, i, r));
+                        true
+                    }
+                    Ok(_) => false,
+                }
+            }
+            Err(id) => {
+                if let Err(at) = self.items.binary_search_by_key(&id, |x| x.0) {
+                    self.items.insert(at, (id, i));
+                }
+                false
+            }
+        }
+    }
+
+    /// Back to the keys of the first `p` entries.
+    fn truncate(&mut self, p: u32) {
+        self.objs.retain(|x| x.1 < p);
+        self.items.retain(|x| x.1 < p);
     }
 
     pub(crate) fn obj(&self, r: ObjRef) -> Option<u32> {
@@ -234,6 +257,25 @@ impl HistKeys {
         let mut v: Vec<(u32, u64, ObjRef)> = self.objs.iter().map(|&(w, k, r)| (k, w, r)).collect();
         v.sort_by_key(|x| (x.0, x.1));
         v.into_iter().map(|x| (x.0, x.2)).collect()
+    }
+}
+
+/// What entry `e` keys for `viewer` (`HistKeys::of`), in order: its objects (Ok) and stack items (Err) - the entry's own,
+/// then its departed item's where `viewer` sees it, but not an object that was in a hidden zone then (`Snap::hidden`).
+fn keyed_of(g: &Game, viewer: PlayerId, e: &HistEv, mut f: impl FnMut(Result<ObjRef, u32>)) {
+    for r in [e.obj, e.obj2].into_iter().flatten() {
+        f(Ok(r));
+    }
+    if e.item != 0 {
+        f(Err(e.item));
+    }
+    if let (Some(s), true) = (&e.snap, g.hist_def(e, viewer).is_some()) {
+        for r in Snap::objects(&s.item).filter(|r| !s.hidden.contains(r)) {
+            f(Ok(r));
+        }
+        for id in Snap::items(&s.item) {
+            f(Err(id));
+        }
     }
 }
 
@@ -326,6 +368,11 @@ pub(crate) fn write_history(cx: &Cx, tail: &mut TailBuf, sg: HistSegs) {
     let g = cx.g;
     let h = g.history();
     let order = hist_order(g, cx.knower);
+    // (a history of a full chunk or more: through the memo, written bit for bit as below, ENGINE.md 286.10)
+    if memo_on() && !h.chunks().is_empty() {
+        with_memo(cx, |m, st| write_history_memo(cx, tail, sg, &order, m, st));
+        return;
+    }
     cx.set_hist(Some(HistKeys::of(g, cx.knower, &order)));
     {
         let kb = cx.hist_keys();
@@ -344,7 +391,7 @@ pub(crate) fn write_history(cx: &Cx, tail: &mut TailBuf, sg: HistSegs) {
         }
     }
     let keys = cx.set_hist(None).expect("the keys");
-    write_links(cx, &keys, order.len(), tail, sg.links);
+    write_links(cx, &keys, &keys.objs_by_key(), order.len(), tail, sg.links);
 }
 
 /// The places of the live objects with a place (`history_links`): the battlefield, the stack, exile, phased out.
@@ -354,7 +401,8 @@ fn linked_zone(z: Zone) -> bool {
 
 /// The `history_links` tokens: the now (slot 0), then each keyed live object of a zone with places (`linked_zone`)
 /// and each keyed stack item on the stack, by key (objects first at a key an object and an item share).
-fn write_links(cx: &Cx, keys: &HistKeys, n: usize, tail: &mut TailBuf, sg: u16) {
+/// (`by_key`: `keys.objs_by_key()`.)
+fn write_links(cx: &Cx, keys: &HistKeys, by_key: &[(u32, ObjRef)], n: usize, tail: &mut TailBuf, sg: u16) {
     // (no entries, nothing to link: an empty history writes no token at all - a row before the game's first entry has
     // no memory, as a layout without the history, ENGINE.md 286.2)
     if n == 0 {
@@ -373,7 +421,7 @@ fn write_links(cx: &Cx, keys: &HistKeys, n: usize, tail: &mut TailBuf, sg: u16) 
     }
     // (key, then an object before an item, then the object's card slot / the item's place from the top)
     let mut links: Vec<(u32, u8, u64, Result<ObjRef, u32>)> = Vec::new();
-    for (k, r) in keys.objs_by_key() {
+    for &(k, r) in by_key {
         if cx.live(r) && linked_zone(g.objs[r.idx.i()].zone) {
             links.push((k, 0, obj_word(r), Ok(r)));
         }
@@ -401,6 +449,381 @@ fn write_links(cx: &Cx, keys: &HistKeys, n: usize, tail: &mut TailBuf, sg: u16) 
             Err(id) => cx.write_item_ref(&mut s[hl::REF..hl::REF + rf::W], id),
         }
     }
+}
+
+// ---- the memo: a row re-encodes only the entries that changed (ENGINE.md 286.10) ------------------
+
+/// What an entry's tokens read beyond the entry itself (`history_token`, `write_departed_item`, `item_relations`
+/// in history mode) and the viewer's frame (a memo's `knower`, `me`, `db`): the identity the viewer sees
+/// (`Game::hist_def`: a world's deal), whether the departed spell's card is a copy (`Game::is_copy_obj`), and the owner of
+/// every object it writes (`hk::MINE`). The keys it writes are checked apart (`Slot::keys`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Desc {
+    def: Option<crate::ids::DefId>,
+    copy: bool,
+    /// Bit j: the j-th object written (`written_objs`) is the frame player's (the first 64).
+    owners: u64,
+    n: u32,
+}
+
+impl Desc {
+    /// An entry writing more than 64 objects is never reused (its owners are not all in `owners`).
+    fn reusable(&self) -> bool {
+        self.n <= 64
+    }
+}
+
+/// The objects whose owner (and key) entry `e`'s tokens write (`vis`: its departed item is shown): `obj`, `obj2`, and
+/// every object of the item (`Snap::objects`: its source, targets, event's objects, noted objects, the planeswalker it
+/// attacks).
+fn written_objs(e: &HistEv, vis: bool, mut f: impl FnMut(ObjRef)) {
+    for r in [e.obj, e.obj2].into_iter().flatten() {
+        f(r);
+    }
+    if let (Some(s), true) = (&e.snap, vis) {
+        for r in Snap::objects(&s.item) {
+            f(r);
+        }
+    }
+}
+
+fn desc_of(cx: &Cx, e: &HistEv) -> Desc {
+    let g = cx.g;
+    let def = g.hist_def(e, cx.knower);
+    let (mut owners, mut n) = (0u64, 0u32);
+    written_objs(e, def.is_some(), |r| {
+        if n < 64 && g.objs[r.idx.i()].owner == cx.me {
+            owners |= 1 << n;
+        }
+        n += 1;
+    });
+    let copy = match (&e.snap, def) {
+        (Some(s), Some(_)) => match s.item.kind {
+            crate::game::StackKind::Spell { card } => g.is_copy_obj(card),
+            crate::game::StackKind::Ability { .. } => false,
+        },
+        _ => false,
+    };
+    Desc { def, copy, owners, n }
+}
+
+/// The keys entry `e`'s tokens write, in a fixed order: each written object's (`written_objs`; none: `u32::MAX`), its
+/// item's, its departed item's items' (`Snap::items`).
+fn slot_keys(keys: &HistKeys, e: &HistEv, vis: bool, mut f: impl FnMut(u32)) {
+    written_objs(e, vis, |r| f(keys.obj(r).unwrap_or(u32::MAX)));
+    if e.item != 0 {
+        f(keys.item(e.item).unwrap_or(u32::MAX));
+    }
+    if let (Some(s), true) = (&e.snap, vis) {
+        for id in Snap::items(&s.item) {
+            f(keys.item(id).unwrap_or(u32::MAX));
+        }
+    }
+}
+
+/// A memoized token: its segment and its non-zero floats (column, value; a float is non-zero by its bits, so a -0.0
+/// is kept).
+struct Tok {
+    seg: u16,
+    col: Vec<u16>,
+    val: Vec<f32>,
+}
+
+/// A memo's entry at a place of the viewer's order: the entry (a copy: its departed item shared), what its tokens
+/// read beyond it (`Desc`), the keys they write (`slot_keys`) and its tokens (`history`, `history_items`,
+/// `history_relations`; a relation's slot is the row's count of relations before it, given when it is written).
+struct Slot {
+    at: usize,
+    ev: HistEv,
+    desc: Desc,
+    keys: Vec<u32>,
+    toks: Vec<Tok>,
+}
+
+/// One viewer's memo of one game's lineage (every clone of a game shares the history's full chunks: the first one
+/// names the lineage), as of the last row written through it: its slots are that row's entries in order, `keys` that
+/// order's keys (`HistKeys::of`) and `by_key` their `objs_by_key`, `chunks` that history's full chunks.
+struct Memo {
+    knower: PlayerId,
+    me: PlayerId,
+    db: usize,
+    chunks: Vec<Arc<[HistEv]>>,
+    slots: Vec<Slot>,
+    keys: HistKeys,
+    by_key: Vec<(u32, ObjRef)>,
+    used: u64,
+    raw: Vec<bool>,
+    /// A new entry's tokens are written here first (`capture`).
+    scratch: Option<TailBuf>,
+}
+
+/// What this thread's memos did (`history_memo_stats`): rows written through a memo, entries whose tokens were
+/// reused and entries written, rows whose order of the memo's places differed from the memo's (`hist_order` sorted a
+/// run otherwise: another world, another entry), rows whose keys were rebuilt from an earlier entry than the memo's
+/// last.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct MemoStats {
+    pub rows: u64,
+    pub reused: u64,
+    pub written: u64,
+    pub reordered: u64,
+    pub rekeyed: u64,
+}
+
+#[derive(Default)]
+struct Memos {
+    clock: u64,
+    v: Vec<Memo>,
+    stats: MemoStats,
+}
+
+/// A thread's memos at most (the oldest used goes first; a game no clone holds any more goes at the next new memo).
+const MEMO_CAP: usize = 64;
+
+thread_local! {
+    static MEMO_ON: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    static MEMOS: std::cell::RefCell<Memos> = std::cell::RefCell::new(Memos::default());
+}
+
+/// Write this thread's rows through the memo (`on`, the default) or every entry afresh (as before the memo: the same
+/// rows; the tests' and measurements' reference). The default is read once a thread from `MTGZ_HISTORY_MEMO` (`0`:
+/// off).
+pub fn set_history_memo(on: bool) {
+    MEMO_ON.with(|c| c.set(Some(on)));
+}
+
+/// This thread's memo counters since it began (`MemoStats`).
+pub fn history_memo_stats() -> MemoStats {
+    MEMOS.with(|m| m.borrow().stats)
+}
+
+/// Drop this thread's memos.
+pub fn clear_history_memo() {
+    MEMOS.with(|m| m.borrow_mut().v.clear());
+}
+
+fn memo_on() -> bool {
+    MEMO_ON.with(|c| match c.get() {
+        Some(on) => on,
+        None => {
+            let on = std::env::var("MTGZ_HISTORY_MEMO").map_or(true, |v| v.trim() != "0");
+            c.set(Some(on));
+            on
+        }
+    })
+}
+
+/// `f` on the memo of `cx`'s game lineage and viewer (a new one if none).
+fn with_memo<R>(cx: &Cx, f: impl FnOnce(&mut Memo, &mut MemoStats) -> R) -> R {
+    let root = &cx.g.history().chunks()[0];
+    let db = cx.g.db as *const crate::db::CardDb as usize;
+    MEMOS.with(|ms| {
+        let mut ms = ms.borrow_mut();
+        let ms = &mut *ms;
+        ms.clock += 1;
+        let found = ms.v.iter().position(|m| m.knower == cx.knower && m.me == cx.me && m.db == db && Arc::ptr_eq(&m.chunks[0], root));
+        let i = match found {
+            Some(i) => i,
+            None => {
+                let v = &mut ms.v;
+                // (a lineage no game holds any more: its first chunk is held by memos only)
+                let dead: Vec<bool> =
+                    v.iter().map(|m| Arc::strong_count(&m.chunks[0]) == v.iter().filter(|o| Arc::ptr_eq(&o.chunks[0], &m.chunks[0])).count()).collect();
+                let mut k = 0;
+                v.retain(|_| {
+                    k += 1;
+                    !dead[k - 1]
+                });
+                if v.len() >= MEMO_CAP {
+                    let j = (0..v.len()).min_by_key(|&j| v[j].used).expect("a memo");
+                    v.swap_remove(j);
+                }
+                v.push(Memo {
+                    knower: cx.knower,
+                    me: cx.me,
+                    db,
+                    chunks: vec![root.clone()],
+                    slots: Vec::new(),
+                    keys: HistKeys::default(),
+                    by_key: Vec::new(),
+                    used: 0,
+                    raw: Vec::new(),
+                    scratch: None,
+                });
+                v.len() - 1
+            }
+        };
+        ms.v[i].used = ms.clock;
+        f(&mut ms.v[i], &mut ms.stats)
+    })
+}
+
+/// The tokens written since token `t0` (its floats from `v0`), sparse.
+fn capture(tail: &TailBuf, t0: usize, v0: usize) -> Vec<Tok> {
+    let mut off = v0;
+    let mut out = Vec::with_capacity(tail.len() - t0);
+    for t in t0..tail.len() {
+        let seg = tail.seg()[t];
+        let w = tail.seg_info(seg).expect("a tail segment").width;
+        let x = &tail.val()[off..off + w];
+        let (mut col, mut val) = (Vec::new(), Vec::new());
+        for (c, &v) in x.iter().enumerate() {
+            if v.to_bits() != 0 {
+                col.push(c as u16);
+                val.push(v);
+            }
+        }
+        out.push(Tok { seg, col, val });
+        off += w;
+    }
+    out
+}
+
+/// `write_history` through memo `m` (ENGINE.md 286.10): every token as `write_history` writes it, but an entry's
+/// tokens are the memo's when they would be written identically. They are when
+///
+/// 1. the entry is the memo's at that place of the order: the same chunk (`Arc::ptr_eq`: the same memory, which no
+///    one changes) at the same index, or else equal in every field (`HistEv::same`) - the entry's own content;
+/// 2. what its tokens read of the game beyond the entry is the same (`Desc`: the identity the viewer sees in this
+///    world, the departed spell's copy flag, the owners of the objects it writes);
+/// 3. the keys it writes are the same: certainly for an entry before the first place whose keyed objects differ from
+///    the memo's (a key is the first place naming an object, so it is fixed by the places up to the entry's own),
+///    else compared (`Slot::keys`).
+///
+/// The viewer, its frame and the card database are the memo's (`with_memo`). The keys are kept from row to row and
+/// rebuilt from the first place whose keyed objects differ; the links are written afresh (they are live state).
+fn write_history_memo(cx: &Cx, tail: &mut TailBuf, sg: HistSegs, order: &[usize], m: &mut Memo, st: &mut MemoStats) {
+    let g = cx.g;
+    let h = g.history();
+    let kn = cx.knower;
+    let n = order.len();
+    let chunks = h.chunks();
+    let nk = chunks.len().min(m.chunks.len());
+    let same_chunk: Vec<bool> = (0..nk).map(|k| Arc::ptr_eq(&chunks[k], &m.chunks[k])).collect();
+    let old = m.slots.len().min(n);
+    // 1: which places hold the memo's entry; the first whose keyed objects differ
+    m.raw.clear();
+    let mut p_key = old;
+    let mut reordered = false;
+    for i in 0..old {
+        let at = order[i];
+        let s = &m.slots[i];
+        reordered |= s.at != at;
+        let e = h.get(at).expect("an entry");
+        let k = at / crate::history::CHUNK;
+        let same = (s.at == at && k < nk && same_chunk[k]) || s.ev.same(e);
+        m.raw.push(same);
+        if !same && p_key == old {
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            keyed_of(g, kn, &s.ev, |x| a.push(x));
+            keyed_of(g, kn, e, |x| b.push(x));
+            if a != b {
+                p_key = i;
+            }
+        }
+    }
+    // the keys: back to the places before `p_key`, then each later entry's
+    let keys_n = m.slots.len();
+    if p_key < keys_n {
+        st.rekeyed += (p_key < old) as u64;
+        m.keys.truncate(p_key as u32);
+        let cut = m.by_key.partition_point(|x| (x.0 as usize) < p_key);
+        m.by_key.truncate(cut);
+    }
+    let mut new: Vec<(u64, ObjRef)> = Vec::new();
+    for (i, &at) in order.iter().enumerate().skip(p_key.min(keys_n)) {
+        let e = h.get(at).expect("an entry");
+        let keys = &mut m.keys;
+        keyed_of(g, kn, e, |x| {
+            if keys.add(x, i as u32) {
+                if let Ok(r) = x {
+                    new.push((obj_word(r), r));
+                }
+            }
+        });
+        new.sort_by_key(|x| x.0);
+        m.by_key.extend(new.drain(..).map(|(_, r)| (i as u32, r)));
+    }
+    // 2: the links (afresh: live state), first - their segment is the first of the four, so the row's tokens come in
+    // (segment, slot) order and `TailBuf::seal` moves nothing
+    write_links(cx, &m.keys, &m.by_key, n, tail, sg.links);
+    // 3: each entry's tokens, the memo's or written afresh (as `write_history` writes them; a relation's slot is given
+    // below)
+    cx.set_hist(Some(std::mem::take(&mut m.keys)));
+    let mut scratch = m.scratch.take().unwrap_or_else(|| TailBuf::new(tail.segs()));
+    {
+        let kb = cx.hist_keys();
+        let keys = kb.as_ref().expect("the keys");
+        for (i, &at) in order.iter().enumerate() {
+            let e = h.get(at).expect("an entry");
+            let d = desc_of(cx, e);
+            let vis = d.def.is_some();
+            if i < old
+                && m.raw[i]
+                && d.reusable()
+                && m.slots[i].desc == d
+                && (i < p_key || {
+                    let (mut j, mut ok) = (0usize, true);
+                    let ks = &m.slots[i].keys;
+                    slot_keys(keys, e, vis, |k| {
+                        ok &= ks.get(j) == Some(&k);
+                        j += 1;
+                    });
+                    ok && j == ks.len()
+                })
+            {
+                m.slots[i].at = at;
+                st.reused += 1;
+                continue;
+            }
+            scratch.clear();
+            let mut k0 = 0u32;
+            history_token(cx, keys, e, scratch.token(sg.history, i as u32));
+            if let (Some(s), true) = (&e.snap, vis) {
+                g.write_departed_item(cx, s.def, &s.item, scratch.token(sg.items, i as u32));
+                super::tail_encode::item_relations(cx, &s.item, None, &mut scratch, sg.relations, &mut k0, Some((hr::ENTRY, i, 32)));
+            }
+            let mut ks = Vec::new();
+            slot_keys(keys, e, vis, |k| ks.push(k));
+            let slot = Slot { at, ev: e.clone(), desc: d, keys: ks, toks: capture(&scratch, 0, 0) };
+            if i < m.slots.len() {
+                m.slots[i] = slot;
+            } else {
+                m.slots.push(slot);
+            }
+            st.written += 1;
+        }
+    }
+    m.scratch = Some(scratch);
+    m.slots.truncate(n);
+    m.keys = cx.set_hist(None).expect("the keys");
+    // 4: the tokens, a segment at a time (a relation's slot: the relations before it in the row)
+    let mut kr = 0u32;
+    for seg in [sg.history, sg.items, sg.relations] {
+        for (i, s) in m.slots.iter().enumerate() {
+            for t in s.toks.iter().filter(|t| t.seg == seg) {
+                let slot = if seg == sg.relations {
+                    kr += 1;
+                    kr - 1
+                } else {
+                    i as u32
+                };
+                // (its non-zeros as they are: a sparse segment's token is kept so, no dense slice - zero-core
+                // docs/az.md 88.6)
+                tail.token_sparse(seg, slot, &t.col, &t.val);
+            }
+        }
+    }
+    m.chunks.truncate(chunks.len());
+    for (k, c) in chunks.iter().enumerate() {
+        if k == m.chunks.len() {
+            m.chunks.push(c.clone());
+        } else if !Arc::ptr_eq(&m.chunks[k], c) {
+            m.chunks[k] = c.clone();
+        }
+    }
+    st.rows += 1;
+    st.reordered += reordered as u64;
 }
 
 // ---- the public view (`Game::view_of`) of the history ------------------------------------------
@@ -479,34 +902,36 @@ pub(crate) fn hist_order(g: &Game, viewer: PlayerId) -> Vec<usize> {
     let alike = |a: &HistEv, b: &HistEv| {
         (a.kind, a.how, a.turn, a.step, a.player, a.player2, a.from, a.to) == (b.kind, b.how, b.turn, b.step, b.player, b.player2, b.from, b.to)
     };
-    let mut i = 0;
-    while i < n {
-        let e = h.get(i).expect("an entry");
-        let mut j = i + 1;
-        if batched(e) {
-            while j < n && h.get(j).is_some_and(|f| batched(f) && alike(e, f)) {
-                j += 1;
-            }
-        }
+    // (a run: consecutive batched entries alike - `alike` is an equality, so each alike its predecessor - sorted)
+    let sort_run = |order: &mut [usize], i: usize, j: usize| {
         if j - i > 1 {
-            let mut keyed: Vec<(Vec<u64>, usize)> = (i..j).map(|k| (entry_key(g, viewer, h.get(k).expect("an entry")), k)).collect();
+            let mut keyed: Vec<([u64; 7], usize)> = (i..j).map(|k| (entry_key(g, viewer, h.get(k).expect("an entry")), k)).collect();
             keyed.sort();
             for (p, (_, k)) in keyed.into_iter().enumerate() {
                 order[i + p] = k;
             }
         }
-        i = j;
+    };
+    let mut i = 0;
+    let mut prev: Option<&HistEv> = None;
+    for (j, e) in h.iter().enumerate() {
+        if !prev.is_some_and(|p| batched(p) && batched(e) && alike(p, e)) {
+            sort_run(&mut order, i, j);
+            i = j;
+        }
+        prev = Some(e);
     }
+    sort_run(&mut order, i, n);
     order
 }
 
 /// What `viewer` sees of an entry of a run (`hist_order`), from the entry alone (ENGINE.md 286.2): its identity where
 /// known and who knew it, the library place, the amount, which objects it names and whose (their keys follow the
 /// order, so they are not part of it).
-fn entry_key(g: &Game, viewer: PlayerId, e: &HistEv) -> Vec<u64> {
+fn entry_key(g: &Game, viewer: PlayerId, e: &HistEv) -> [u64; 7] {
     let r = |x: Option<ObjRef>| x.map_or(u64::MAX, |r| g.objs[r.idx.i()].owner as u64);
     let d = g.hist_def(e, viewer).map_or(u64::MAX, |d| d as u64);
-    vec![d, g.hist_known(e, viewer) as u64, e.place.map_or(u64::MAX, |p| p as u64), e.amount as u64, r(e.obj), r(e.obj2), e.item as u64]
+    [d, g.hist_known(e, viewer) as u64, e.place.map_or(u64::MAX, |p| p as u64), e.amount as u64, r(e.obj), r(e.obj2), e.item as u64]
 }
 
 /// Is the zone one whose objects the history may name (module docs of `crate::history`)?

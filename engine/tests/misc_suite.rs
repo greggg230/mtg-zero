@@ -18,6 +18,8 @@ mod build;
 mod constructed;
 #[path = "constructed_bo3.rs"]
 mod constructed_bo3;
+#[path = "history_memo.rs"]
+mod history_memo;
 #[path = "dealt_around.rs"]
 mod dealt_around;
 #[path = "thompson_plans.rs"]

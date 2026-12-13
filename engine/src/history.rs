@@ -160,6 +160,38 @@ pub struct HistEv {
     pub snap: Option<Arc<Snap>>,
 }
 
+impl HistEv {
+    /// Equal in every field, the departed item the same snapshot (`Arc::ptr_eq`): the encoding's memo reuses an
+    /// entry's tokens only for such an entry (`history_encode`, ENGINE.md 286.10). (Destructured: a new field is a
+    /// compile error here.)
+    pub(crate) fn same(&self, o: &HistEv) -> bool {
+        let HistEv { kind, how, turn, step, active, player, player2, card, def, known, obj, obj2, from, to, place, amount, counter, item, snap } = self;
+        *kind == o.kind
+            && *how == o.how
+            && *turn == o.turn
+            && *step == o.step
+            && *active == o.active
+            && *player == o.player
+            && *player2 == o.player2
+            && *card == o.card
+            && *def == o.def
+            && *known == o.known
+            && *obj == o.obj
+            && *obj2 == o.obj2
+            && *from == o.from
+            && *to == o.to
+            && *place == o.place
+            && *amount == o.amount
+            && *counter == o.counter
+            && *item == o.item
+            && match (snap, &o.snap) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+    }
+}
+
 /// A `StackLeave` entry's item as it left (ENGINE.md 286.2).
 #[derive(Clone, Debug)]
 pub struct Snap {
@@ -197,7 +229,8 @@ impl Snap {
     }
 }
 
-const CHUNK: usize = 16;
+/// Entries a chunk (`HistLog`).
+pub(crate) const CHUNK: usize = 16;
 
 /// The history: full chunks shared between clones, then the last partial chunk.
 #[derive(Clone, Default, Debug)]
@@ -225,6 +258,12 @@ impl HistLog {
 
     pub fn iter(&self) -> impl Iterator<Item = &HistEv> {
         self.full.iter().flat_map(|c| c.iter()).chain(self.cur.iter())
+    }
+
+    /// The full chunks, each shared by every clone made after it filled (`CHUNK` entries each): the encoding's memo
+    /// tells a game's lineage and its unchanged entries by them (`history_encode`, ENGINE.md 286.10).
+    pub(crate) fn chunks(&self) -> &[Arc<[HistEv]>] {
+        &self.full
     }
 
     pub fn get(&self, i: usize) -> Option<&HistEv> {
@@ -425,7 +464,8 @@ impl Game {
             e.card = Some(card);
             e.known = self.hist_spell_known(card);
         }
-        let mut hidden: Vec<ObjRef> = Snap::objects(item).filter(|&r| self.live(r) && !crate::az::history_encode::public_zone(self.objs[r.idx.i()].zone)).collect();
+        let mut hidden: Vec<ObjRef> =
+            Snap::objects(item).filter(|&r| self.live(r) && !crate::az::history_encode::public_zone(self.objs[r.idx.i()].zone)).collect();
         hidden.sort_by_key(|r| (r.idx.i(), r.inc));
         hidden.dedup();
         e.snap = Some(Arc::new(Snap { def, item: item.clone(), hidden }));

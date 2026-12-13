@@ -41,8 +41,9 @@ impl SearchGame for MtgV9Az {
     const MAX_PLAYERS: usize = <MtgAz as SearchGame>::MAX_PLAYERS;
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
     const TAILS: &'static [TailSeg] = &tail_encode::TAILS_V9;
-    // (the history's prefix segments, zero-core docs/az.md 88: a seat's rows hold them append-only - one store per seat)
-    const PREFIX_SEGS: &'static [u16] = &[tail_encode::seg::HISTORY, tail_encode::seg::HISTORY_ITEMS, tail_encode::seg::HISTORY_RELATIONS];
+    // (the history's prefix segments, zero-core docs/az.md 88: one store per seat and game, rows take runs of its lists -
+    // the links change token by token, the entries' three only grow)
+    const PREFIX_SEGS: &'static [u16] = &[tail_encode::seg::HISTORY_LINKS, tail_encode::seg::HISTORY, tail_encode::seg::HISTORY_ITEMS, tail_encode::seg::HISTORY_RELATIONS];
     const OPTION_POINTERS: bool = true;
     const MAX_ROW_TOKENS: usize = tail_encode::MAX_ROW_TOKENS_HISTORY;
     const HEAD_TOKENS: usize = tail_encode::HEAD_TOKENS;

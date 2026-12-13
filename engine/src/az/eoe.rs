@@ -82,8 +82,8 @@ impl<const H: bool> SearchGame for MtgEoeAzL<H> {
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
     // (The EoE layout 7: the history's tail segments, ENGINE.md 285; layout 6 has none.)
     const TAILS: &'static [TailSeg] = if H { &tail_encode::TAILS_EOE7 } else { &[] };
-    // (the history's prefix segments, zero-core docs/az.md 88: history, history_items, history_relations)
-    const PREFIX_SEGS: &'static [u16] = if H { &[super::encode::EOE_HISTORY + 1, super::encode::EOE_HISTORY + 2, super::encode::EOE_HISTORY + 3] } else { &[] };
+    // (the history's prefix segments, zero-core docs/az.md 88: history_links, history, history_items, history_relations)
+    const PREFIX_SEGS: &'static [u16] = if H { &[super::encode::EOE_HISTORY, super::encode::EOE_HISTORY + 1, super::encode::EOE_HISTORY + 2, super::encode::EOE_HISTORY + 3] } else { &[] };
     const MAX_ROW_TOKENS: usize = if H { tail_encode::MAX_ROW_TOKENS_HISTORY } else { usize::MAX };
     const HEAD_TOKENS: usize = if H { tail_encode::HEAD_TOKENS } else { 0 };
 

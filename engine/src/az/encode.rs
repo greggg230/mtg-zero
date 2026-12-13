@@ -3633,8 +3633,9 @@ fn layout_json_lay(db: &'static CardDb, v8: bool, hist: bool) -> String {
     if hist {
         // The game history (ENGINE.md 285, 286): tail-only memory segments after every other (layout v9: v8's; the
         // EoE layout 7: layout 6's head segments, its first tail segments), read by the blocks' cross-attention
-        // (zero-core docs/az.md 88). The entries' three are prefix segments: a token is written from its entry alone,
-        // so a seat's rows share them (the shards store them once a game).
+        // (zero-core docs/az.md 88). All four are prefix segments (a seat's store keeps each distinct token once a
+        // game, rows take runs of it): the entries' three only grow (a token is written from its entry alone), the
+        // links change token by token (the "now" token every row, an object's when it changes; the rest repeat).
         use super::history_encode as he;
         let segh = |name: &str, width: usize, present: usize, prefix: bool| {
             let mut s = json!({"name": name, "offset": null, "count": 0, "width": width, "present": present,
@@ -3644,7 +3645,7 @@ fn layout_json_lay(db: &'static CardDb, v8: bool, hist: bool) -> String {
             }
             s
         };
-        segments.push(segh("history_links", he::HL_W, CODE + he::hl::PRESENT, false));
+        segments.push(segh("history_links", he::HL_W, CODE + he::hl::PRESENT, true));
         segments.push(segh("history", he::HS_W, CODE + he::hs::PRESENT, true));
         segments.push(segh("history_items", he::HI_W, CODE, true));
         segments.push(segh("history_relations", he::HR_W, CODE + te::sr::PRESENT, true));

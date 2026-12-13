@@ -775,7 +775,8 @@ fn driver_digest_of<G: SearchGame>() {
         h.i64s(&b.t_off);
         h.slice(&b.t_seg[..]);
         h.slice(&b.t_slot[..]);
-        h.f32s(&b.t_val);
+        // (every token's floats dense: the sparse tokens' too, zero-core docs/az.md 88.6)
+        h.f32s(&b.dense_t_val());
         h.i64s(&b.ov_off);
         h.i32s(&b.ov_opt);
         h.i64s(&b.ov_tok);
