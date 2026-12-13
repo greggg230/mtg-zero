@@ -229,6 +229,9 @@ def one(seed, spec, games, threads, sims, conc, preset, stall, run_config=None):
     steps = c['max_steps'] * (3 if spec_obj.get('format') == 'bo3' else 1)
     drv = G.Driver(game, [[seat, seat]] * games, spec=json.dumps(spec_obj), concurrency=conc,
                    seed=seed, threads=threads, groups=c['groups'], record=True, max_steps=steps)
+    # (the uniform evaluator reads no tail token: the batches leave them out rather than make the history's tokens
+    # dense on this thread - zero-core docs/search.md 2.23, docs/ENGINE.md 287.16)
+    drv.set_batch_tails(False)
     t0 = time.time()
     last = [time.time()]
 
