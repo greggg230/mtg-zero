@@ -51460,3 +51460,22 @@ about 1 ms on the device.
 
 **Re-enabling the evaluations.** With this pin and ZERO_TOKEN_GRAPHS=1 in the run's environment, the deck-choice and
 real-decks evaluations cost about a fifth of their eager time. That is still about 3-4 times eoe3's.
+
+### 287.19 The run's local self-play through the driver's memory index (zero-core 79700c2, branch `perf/mem-index`, 2026-12-13)
+
+**Why.** eoe4 ran ~55-60 min an iteration (eoe3: ~5-10) at ~2,500 games/h against eoe3's ~15,000. eoe3's pace came
+mostly from the trainer's own self-play on the desktop's GPU (~23,000 games/h while it ran, ~45,700 leaves/s); eoe4's
+did ~390 games/h (~730 leaves/s, ~443 ms a 384-row batch). Sampled on the live run: 83% of its time in
+`memkv.MemoryKVCache.prepare`, which with 1,152 games at once emptied its 256 MB cache at every batch (hit rate ~40%)
+and hashed / compared ~100k dense tokens of ~400 floats a batch in numpy; the driver made them dense first.
+
+**What.** zero-core az.md 88.9: with env `ZERO_MEM_INDEX=1` the driver keys the memory tokens from their non-zeros
+(the farm worker's exact keys) and hands the evaluator entry ids plus the tokens it does not hold yet; the evaluator
+keeps a pool by id. Opt-in, no engine or worker change: digests and farm compatibility as at c54b4678 (the farm keeps
+c54b4678's release).
+
+**Exact.** Bit for bit: zero-core's test; EoE lock-step drivers (600 batches, 2.2M memory tokens equal; with a tiny
+budget and skipped commits too); the eoe4 network's answers on CPU and through the CUDA graphs identical (max |d| 0.0).
+
+**Measured** (CPU, a recorded 384-row eoe4 batch): `prepare` 561 ms -> 21 ms; batch hand-over 7x faster. The run's
+own numbers after the switch: see the run's log (`iter N selfplay:` `games_per_h`, `timing`).
