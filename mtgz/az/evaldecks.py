@@ -29,6 +29,7 @@ def eval_spec(spec):
     if isinstance(dc, dict):
         dc.pop('pair_floor', None)
         dc.pop('card_floor', None)      # (docs/ENGINE.md 285: the card floor too)
+        dc.pop('pool_colors', None)     # (docs/ENGINE.md 288: pools drawn for their colours too)
     # (sideboarding by a choice table is a self-play setting, docs/ENGINE.md 168.3, 223: evaluation measures the
     # network's own sideboarding)
     s.pop('sideboard_table', None)

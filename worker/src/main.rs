@@ -63,6 +63,7 @@ static PACKAGE_SETTINGS: zero_worker::classify::PackageSettings = &[
     ("matchup_explore", "trainer", "the share of table-seat matches playing a Thompson-sampled member plan (ENGINE.md 274): the retrain writes the member plans into the table, which reaches self-play through the spec"),
     ("forced_find_schedule", "trainer", "the forced find's p per iteration (ENGINE.md 180): the selfplay_specs hook writes it into the self-play spec, which remote self-play follows per iteration (zero-core docs/az.md 52); the worker plays the spec's forced_find"),
     ("dealt_decks_schedule", "trainer", "the dealt share's p per iteration (ENGINE.md 276): the selfplay_specs hook writes it into the self-play spec, which remote self-play follows per iteration (zero-core docs/az.md 52); the worker plays the spec's dealt_decks"),
+    ("league_pool_colors", "python_only", "a colour-pair specialist's pools (ENGINE.md 288): a spec per seat of the league's games, which a worker does not play"),
 ];
 
 static WORKER: zero_worker::Worker = zero_worker::Worker {

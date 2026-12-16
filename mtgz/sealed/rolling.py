@@ -134,7 +134,9 @@ def selfplay_remotes(run, cfg):
 def selfplay_spec(R, it):
     """zero-core's `selfplay_specs` hook (module docs): the spec of iteration `it`'s self-play, or None (the run's)."""
     from . import scorer as S
+    from . import specialist
     c = R.cfg
+    specialist.check(c)                            # (docs/ENGINE.md 288: a specialist's setting needs the league)
     dc = deck_choice_of(c['spec'])
     every = int(c.get('evaluator_every', 0) or 0)
     if dc is None:

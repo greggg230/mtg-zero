@@ -51479,3 +51479,76 @@ budget and skipped commits too); the eoe4 network's answers on CPU and through t
 
 **Measured** (CPU, a recorded 384-row eoe4 batch): `prepare` 561 ms -> 21 ms; batch hand-over 7x faster. The run's
 own numbers after the switch: see the run's log (`iter N selfplay:` `games_per_h`, `timing`).
+
+## 288. A colour pair's natural decks: a seat's pools drawn until the evaluator's best build has the colours (`sealed.deck_choice.pool_colors`; the specialist runs; branch `feat/sealed-pool-colors`, 2026-12-15)
+
+### 288.1 Why
+
+A specialist run trains the network on one colour pair's decks against the whole field, to measure what the one
+general network gives up by playing every pair. Its decks must be the pair's natural ones: the decks a player with the
+deck evaluator would really build. Forcing the pair onto a pool that wants other colours (the colour floor's pair seats,
+282) makes worse and different decks than the pair has when it is chosen. So the pool is drawn again, not the deck bent.
+
+### 288.2 The key
+
+* `"deck_choice": {..., "by": "evaluator", "pool_colors": ["WG", null]}`: per seat a main colour set, or null. One or
+  two letters of WUBRG in any order; `"!WG"` every other set. A splash is not a main colour (101.2), so G+W splashing
+  red is a `WG` deck. Off (absent or both null): nothing is drawn and `to_json` writes no key, so every spec, digest and
+  run is unchanged.
+* **The draw** (`SealedSpec::pool_draw`). Draw t = 0, 1, ... generates the pool and the K candidates of the seed
+  `draw_seed(seed, p, t)`: the game's own seed for t = 0, else a hash of the game's seed, the seat and t. The first pool
+  whose best candidate by the evaluator has the colours is the seat's. The seat plays that candidate (`how.mode`
+  `"chosen"`). It never explores and is never a pair or card seat: its pick is the evaluator's own, always.
+* **Deterministic.** The draws are a pure function of the game's seed, the seat and the spec, so the game log, the game
+  records and every replay rebuild the game. `how.pool_seed` is the drawn pool's.
+* **The other seat** has the pool, deck, mode and draws it has without the key.
+* **The cap.** `MAX_POOL_DRAWS` = 20,000 pools without one is an error that names the evaluator and the colours; the
+  game is refused and never played with another deck. The rarest pair measured (UR, 0.27%) misses the cap with chance
+  e^-54 a game, so reaching it means a colour set the evaluator never picks.
+* **Refused when parsed:** a choice not made by an evaluator, a temperature above 0, a seat that does not choose (`seats`),
+  a seat whose pool is given (`sealed.p0` / `p1`), and anything that is not one or two distinct colours.
+* **Evaluation** drops the key, like the floors (282.5, 285.2): `MtgSpec::eval_json`, `evaldecks.eval_spec`. An
+  evaluation of a pair's decks gives the key to its driver itself.
+
+### 288.3 What the players are told: nothing
+
+No row, belief or world knows of the key. The opponent models the seat as any field seat: the hidden decklists' prior
+(`SealedPrior`) has no input from the deck choice (277.7), and the drawn decks are decks the field plays too, so they
+are in its support. The test `a_first_pool_that_fits_is_the_game_without_the_key` compares every encoded row and
+determinized world of such a game with the plain spec's, bit for bit. Both networks meet each other's decks with the
+field's prior although the pair's share is higher than the field's: a network can learn that its own run's games hold
+more of a pair, never read it from the spec.
+
+### 288.4 How often, and what it costs
+
+eoe4's evaluator v0064 over 20,000 pools (arena collation, K 32, no floors), the best build's main colours:
+
+| WG | BG | RG | WB | UG | BR | WR | WU | UB | UR | one colour |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 36.0% | 19.3% | 16.1% | 13.7% | 5.0% | 4.4% | 3.8% | 0.8% | 0.6% | 0.3% | 0.06% |
+
+A draw (pool, 32 builds, 32 scores) costs about 2.5 ms of one thread, measured through `sealed_candidates` with its
+JSON: 7 ms a game for WG, 50 ms for UG, 0.9 s for UR. A bank of accepted pools is not needed, so a run's pools
+practically never repeat.
+
+### 288.5 A specialist run
+
+* The run setting **`league_pool_colors`** (`''` = off; `mtgz.sealed.specialist`) gives the key to the **learner's seat
+  of the league's games** through zero-core's `league_specs` hook (its docs/az.md 14.8, search.md 2.24): the league
+  alternates the learner's seat, so the pair's decks sit in each seat in half of the games. The opponent keeps its own
+  pool and the spec's normal choice, floors included.
+* A specialist: `--selfplay-league 1 --selfplay-league-fixed general=<checkpoint>` (zero-core docs/az.md 14.7: the one
+  frozen opponent of every game) with `--league-pool-colors WG`. Only the learner's decisions are recorded, about half
+  the samples per game of a mirror run. `evaluator_every 0` keeps the spec's evaluator, so the decks stay the same
+  kind while the pilot learns.
+* Without a league the setting would do nothing, and is refused (`rolling.selfplay_spec`).
+* **This machine's rolling self-play only.** No remote or farm worker plays a league or a spec per seat. The setting's
+  class is `python_only`, so a worker refuses the run, and zero-core refuses the run at its start if its self-play has a
+  remote.
+
+### 288.6 Tests
+
+`engine/tests/deck_scorer.rs` (the key; every pool passed over and the one played recomputed, with the floors on; the
+other seat; the prior; rows and worlds; the cap; the evaluation spec; the game log's replay), `tests/test_pool_colors.py`
+(the bindings, the game log's `--check`, the hook and its refusals), and the fuzz `FUZZ_DECK_CHOICE_POOL_COLORS=WG` (with
+`FUZZ_DECK_CHOICE_BY`): one seat's deck of every game is the evaluator's pick, of those colours.

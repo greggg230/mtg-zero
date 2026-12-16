@@ -49,6 +49,7 @@ from .publish import DELVER_PUBLISH, META3_PUBLISH
 from .yardsticks import DELVER_YARDSTICKS
 from ..sealed.games import REMOTE_EVAL_LOG
 from ..sealed.rolling import SETTINGS as ROLLING_SETTINGS
+from ..sealed.specialist import SETTINGS as SPECIALIST_SETTINGS
 from .matchup import SETTINGS as MATCHUP_SETTINGS
 from .dealt_schedule import SETTINGS as DEALT_SCHEDULE_SETTINGS
 from .forced_find import SETTINGS as FORCED_FIND_SETTINGS, with_forced_find
@@ -549,6 +550,8 @@ assert not set(MATCHUP_SETTINGS) & (set(ROLLING_SETTINGS) | set(REAL_DECKS_SETTI
 assert not set(FORCED_FIND_SETTINGS) & (set(ROLLING_SETTINGS) | set(REAL_DECKS_SETTINGS) | set(MATCHUP_SETTINGS)), 'two features declare one setting'
 assert not set(DEALT_SCHEDULE_SETTINGS) & (set(ROLLING_SETTINGS) | set(REAL_DECKS_SETTINGS) | set(MATCHUP_SETTINGS)
                                         | set(FORCED_FIND_SETTINGS)), 'two features declare one setting'
+assert not set(SPECIALIST_SETTINGS) & (set(ROLLING_SETTINGS) | set(REAL_DECKS_SETTINGS) | set(MATCHUP_SETTINGS)
+                                       | set(FORCED_FIND_SETTINGS) | set(DEALT_SCHEDULE_SETTINGS)), 'two features declare one setting'
 
 # How the native farm worker treats each of the package's own settings (zero-core GamePackage.setting_classes, its
 # docs/az.md 61; docs/ENGINE.md 196): the trainer declares these classes with a run's settings to a worker build that
@@ -563,6 +566,8 @@ SETTING_CLASSES = dict(
     {k: 'trainer' for k in ROLLING_SETTINGS if k.startswith('evaluator_')}, deckchoice_eval_games='trainer',
     **{k: 'trainer' for k in REAL_DECKS_SETTINGS}, **{k: 'trainer' for k in MATCHUP_SETTINGS},
     **{k: 'trainer' for k in FORCED_FIND_SETTINGS}, **{k: 'trainer' for k in DEALT_SCHEDULE_SETTINGS},
+    # a colour-pair specialist's pools (docs/ENGINE.md 288): a spec per seat of the league, which no worker plays yet
+    **{k: 'python_only' for k in SPECIALIST_SETTINGS},
     publish='trainer', yardsticks='trainer')
 
 # Every Rust input of the engine (tools/zcache.py's RUST_PATHS; tests/test_gamedb.py keeps them equal): with zero-core's
@@ -626,7 +631,7 @@ PACKAGE = register(GamePackage(
     # (docs/ENGINE.md 180, mtgz.az.forced_find: forced_find_schedule {} = off), through the same hook after it; and the
     # dealt share's schedule (docs/ENGINE.md 276, mtgz.az.dealt_schedule: dealt_decks_schedule {} = off), between them
     settings=dict(ROLLING_SETTINGS, **REAL_DECKS_SETTINGS, **MATCHUP_SETTINGS, **FORCED_FIND_SETTINGS,
-                  **DEALT_SCHEDULE_SETTINGS, publish={}, yardsticks={}),
+                  **DEALT_SCHEDULE_SETTINGS, **SPECIALIST_SETTINGS, publish={}, yardsticks={}),
     setting_classes=SETTING_CLASSES,
     companion='mtgz.az.companions:companion', on_fork='mtgz.az.publish:on_fork',
     # the published farm build of this checkout's commit (docs/ENGINE.md 218, zero-core docs/az.md 70): a run whose
@@ -642,6 +647,8 @@ PACKAGE = register(GamePackage(
     selfplay_specs={'mtg_eoe': 'mtgz.sealed.rolling:selfplay_spec', 'mtg_eoe_v6': 'mtgz.sealed.rolling:selfplay_spec',
                     'mtg': 'mtgz.az.decklists:selfplay_spec', 'mtg_v8': 'mtgz.az.decklists:selfplay_spec',
                     'mtg_v7': 'mtgz.az.decklists:selfplay_spec'},
+    # a colour-pair specialist (docs/ENGINE.md 288, zero-core docs/az.md 14.8): league_pool_colors '' = off
+    league_specs={'mtg_eoe': 'mtgz.sealed.specialist:league_spec', 'mtg_eoe_v6': 'mtgz.sealed.specialist:league_spec'},
     # a multi-source distillation's row selector (zero-core docs/az.md 76, docs/ENGINE.md 239.1): a metagame run's
     # rows by the acting player's deck and the pairing ({"actor"}, {"pairing"}, {"not_pairing"}), read exactly from
     # each row's bags (mtgz.az.rowselect)

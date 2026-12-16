@@ -1142,6 +1142,8 @@ impl MtgSpec {
             dc.remove("pair_floor");
             // (so is the card floor, ENGINE.md 285)
             dc.remove("card_floor");
+            // (and pools drawn for their colours, ENGINE.md 288)
+            dc.remove("pool_colors");
         }
         Ok(v.to_string())
     }

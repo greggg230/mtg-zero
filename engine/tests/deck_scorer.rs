@@ -308,6 +308,8 @@ fn the_game_log_records_the_evaluator_and_replays() {
     // (ENGINE.md 285: the card floor's card seats - mode "card", the target named, a forced build's candidate K.. -
     // replayed from the spec line, whose counts are part of it)
     the_game_log_of(r#", "pair_floor": 0.2, "card_floor": {"share": 0.9, "target": 0.6, "counts": {"Cerebral Download": [0, 50], "Lotus Field": [9, 10]}}"#, 12, 0, 4);
+    // (ENGINE.md 288: a seat whose pool is drawn for its colours replays from the spec line and the seed)
+    the_game_log_of(&format!(r#", "pair_floor": 0.3, "pool_colors": [null, "{}"]"#, rare_pair()), 6, 0, 0);
 }
 
 fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
@@ -1028,4 +1030,171 @@ fn the_evaluation_spec_drops_the_card_floor() {
     assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
     let ev = MtgSpec::parse(&MtgSpec::eval_json(&json(&on)).unwrap()).unwrap();
     assert!(ev.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().card_floor.is_none());
+}
+
+// ---- Pools of a colour pair (ENGINE.md 288) ----
+
+/// The main colours (letters, two) the test evaluator picks in a few of its pools: at least 2 of 200, the rarest such.
+fn rare_pair() -> String {
+    let s = choice_spec("set", 8, 0.0, "");
+    let sl = s.sealed.as_deref().unwrap();
+    let e = sl.deck_choice.as_ref().unwrap().evaluator().unwrap();
+    let mut n = std::collections::BTreeMap::new();
+    for seed in 0..200u64 {
+        let (cands, _) = sl.candidates(seed, 0).unwrap().unwrap();
+        let decks: Vec<&[u16]> = cands.iter().map(|c| &c.deck[..]).collect();
+        *n.entry(cands[e.choose(&decks, seed, 0).unwrap().0 as usize].colors).or_insert(0u32) += 1;
+    }
+    let (m, _) = n.into_iter().filter(|(m, k)| m.count_ones() == 2 && *k >= 2).min_by_key(|&(m, k)| (k, m)).unwrap();
+    builder::letters(m)
+}
+
+#[test]
+fn the_pool_colors_key_parses_and_refuses() {
+    for (given, text) in [("WG", "WG"), ("GW", "WG"), ("!GU", "!UG"), ("R", "R")] {
+        let s = choice_spec("set", 8, 0.1, &format!(r#", "pool_colors": [null, "{given}"]"#));
+        let j = s.sealed.as_deref().unwrap().to_json();
+        let v: serde_json::Value = serde_json::from_str(&j.to_string()).unwrap();
+        assert_eq!(v["deck_choice"]["pool_colors"], serde_json::json!([null, text]));
+        assert_eq!(SealedSpec::parse(&v).unwrap().to_json().to_string(), j.to_string(), "the round trip");
+    }
+    // off: not in the JSON
+    let on_null = choice_spec("set", 8, 0.1, r#", "pool_colors": [null, null]"#).sealed.unwrap().to_json().to_string();
+    assert_eq!(on_null, choice_spec("set", 8, 0.1, "").sealed.unwrap().to_json().to_string());
+    assert!(!on_null.contains("pool_colors"));
+    let bad = |dc: &str, rest: &str, msg: &str| {
+        let e = MtgSpec::parse(&format!(r#"{{"sealed": {{"set": "eoe", "collation": "paper"{rest}, "deck_choice": {dc}}}}}"#)).unwrap_err();
+        assert!(e.contains("pool_colors") && e.contains(msg), "{e}");
+    };
+    let ev = |x: &str| format!(r#"{{"k": 8, "by": "evaluator", "evaluator": "{}", "pool_colors": {x}}}"#, data("scorer_set.json"));
+    for (x, msg) in [(r#""WG""#, "list of two"), (r#"["WG"]"#, "list of two"), (r#"["WX", null]"#, "letters of WUBRG"), (r#"["WW", null]"#, "twice"), (r#"["", null]"#, "one or two"), (r#"["WUG", null]"#, "one or two"), (r#"["!", null]"#, "one or two"), (r#"[3, null]"#, "not colours")] {
+        bad(&ev(x), "", msg);
+    }
+    bad(r#"{"k": 8, "pool_colors": ["WG", null]}"#, "", "by an evaluator's");
+    bad(&ev(r#"["WG", null], "temperature": 0.5"#), "", "temperature 0");
+    bad(&ev(r#"["WG", null], "seats": [1]"#), "", "seat 0 does not choose");
+}
+
+#[test]
+fn a_seats_pool_is_drawn_until_the_evaluators_pick_has_the_colours() {
+    let c = rare_pair();
+    let mask = sealed::PoolColors::parse(&c).unwrap().mask;
+    let floors = r#", "pair_floor": 0.3, "card_floor": {"share": 0.3, "counts": {}}"#;
+    let off = choice_spec("set", 8, 0.2, floors);
+    let slo = off.sealed.as_deref().unwrap();
+    for not in [false, true] {
+        let want = format!("{}{c}", if not { "!" } else { "" });
+        let on = choice_spec("set", 8, 0.2, &format!(r#"{floors}, "pool_colors": ["{want}", null]"#));
+        let sl = on.sealed.as_deref().unwrap();
+        let dc = sl.deck_choice.as_ref().unwrap();
+        let e = dc.evaluator().unwrap();
+        // the pick of one pool, recomputed: the first best score
+        let best = |seed: u64, g: u64| {
+            let (cands, ps, pool) = slo.candidates_of_pool(seed, 0).unwrap().unwrap();
+            let s: Vec<f64> = cands.iter().map(|b| e.scorer.score(&b.deck).unwrap()).collect();
+            let j = (0..s.len()).fold(0, |a, j| if s[j] > s[a] { j } else { a });
+            let _ = g;
+            (cands[j].clone(), j, s[j], ps, pool)
+        };
+        let (mut zero, mut later) = (0, 0);
+        for seed in 0..60u64 {
+            let (t, cands, ps, pool) = sl.pool_draw(seed, 0).unwrap().unwrap();
+            for u in 0..t {
+                assert_eq!(best(sealed::draw_seed(seed, 0, u), seed).0.colors == mask, not, "seed {seed}: pool {u} passed over");
+            }
+            let (b, j, score, bps, bpool) = best(sealed::draw_seed(seed, 0, t), seed);
+            assert!((b.colors == mask) != not);
+            assert_eq!((&ps, &pool), (&bps, &bpool), "seed {seed}: the pool of draw {t}");
+            assert_eq!(cands[j].deck, b.deck);
+            let g = MtgAz::new(&on, seed).unwrap();
+            let h = g.m.how[0].unwrap();
+            assert_eq!((h.mode, h.candidate, h.colors, h.card), (Mode::Chosen, Some(j as u8), b.colors, None), "seed {seed}: the evaluator's own pick, no floor");
+            assert_eq!((h.score.map(f64::from_bits), h.evaluator, h.pool_seed), (Some(score), Some(e.scorer.sha256), ps));
+            let mut d = b.deck.clone();
+            d.sort_unstable();
+            let mut got = g.m.deck(0).to_vec();
+            got.sort_unstable();
+            assert_eq!(got, d, "seed {seed}: the deck played");
+            // the other seat: its own pool, deck and mode as without the key
+            let o = MtgAz::new(&off, seed).unwrap();
+            assert_eq!(g.m.how[1], o.m.how[1]);
+            assert_eq!(g.m.deck(1), o.m.deck(1));
+            // and the opponent's model of the drawn seat is the field's: the prior does not know the key
+            for p in 0..2u8 {
+                let (a, b) = (SealedPrior::of_seat(sl, p), SealedPrior::of_seat(slo, p));
+                let empty = DeckWant { db: sealed::db(), n: 40, shown: &[], companion: None, tilt: None, pick: None, seen: None };
+                assert_eq!(a.name(), b.name());
+                assert_eq!(a.sample(&empty, &mut Rng::new(seed)), b.sample(&empty, &mut Rng::new(seed)));
+            }
+            zero += (t == 0) as u32;
+            later += (t > 0) as u32;
+        }
+        assert!(if not { zero > 40 } else { later > 40 }, "{want}: {zero} first pools, {later} later ones");
+    }
+}
+
+#[test]
+fn a_first_pool_that_fits_is_the_game_without_the_key() {
+    // draw 0 is the game's own seed: where the first pool fits (and no floor or explore would have moved the seat), every
+    // encoded row of the game and of its determinized worlds is the plain spec's - nothing tells a player of the key
+    let c = rare_pair();
+    let on = choice_spec("set", 8, 0.0, &format!(r#", "pool_colors": ["!{c}", null]"#));
+    let off = choice_spec("set", 8, 0.0, "");
+    let mut same = 0;
+    for seed in 0..12u64 {
+        if on.sealed.as_deref().unwrap().pool_draw(seed, 0).unwrap().unwrap().0 != 0 {
+            continue;
+        }
+        same += 1;
+        let (mut a, mut b) = (MtgEoeAz::new_game(&on, 2, seed).unwrap(), MtgEoeAz::new_game(&off, 2, seed).unwrap());
+        let mut rng = Rng::new(seed);
+        for step in 0..150u64 {
+            assert_eq!(a.to_move(), b.to_move());
+            let Some(p) = a.to_move() else { break };
+            let enc = |g: &MtgEoeAz| {
+                let mut head = vec![0.0; <MtgEoeAz as SearchGame>::NUM_FEATURES];
+                let mut t = zero_search::tail::TailBuf::new(<MtgEoeAz as SearchGame>::TAILS);
+                g.encode_row(p, &mut head, &mut t);
+                let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                t.seal();
+                (bits(&head), t.seg().to_vec(), t.slot().to_vec(), bits(t.val()))
+            };
+            assert_eq!(enc(&a), enc(&b), "seed {seed} step {step}");
+            if step % 25 == 0 {
+                let (mut x, mut y) = (a.clone(), b.clone());
+                x.determinize(p, &mut zero_search::rng::Rng::new(step));
+                y.determinize(p, &mut zero_search::rng::Rng::new(step));
+                assert_eq!((0..2).map(|q| x.0.m.deck(q).to_vec()).collect::<Vec<_>>(), (0..2).map(|q| y.0.m.deck(q).to_vec()).collect::<Vec<_>>());
+                assert_eq!(enc(&x), enc(&y));
+            }
+            let mut l = Vec::new();
+            a.legal_actions(&mut l);
+            let act = l[rng.below(l.len() as u32) as usize];
+            a.step(act, &mut Vec::new()).unwrap();
+            b.step(act, &mut Vec::new()).unwrap();
+        }
+    }
+    assert!(same >= 6, "{same} games whose first pool fits");
+}
+
+#[test]
+fn colours_the_evaluator_never_picks_are_an_error() {
+    // (the cap: a build has two main colours with the fixture's pools, so one colour alone is never the pick; K = 2 and
+    // the linear scorer for time)
+    let s = choice_spec("linear", 2, 0.0, r#", "pool_colors": ["W", null]"#);
+    let e = s.sealed.as_deref().unwrap().pool_draw(1, 0).err();
+    if let Some(e) = e {
+        assert!(e.contains("none of 20000 pools") && e.contains("main colours W"), "{e}");
+        assert!(MtgAz::new(&s, 1).err().unwrap().contains("none of 20000 pools"), "the game is refused, never another deck");
+    } else {
+        panic!("a mono-white pick was found: choose another never-picked set for this test");
+    }
+}
+
+#[test]
+fn the_evaluation_spec_drops_the_pool_colours() {
+    let on = choice_spec("set", 8, 0.1, r#", "pool_colors": ["WG", null]"#);
+    let off = choice_spec("set", 8, 0.1, "");
+    let json = |s: &MtgSpec| format!(r#"{{"sealed": {}, "max_turns": 30}}"#, s.sealed.as_deref().unwrap().to_json());
+    assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
 }
