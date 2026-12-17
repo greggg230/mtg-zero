@@ -617,6 +617,13 @@ impl Game {
             // An ability of a permanent: its current characteristics.
             return DamageSource { controller: f.controller, ..self.damage_source_of(f.source.idx) };
         }
+        // A permanent that left: as it last existed on the battlefield (CR
+        // 608.2h, 113.7a; `lki_qualities`, kept for the turn it left).
+        if f.ability.slot != crate::db::AbilitySlot::Spell {
+            if let Some(&(_, d)) = self.lki_qualities.iter().rev().find(|x| x.0 == f.source) {
+                return DamageSource { controller: f.controller, ..d };
+            }
+        }
         // A spell, or a source that left (last known information: printed).
         let d = self.db.def(f.source_def);
         DamageSource {

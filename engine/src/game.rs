@@ -463,6 +463,34 @@ pub struct StackItem {
     pub spliced: Vec<DefId>,
 }
 
+impl StackItem {
+    /// Spell `card` as `p` announces it (CR 601.2a), nothing chosen yet.
+    pub(crate) fn announced(id: u32, card: CardIdx, p: PlayerId, from: CastFrom, origin: Zone) -> StackItem {
+        StackItem {
+            id,
+            kind: StackKind::Spell { card },
+            controller: p,
+            targets: Vec::new(),
+            cost_option: 0,
+            modes: Vec::new(),
+            ev: Default::default(),
+            alt: 0,
+            from,
+            delved: 0,
+            delve_floor: 0,
+            discarded_land: false,
+            x: 0,
+            division: Vec::new(),
+            attack_as: None,
+            noted: Vec::new(),
+            flips: 0,
+            origin,
+            times: 0,
+            spliced: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Step {
     /// Before the first turn: mulligans.

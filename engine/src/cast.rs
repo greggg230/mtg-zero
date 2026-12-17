@@ -423,6 +423,11 @@ impl Game {
                 g.targets_available(ab, p, Some(r))
                     && (!def.overload || alt_ok || ab.modes.as_ref().is_some_and(|m| g.targets_available(&m.list[0], p, Some(r))))
             };
+            if self.db.ac.mv_is_x && def.ac.mv_is_x {
+                // ("Target spell with mana value X": X is announced first,
+                // CR 601.2b-c; ENGINE.md 290.3.)
+                return self.x_target_castable(p, c, crate::game::CastFrom::Hand) || free && self.x_target_castable(p, c, crate::eoe_c::FREE_CAST);
+            }
             if !(if ab.has_targets() { self.as_cast(c, p, ok) } else { ok(self, self.obj_ref(c)) }) {
                 return false;
             }
@@ -922,6 +927,8 @@ impl Game {
         };
         match spell {
             None => true,
+            // (X announced before the targets: ENGINE.md 290.3.)
+            Some(_) if def.ac.mv_is_x => plain && self.x_target_castable(p, card, from) || free && self.x_target_castable(p, card, crate::eoe_c::FREE_CAST),
             Some(ab) => self.spell_targets_available(ab, p, card),
         }
     }
@@ -978,6 +985,10 @@ impl Game {
         let Some(pos) = self.item_index(id) else { return };
         let p = self.stack[pos].controller;
         let Some((lo, hi)) = self.x_range(pos) else { return };
+        // ("Target spell with mana value X": only the values some target has,
+        // CR 601.2c; ENGINE.md 290.3.)
+        let among = self.x_target_values(pos, lo, hi);
+        let (lo, hi) = among.as_ref().map_or((lo, hi), |v| (0, v.last().copied().unwrap_or(0)));
         match self.answer.take() {
             Some(Choice::Number(k)) => match step.answer_amount(lo, hi, k) {
                 crate::decision::NumberAnswer::Next(s) => self.agenda.push(Task::ChooseX { id, step: s }),
@@ -988,7 +999,10 @@ impl Game {
                 }
             },
             Some(other) => unreachable!("X answer {other:?}"),
-            None => self.ask_amount(Task::ChooseX { id, step }, step, p, DecisionKind::ChooseMode, lo, hi),
+            None => match among {
+                Some(v) => self.ask_amount_among(Task::ChooseX { id, step }, step, p, DecisionKind::ChooseMode, &v),
+                None => self.ask_amount(Task::ChooseX { id, step }, step, p, DecisionKind::ChooseMode, lo, hi),
+            },
         }
     }
 
@@ -996,7 +1010,7 @@ impl Game {
     /// 107.3): `None` when no X is announced (an unkicked kicker {X}). Any
     /// X a payment pays (the cost's parts are counts: ENGINE.md 100.4.8; a
     /// cost whose u8 generic part would pass 255 was not offered).
-    fn x_range(&self, pos: usize) -> Option<(u64, u64)> {
+    pub(crate) fn x_range(&self, pos: usize) -> Option<(u64, u64)> {
         let p = self.stack[pos].controller;
         if let StackKind::Ability { ability, source } = self.stack[pos].kind {
             // An activated ability's {X} (CR 602.2b): as much as can be paid,
@@ -1104,7 +1118,16 @@ impl Game {
             return 0;
         }
         let r = self.obj_ref(card);
-        match self.marks.iter().find_map(|&(o, m)| match m {
+        // ("X target <permanents>" of a spell: no more than it has targets,
+        // CR 601.2c, as an activated ability's X; ENGINE.md 290.3.)
+        let mut cap = u32::MAX as u64;
+        if let Some(ab) = &self.def_of(card).spell {
+            for tr in ab.targets.iter().filter(|t| t.max == crate::db::X_TARGETS) {
+                let ctx = Ctx { controller: item.controller, source: Some(r) };
+                cap = cap.min(self.target_candidates(tr, &ctx, &[Target::Stack(item.id)]).len() as u64);
+            }
+        }
+        let by_mv = match self.marks.iter().find_map(|&(o, m)| match m {
             crate::game::Mark::MvCap(n) if o == r => Some(n),
             _ => None,
         }) {
@@ -1113,7 +1136,8 @@ impl Game {
                 (n.saturating_sub(d.mana_value()) / d.x_pips.max(1)) as u64
             }
             None => u32::MAX as u64,
-        }
+        };
+        by_mv.min(cap)
     }
 
     /// Mana value (CR 202.3), with X on the stack (202.3e): exact (a card's
@@ -2788,28 +2812,7 @@ impl Game {
             self.objs[card.i()].flashback = true;
         }
         let id = self.new_stack_id();
-        self.stack.push(StackItem {
-            id,
-            kind: StackKind::Spell { card },
-            controller: p,
-            targets: Vec::new(),
-            cost_option: 0,
-            modes: Vec::new(),
-            ev: Default::default(),
-            alt: forced_warp.map_or(0, |k| k as u8 + 1),
-            from,
-            delved: 0,
-            delve_floor: 0,
-            discarded_land: false,
-            x: 0,
-            division: Vec::new(),
-            attack_as: None,
-            noted: Vec::new(),
-            flips: 0,
-            origin,
-            times: 0,
-            spliced: Vec::new(),
-        });
+        self.stack.push(StackItem { alt: forced_warp.map_or(0, |k| k as u8 + 1), ..StackItem::announced(id, card, p, from, origin) });
         self.hist_item_pushed(id, crate::history::item_kind::SPELL);
         self.agenda.push(Task::CastDone { id });
         self.agenda.push(Task::CastPay { id });

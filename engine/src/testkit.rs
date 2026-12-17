@@ -1231,6 +1231,15 @@ impl Game {
         self.refresh_pending();
     }
 
+    /// A regeneration shield on permanent `c` (CR 701.19a), as a resolved "regenerate" makes one; the pending
+    /// decision asked again (ENGINE.md 290.3's tests).
+    #[doc(hidden)]
+    pub fn regeneration_shield(&mut self, c: CardIdx) {
+        let r = self.obj_ref(c);
+        self.marks.push((r, crate::game::Mark::RegenShield));
+        self.refresh_pending();
+    }
+
     /// The cards exiled face down, in the order they were exiled (`Game::face_down`; ENGINE.md
     /// 142.3's test: the order the encoding must not show).
     #[doc(hidden)]

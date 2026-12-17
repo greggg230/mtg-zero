@@ -44,6 +44,21 @@ pub struct AcDef {
     /// "Activated abilities of <permanents> cost {n} more to activate" (CR
     /// 602.2b, 601.2f).
     pub ability_tax: Vec<(Filter, u8)>,
+    /// A spell with a target "with mana value X" (CR 601.2b-c: X is announced
+    /// before its targets are chosen; set from the lowered spell).
+    pub mv_is_x: bool,
+    /// A spell that reads the mana value of the permanent sacrificed for its
+    /// cost (CR 608.2h; set from the lowered spell).
+    pub cost_mv: bool,
+}
+
+impl AcDef {
+    /// The facts of the lowered spell (`mv_is_x`, `cost_mv`).
+    pub(crate) fn of_spell(&mut self, ab: &crate::db::AbilityDef) {
+        use crate::program::{Ext, Op};
+        self.mv_is_x = ab.targets.iter().any(|t| matches!(&t.filter, Filter::Spell(f) if **f == Filter::MvIsX));
+        self.cost_mv = ab.program.iter().any(|op| matches!(op, Op::Ext(Ext::AlphaC(AC::AddManaOf { n: Amount::CostMvPlus(_), .. }))));
+    }
 }
 
 /// Which of lane C's rules some definition of the table has (`CardDb::ac`):
@@ -60,6 +75,8 @@ pub struct AcDb {
     pub turn_untapped_lands: bool,
     /// An intervening "if" reads whether the ability's source is tapped.
     pub source_tapped: bool,
+    /// A spell targets a spell "with mana value X".
+    pub mv_is_x: bool,
 }
 
 impl AcDb {
@@ -78,6 +95,7 @@ impl AcDb {
             skips_untap: defs.iter().any(|d| d.ac.skips_untap),
             cast_before_combat_damage: defs.iter().any(|d| d.ac.cast_before_combat_damage),
             ability_tax: defs.iter().any(|d| !d.ac.ability_tax.is_empty()),
+            mv_is_x: defs.iter().any(|d| d.ac.mv_is_x),
             damage_taken: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(AC::RememberDamageTaken)))),
             turn_untapped_lands: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(AC::DamageEventPlayerTurnLands)))),
             source_tapped: has(&|op| matches!(op, Op::Ext(Ext::JumpUnlessSource { filter, .. }) if tapped_filter(filter).is_some())),
@@ -484,6 +502,56 @@ impl Game {
             2 => Some(want),
             _ => None,
         }
+    }
+
+    // ---- "target spell with mana value X" (CR 601.2b-c, 107.3, 202.3) --------
+
+    /// The values of X in `lo..=hi` with which spell `pos` of the stack, one
+    /// with a target "with mana value X", has a target (sorted); `None` for
+    /// another stack item. X is announced before the targets (CR 601.2b-c).
+    pub(crate) fn x_target_values(&self, pos: usize, lo: u64, hi: u64) -> Option<Vec<u64>> {
+        use crate::game::StackKind;
+        let item = &self.stack[pos];
+        let StackKind::Spell { card } = item.kind else { return None };
+        let def = self.def_of(card);
+        if !def.ac.mv_is_x {
+            return None;
+        }
+        let ab = def.spell.as_ref().expect("its spell ability");
+        let (p, src) = (item.controller, Some(self.obj_ref(card)));
+        let mut v: Vec<u64> = self
+            .stack
+            .iter()
+            .filter_map(|s| match s.kind {
+                StackKind::Spell { card: c } if c != card => Some(self.mana_value_of(c)),
+                _ => None,
+            })
+            .filter(|n| (lo..=hi).contains(n))
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        let mut g = self.clone();
+        v.retain(|&x| {
+            g.stack[pos].x = x as u32;
+            g.targets_available(ab, p, src)
+        });
+        Some(v)
+    }
+
+    /// Can `p` cast `card`, a spell with a target "with mana value X", the way
+    /// `from` says: is there an X with a target that can be paid? On a copy
+    /// with the spell announced, as `begin_cast` announces it.
+    pub(crate) fn x_target_castable(&self, p: PlayerId, card: CardIdx, from: crate::game::CastFrom) -> bool {
+        let mut g = self.clone();
+        g.pending = None;
+        g.answer = None;
+        let origin = g.objs[card.i()].zone;
+        g.move_card_to_stack(card, p);
+        let id = g.new_stack_id();
+        let item = crate::game::StackItem::announced(id, card, p, from, origin);
+        g.stack.push(item);
+        let pos = g.stack.len() - 1;
+        g.x_range(pos).and_then(|(lo, hi)| g.x_target_values(pos, lo, hi)).is_some_and(|v| !v.is_empty())
     }
 
     /// "Activated abilities of <permanents> cost {n} more to activate" (CR

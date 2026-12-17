@@ -790,6 +790,12 @@ impl Game {
         // "The sacrificed permanent's mana value" (as it last existed, CR
         // 608.2h): an activated ability's item keeps it (`Amount::CostMvPlus`).
         if let (Some(&c), Some(pos)) = (sacs.first(), self.item_index(id)) {
+            if let StackKind::Spell { card } = self.stack[pos].kind {
+                // (A spell that says it: ENGINE.md 290.3.)
+                if self.def_of(card).ac.cost_mv {
+                    self.stack[pos].ev.amount = self.mana_value_of(c) as u64;
+                }
+            }
             if matches!(self.stack[pos].kind, StackKind::Ability { .. }) {
                 self.stack[pos].ev.amount = self.mana_value_of(c) as u64;
                 // (And the permanent, for its power: `Amount::CostPower`.)
