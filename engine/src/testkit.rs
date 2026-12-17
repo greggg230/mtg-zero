@@ -347,6 +347,12 @@ impl Game {
         self.cond_holds(c, p)
     }
 
+    /// The prevention and redirection effects waiting, and the permissions to
+    /// prevent more (ENGINE.md 290.4).
+    pub fn damage_effects(&self) -> Vec<String> {
+        self.ad.shields.iter().map(|s| format!("{s:?}")).chain(self.ad.may_prevent.iter().map(|m| format!("{m:?}"))).collect()
+    }
+
     /// Tap or untap permanent `c` directly: a test's setup, not a game
     /// action (no event; ENGINE.md 99.3).
     pub fn set_tapped(&mut self, c: CardIdx, tapped: bool) {

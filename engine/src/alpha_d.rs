@@ -802,12 +802,6 @@ impl Game {
         out
     }
 
-    /// "A [<colour>] source of your choice" (CR 609.7a), chosen by the
-    /// resolving effect's controller as the effect is created: the shield
-    /// `make` gives for it. `MY_PERM` / `OPP_PERM` = a permanent, `STACK` + k =
-    /// the k-th item from the top: that spell, or the source, no longer a
-    /// permanent, of that ability; `NUMBER` + k = the k-th of the other objects
-    /// ([`Game::damage_sources`]' order). With none, there is no effect.
     /// [`Game::damage_sources`] by the ids that name them: the chooser's
     /// permanents, the other player's, the stack, the others.
     fn source_ranges(&self, f: &Frame, color: Option<u8>) -> [Vec<(u32, Choice)>; 4] {
@@ -830,6 +824,12 @@ impl Game {
         [mine, theirs, stack, others]
     }
 
+    /// "A [<colour>] source of your choice" (CR 609.7a), chosen by the
+    /// resolving effect's controller as the effect is created: the shield
+    /// `make` gives for it. `MY_PERM` / `OPP_PERM` = a permanent, `STACK` + k =
+    /// the k-th item from the top: that spell, or the source, no longer a
+    /// permanent, of that ability; `NUMBER` + k = the k-th of the other objects
+    /// ([`Game::damage_sources`]' order). With none, there is no effect.
     fn ask_damage_source(&mut self, f: &mut Frame, color: Option<u8>, make: impl Fn(ObjRef) -> Shield) -> Flow {
         let p = f.controller;
         match self.answer.take() {
