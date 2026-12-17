@@ -63,6 +63,8 @@ class KeywordKind(StrEnum):
     SWAMPWALK = "swampwalk"
     MOUNTAINWALK = "mountainwalk"
     FORESTWALK = "forestwalk"
+    # Fear (CR 702.36; mtg-zero's ENGINE.md 290.1): data for the card IR.
+    FEAR = "fear"
     CASCADE = "cascade"
     SPLIT_SECOND = "split second"
     START_YOUR_ENGINES = "start your engines!"

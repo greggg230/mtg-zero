@@ -803,6 +803,12 @@ _INLINE_ACTIVATE_ONLY_AS_INSTANT_RIDER_SUFFIX = " Activate only as an instant."
 _INLINE_ACTIVATE_ONLY_DURING_YOUR_TURN_RIDER_SUFFIX = (
     " Activate only during your turn."
 )
+# ``Activate only once each turn.`` and ``Activate only during your turn and
+# only once each turn.`` (Instill Energy; CR 602.5b) ->
+# ``activate_only_once_each_turn`` (with ``activate_only_during_your_turn``).
+_INLINE_ACTIVATE_ONCE_EACH_TURN_RIDER = re.compile(
+    r" Activate only (?P<yours>during your turn and only )?once each turn\.$"
+)
 _INLINE_ACTIVATE_ONLY_IF_CONTROL_N_ARTIFACTS_RIDER = re.compile(
     r" Activate only if you control (\d+|one|two|three|four|five|six|seven"
     r"|eight|nine|ten) or more artifacts\.$"
@@ -1072,7 +1078,17 @@ def _parse_activated_ability_line(
     # The timing / condition riders are independent of each other and of
     # the sorcery / once riders above; strip whichever trail the line
     # (at most one of each).
+    activate_only_once_each_turn = False
     while True:
+        once_each_turn = _INLINE_ACTIVATE_ONCE_EACH_TURN_RIDER.search(stripped)
+        if once_each_turn is not None:
+            if activate_only_once_each_turn:
+                return None
+            stripped = stripped[: once_each_turn.start()]
+            activate_only_once_each_turn = True
+            if once_each_turn.group("yours"):
+                activate_only_during_your_turn = True
+            continue
         if stripped.endswith(_INLINE_ACTIVATE_ONLY_AS_INSTANT_RIDER_SUFFIX):
             if activate_only_as_instant:
                 return None
@@ -1248,6 +1264,7 @@ def _parse_activated_ability_line(
         activate_only_if=activate_only_if,
         activate_only_as_instant=activate_only_as_instant,
         activate_only_during_your_turn=activate_only_during_your_turn,
+        activate_only_once_each_turn=activate_only_once_each_turn,
     )
     if _is_mana_ability_effect(effect):
         ability = replace(ability, is_mana_ability=True)

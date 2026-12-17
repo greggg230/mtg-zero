@@ -118,6 +118,10 @@ class EnchantKind(StrEnum):
     CREATURE_OR_SPACECRAFT = "creature_or_spacecraft"
     # "Enchant artifact or creature [you control]" (Moonlit Meditation).
     ARTIFACT_OR_CREATURE = "artifact_or_creature"
+    ENCHANTMENT = "enchantment"
+    # "Enchant <subtype>" (Animate Wall: ``CardPrinting.aura_enchant_subtype``
+    # names it): any permanent with the subtype (CR 702.5a).
+    SUBTYPE = "subtype"
 
 
 class XCounterMode(StrEnum):

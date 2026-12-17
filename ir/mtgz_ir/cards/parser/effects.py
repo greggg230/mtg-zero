@@ -3718,7 +3718,14 @@ def _parse_effect(phrase: str) -> Effect | None:
     eff = parse_legacy_sneak_effect(phrase)
     if eff is not None:
         return eff
-    return parse_legacy_delver_sb_effect(phrase)
+    eff = parse_legacy_delver_sb_effect(phrase)
+    if eff is not None:
+        return eff
+    # Limited Edition Alpha's Auras: effects on the enchanted permanent
+    # (mtg-zero, ENGINE.md 290.1).
+    from mtgz_ir.cards.parser.alpha_auras import parse_aura_effect
+
+    return parse_aura_effect(phrase)
 
 
 def _parse_effect_legacy(phrase: str) -> Effect | None:

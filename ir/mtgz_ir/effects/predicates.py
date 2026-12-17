@@ -348,6 +348,12 @@ class Event(str, Enum):
     # IR (the mtg-zero Rust engine, ENGINE.md 220.3): no dispatch site fires
     # it here.
     CARD_PUT_INTO_GRAVEYARD = "card_put_into_graveyard"
+    # A player was dealt damage (CR 120.3a): one event per player for all the
+    # damage dealt to them at one time, by any sources; the amount is the
+    # total. Loss of life that isn't damage never fires it (119.2). Subject:
+    # the player. "Whenever you're dealt damage" (Living Artifact). Data for
+    # the card IR (mtg-zero, ENGINE.md 290.1): no dispatch site fires it here.
+    PLAYER_DEALT_DAMAGE = "player_dealt_damage"
 
 
 # Subject-slot names per event. Used by the engine to validate that a

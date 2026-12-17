@@ -785,6 +785,9 @@ class ActivatedAbility:
     # source being among its controller's attackers this turn and
     # ``GameObject.boasted_turn`` differing from the current turn.
     boast: bool = False
+    # "Activate only once each turn." (CR 602.5b; Instill Energy). Data for
+    # the card IR (mtg-zero, ENGINE.md 290.1).
+    activate_only_once_each_turn: bool = False
 
     def describe(self) -> str:
         prefix = "Exhaust — " if self.exhaust else ""

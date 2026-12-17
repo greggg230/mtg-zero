@@ -620,7 +620,14 @@ def _build_enchantment_printing(card: dict) -> CardPrinting | None:
         build_cube_enchantment,
     )
 
-    return build_cube_enchantment(card)
+    cube = build_cube_enchantment(card)
+    if cube is not None:
+        return cube
+    # Auras whose every line the composed Aura grammar reads (Limited
+    # Edition Alpha; mtg-zero, ENGINE.md 290.1).
+    from mtgz_ir.cards.parser.alpha_auras import build_alpha_aura
+
+    return build_alpha_aura(card)
 
 
 # Allowlist of names that may claim through the generic oracle-text

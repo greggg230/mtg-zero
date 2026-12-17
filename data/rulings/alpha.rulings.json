@@ -1,0 +1,379 @@
+[
+ {
+  "name": "Animate Artifact",
+  "oracle_id": "2dd7a4dc-902a-4e85-8a3b-c96a898fba86",
+  "rulings": [
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "A noncreature permanent that turns into a creature can attack, and its {T} abilities can be activated, only if its controller has continuously controlled that permanent since the beginning of their most recent turn. It doesn't matter how long the permanent has been a creature."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "This card has been returned to its original functionality. If it is enchanting an artifact that's already a creature, it won't change its power and toughness."
+   }
+  ]
+ },
+ {
+  "name": "Animate Wall",
+  "oracle_id": "c7a6a165-b709-46e0-ae42-6f69a17c0621",
+  "rulings": [
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "This is a change from the most recent wording. As was the case in the past, Animate Wall can now enchant only a Wall."
+   }
+  ]
+ },
+ {
+  "name": "Aspect of Wolf",
+  "oracle_id": "77b7277d-90a1-4774-a998-8c35c3f94e4a",
+  "rulings": [
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "The effect is continuously updated based on the number of Forests you control at any given time."
+   }
+  ]
+ },
+ {
+  "name": "Black Ward",
+  "oracle_id": "7861ac9b-3024-4935-804c-2ca4c5a46bf4",
+  "rulings": []
+ },
+ {
+  "name": "Blessing",
+  "oracle_id": "5c84d8da-2bfb-4618-89a0-7d9ed604e854",
+  "rulings": []
+ },
+ {
+  "name": "Blue Ward",
+  "oracle_id": "fc0bf1d0-46a2-4305-ab2e-466d79d60ab2",
+  "rulings": []
+ },
+ {
+  "name": "Burrowing",
+  "oracle_id": "d6b9b88b-e31b-4b88-9d53-3df5687804ba",
+  "rulings": []
+ },
+ {
+  "name": "Consecrate Land",
+  "oracle_id": "4627691c-4ed4-4add-9cc3-2e019be2f9fd",
+  "rulings": [
+   {
+    "date": "2005-04-01",
+    "source": "wotc",
+    "text": "The land can be targeted by land-destroying spells and the spell will resolve, but the land will simply not be destroyed."
+   },
+   {
+    "date": "2006-09-25",
+    "source": "wotc",
+    "text": "If Consecrate Land enters attached to a land that's enchanted by other Auras, those Auras are put into their owners' graveyards."
+   },
+   {
+    "date": "2013-07-01",
+    "source": "wotc",
+    "text": "A permanent with indestructible can't be destroyed, but it can still be sacrificed, exiled, put into a graveyard, and so on."
+   }
+  ]
+ },
+ {
+  "name": "Control Magic",
+  "oracle_id": "cd0d7141-46d2-4aa3-bc77-6b3b4513803e",
+  "rulings": [
+   {
+    "date": "2016-06-08",
+    "source": "wotc",
+    "text": "Gaining control of a creature doesn't cause you to gain control of any Auras or Equipment attached to it."
+   }
+  ]
+ },
+ {
+  "name": "Creature Bond",
+  "oracle_id": "70492e32-ba4d-4314-b016-892fb15f7a23",
+  "rulings": []
+ },
+ {
+  "name": "Cursed Land",
+  "oracle_id": "0d61239f-28e4-4adb-8f6e-b56e9c8699af",
+  "rulings": []
+ },
+ {
+  "name": "Earthbind",
+  "oracle_id": "e8e35b49-8cfb-4fb5-89aa-8050f15b11bf",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If the enchanted creature gains flying after Earthbind is put onto it, it will have flying. The two effects are simply applied in timestamp order."
+   }
+  ]
+ },
+ {
+  "name": "Evil Presence",
+  "oracle_id": "3d8ac41c-0566-48b2-a744-39db2f72272c",
+  "rulings": [
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "The enchanted land loses its existing land types and any abilities printed on it. It now has the land type Swamp and has the ability “{T}: Add {B}.” Evil Presence doesn’t change the enchanted land’s name or whether it’s legendary, basic, or snow."
+   }
+  ]
+ },
+ {
+  "name": "Farmstead",
+  "oracle_id": "0d71b157-09a0-4fd4-beb9-103117a784ad",
+  "rulings": []
+ },
+ {
+  "name": "Fear",
+  "oracle_id": "355bbe9b-59bf-470f-8600-410af4c7fe18",
+  "rulings": []
+ },
+ {
+  "name": "Feedback",
+  "oracle_id": "2ff92886-5c17-47a4-a02b-a97432d9203e",
+  "rulings": []
+ },
+ {
+  "name": "Firebreathing",
+  "oracle_id": "8603bf74-faab-4910-8e45-0f2e3b318efb",
+  "rulings": [
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "The ability affects whichever creature is enchanted by Firebreathing at the time the ability resolves. The bonus remains even if Firebreathing stops enchanting that creature."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "This ability can be activated by Firebreathing’s controller, not the enchanted creature’s controller (in case they’re different players)."
+   }
+  ]
+ },
+ {
+  "name": "Flight",
+  "oracle_id": "6a4068b0-fb4f-429c-a94e-47849f3eb7ef",
+  "rulings": []
+ },
+ {
+  "name": "Green Ward",
+  "oracle_id": "727ab7f2-741e-4442-b5cb-e3032549fa87",
+  "rulings": []
+ },
+ {
+  "name": "Holy Armor",
+  "oracle_id": "912164c2-b4d4-42e3-a10e-903b8c7b2e6d",
+  "rulings": []
+ },
+ {
+  "name": "Holy Strength",
+  "oracle_id": "9357de36-f8be-4f49-b2c8-9fe9eaf82b07",
+  "rulings": []
+ },
+ {
+  "name": "Instill Energy",
+  "oracle_id": "8695c3c1-fb4b-4429-ae33-ec186f68796b",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If attached to an opponent's creature, you can untap their creature during your turn."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Instill Energy's untap ability will not untap the creature until it resolves. This means other spells and abilities can be used before it actually becomes untapped."
+   },
+   {
+    "date": "2005-08-01",
+    "source": "wotc",
+    "text": "Any Auras (or other effects) which are on the creature that would cause it to not be untapped (or have a cost to be untapped) during untap step do not in any way hinder or imply a cost to use this card's ability to untap once during the turn."
+   }
+  ]
+ },
+ {
+  "name": "Invisibility",
+  "oracle_id": "de26b0c6-dfb7-45a8-9d7f-f8d45522d675",
+  "rulings": []
+ },
+ {
+  "name": "Kudzu",
+  "oracle_id": "51ca5965-ae39-4e51-8948-9a230a03f906",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can move it to any other player's land whenever you get to move it."
+   },
+   {
+    "date": "2005-08-01",
+    "source": "wotc",
+    "text": "If Kudzu is destroyed directly, or the land is destroyed by a spell or ability, then Kudzu goes to the graveyard like any Aura would."
+   },
+   {
+    "date": "2008-04-01",
+    "source": "wotc",
+    "text": "Because the ability isn't targeted, the controller of the destroyed land may attach it to a land that can't be the target of abilities."
+   }
+  ]
+ },
+ {
+  "name": "Lance",
+  "oracle_id": "5960dd01-6797-4c73-b48a-f637b9c288cc",
+  "rulings": []
+ },
+ {
+  "name": "Living Artifact",
+  "oracle_id": "4ff9af56-ac18-4966-9e48-183e1ca1c2d0",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Does not trigger on loss of life, just on damage."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can cast it targeting your opponent's artifacts. The controller of the Aura (not the controller of the artifact) controls the Living Artifact ability."
+   }
+  ]
+ },
+ {
+  "name": "Lure",
+  "oracle_id": "7a7425ba-4478-4bc4-855f-abf947ea4fa2",
+  "rulings": [
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "As blockers are declared, any creature that’s tapped or affected by a spell or ability that says it can’t block doesn’t block. If there’s a cost associated with having the creature block, no player is forced to pay that cost, so it doesn’t block if that cost isn’t paid."
+   },
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "Lure doesn’t give any creatures the ability to block the target creature. It just forces those creatures that are already able to block the creature to do so."
+   }
+  ]
+ },
+ {
+  "name": "Paralyze",
+  "oracle_id": "e9b4e857-39e5-4a06-89ad-3dd94b3f252a",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Paralyze can be cast targeting a creature which is already tapped."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Paying the cost is optional."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The creature can only be untapped using Paralyze once per turn."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Two Paralyzes are not cumulative. Paying either one will untap the creature."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "This is a change from the most recent wording. As was the case in the past, Paralyze itself has the last triggered ability, rather than granting that ability to the enchanted creature."
+   }
+  ]
+ },
+ {
+  "name": "Phantasmal Terrain",
+  "oracle_id": "7dcbce46-2973-4a9f-93df-95ac41ce668a",
+  "rulings": [
+   {
+    "date": "2006-10-15",
+    "source": "wotc",
+    "text": "Will not add or remove the supertype snow to or from a land."
+   }
+  ]
+ },
+ {
+  "name": "Power Leak",
+  "oracle_id": "dc2f0000-870b-487f-9623-618fc8eb9765",
+  "rulings": []
+ },
+ {
+  "name": "Psychic Venom",
+  "oracle_id": "a60422e8-f2f4-4c37-a0f4-eedad27eb08c",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Whenever the land is tapped for any reason, the ability triggers."
+   }
+  ]
+ },
+ {
+  "name": "Red Ward",
+  "oracle_id": "73f84440-425f-4cf5-b01a-3ae89f1f6e37",
+  "rulings": []
+ },
+ {
+  "name": "Regeneration",
+  "oracle_id": "89390a33-b289-4edd-a114-6616e49a49c2",
+  "rulings": []
+ },
+ {
+  "name": "Steal Artifact",
+  "oracle_id": "cd8ae9f2-edac-473a-8846-c08219e617c3",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can be used on artifact creatures."
+   }
+  ]
+ },
+ {
+  "name": "Unholy Strength",
+  "oracle_id": "090d88a9-7f2d-4bd1-a30a-7c48d05068be",
+  "rulings": []
+ },
+ {
+  "name": "Wanderlust",
+  "oracle_id": "73bddfdb-d1fb-4038-b676-201f6b82beb0",
+  "rulings": []
+ },
+ {
+  "name": "Warp Artifact",
+  "oracle_id": "f4b18451-1f40-48bd-8ca9-eec784ad5dd7",
+  "rulings": []
+ },
+ {
+  "name": "Weakness",
+  "oracle_id": "f07a24c0-bf3c-4733-9473-c6be3b16950e",
+  "rulings": []
+ },
+ {
+  "name": "Web",
+  "oracle_id": "5aa12aff-db3c-4be5-822b-3afdf536b33e",
+  "rulings": []
+ },
+ {
+  "name": "White Ward",
+  "oracle_id": "860468b3-625a-4663-a5ae-336ae10fc7d0",
+  "rulings": []
+ },
+ {
+  "name": "Wild Growth",
+  "oracle_id": "706ae742-1807-44b7-a4fa-f2e26f61519a",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The additional mana is not an ability of the land and is not something the land can produce."
+   }
+  ]
+ }
+]

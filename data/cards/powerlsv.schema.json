@@ -243,6 +243,7 @@
    "DestroyTargetNoncreaturePermanent",
    "DestroyTargetNonlandPermanent",
    "DestroyTargetNonlandPermanentWithLanderForController",
+   "DestroyThatPermanentThenItsControllerMayAttachSource",
    "DestroyUpToOneTargetNonlandPermanent",
    "DiplomaticRelationsEffect",
    "DiscardHandThenDrawN",
@@ -398,6 +399,7 @@
    "MayHaveSourceDealDamageToTarget",
    "MayMillDamageThenMayTakeCreature",
    "MayPlayFromGraveyardThisTurn",
+   "MayRemoveCounterFromSourceThen",
    "MayTapOrUntapTarget",
    "MillChooseOpponentAttackPump",
    "MillTargetPlayer",
@@ -444,6 +446,7 @@
    "PumpAllCreaturesUEOT",
    "PumpCreaturesOpponentsControlUntilEOT",
    "PumpCreaturesYouControlUntilEOT",
+   "PumpEnchantedCreatureUEOT",
    "PumpSelfUntilEOT",
    "PumpSelfXPowerUEOT",
    "PumpTargetArtifactOrCreatureUntilEOT",
@@ -483,6 +486,7 @@
    "PutStunCounterOnTappedCreature",
    "PutTargetIntoOwnersLibraryNthFromTop",
    "PutTargetPermanentIntoOwnersLibrary",
+   "PutThatManyCountersOnSource",
    "ReanimateAndAttachSource",
    "ReanimateExiledWithSourceFinalityHasteSacrifice",
    "ReanimateOneExiledWithSourceWithCounters",
@@ -491,6 +495,7 @@
    "ReconfigureAttach",
    "ReconfigureUnattach",
    "ReflexiveWhenYouDo",
+   "RegenerateEnchantedCreature",
    "RegenerateSource",
    "RegenerateTargetCreature",
    "RemoveACounterFromSelf",
@@ -574,8 +579,13 @@
    "SourceCantBeBlockedThisTurn",
    "SourceConnives",
    "SourceDealsDamageToController",
+   "SourceDealsDamageToEnchantedCreature",
+   "SourceDealsDamageToThatPermanentsController",
+   "SourceDealsDamageToThatPlayer",
    "SourceDealsLoyaltyDamageToChosen",
+   "SourceDealsToughnessDamageToDeadCreaturesController",
    "SourceFightsTarget",
+   "SourceGainsStaticAbility",
    "Surveil",
    "SurveyMechanActivationEffect",
    "SwapArtifactWithGraveyardArtifact",
@@ -622,6 +632,8 @@
    "TerritorialBruntarLandfallEffect",
    "TezzeretEmblemBeginCombat",
    "ThatPlayerDrawsAndGainsControlOfSource",
+   "ThatPlayerMayPayAnyAmountToPreventSourceDamage",
+   "ThatPlayerMayPayThen",
    "ThenItsControllerDraws",
    "ThenTargetBecomesCreatureIfNot",
    "ThenTargetControllerResolves",
@@ -631,6 +643,7 @@
    "Untap",
    "UntapAllMatching",
    "UntapChosenPermanents",
+   "UntapEnchantedPermanent",
    "UntapSelf",
    "UntapTargetArtifactOrCreatureConditionalCounter",
    "UntapTargetLand",
@@ -643,6 +656,20 @@
    "YouAndTargetOpponentEachDraw",
    "YourPermanentsBecomeCreaturesUEOT",
    "ZeroPointBalladEffect"
+  ],
+  "EnchantedPermanentRule": [
+   "EnchantedAttacksAsThoughHaste",
+   "EnchantedAttacksAsThoughNoDefender",
+   "EnchantedCantBeBlockedExceptBy",
+   "EnchantedCantBeEnchantedByOtherAuras",
+   "EnchantedGetsHalfCount",
+   "EnchantedHasProtection",
+   "EnchantedHasTriggeredAbility",
+   "EnchantedIsArtifactCreatureWithManaValuePT",
+   "EnchantedLandIsType",
+   "EnchantedLosesKeyword",
+   "EnchantedMustBeBlockedByAllAble",
+   "EnchantedTappedForManaAdds"
   ],
   "EnteringDoesntCauseTriggers": [
    "EnteringDoesntCauseTriggers"
@@ -833,8 +860,10 @@
    "EnteredNotFromZones",
    "EnteredViaCast",
    "EnteringWithXAtLeast",
+   "EventPlayerControlsHost",
    "FirstAttackThisTurn",
    "HostAttacksWithAnother",
+   "HostMatches",
    "IsFormerHost",
    "IsHost",
    "IsSelf",
@@ -1005,6 +1034,16 @@
      "annotation": "bool",
      "default": false,
      "name": "boast",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "activate_only_once_each_turn",
      "required": false,
      "type": {
       "t": "bool"
@@ -5909,6 +5948,7 @@
        "categories": [
         "CastOnlyBeforeStep",
         "DoesntUntap",
+        "EnchantedPermanentRule",
         "EnteringDoesntCauseTriggers",
         "GrantsTriggerToCreatures",
         "MultiManaLandsProduceColorless",
@@ -9634,6 +9674,26 @@
    "module": "mtg_bot.effects.generic.destroy",
    "qualname": "DestroyTargetNonlandPermanentWithLanderForController"
   },
+  "DestroyThatPermanentThenItsControllerMayAttachSource": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "host_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "DestroyThatPermanentThenItsControllerMayAttachSource"
+  },
   "DestroyUpToOneTargetNonlandPermanent": {
    "category": "Effect",
    "fields": [
@@ -10527,12 +10587,206 @@
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "Earthbend"
   },
+  "EnchantedAttacksAsThoughHaste": {
+   "category": "EnchantedPermanentRule",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedAttacksAsThoughHaste"
+  },
+  "EnchantedAttacksAsThoughNoDefender": {
+   "category": "EnchantedPermanentRule",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedAttacksAsThoughNoDefender"
+  },
+  "EnchantedCantBeBlockedExceptBy": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "blocker_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedCantBeBlockedExceptBy"
+  },
+  "EnchantedCantBeEnchantedByOtherAuras": {
+   "category": "EnchantedPermanentRule",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedCantBeEnchantedByOtherAuras"
+  },
   "EnchantedCreatureFightsTargetEffect": {
    "category": "Effect",
    "fields": [],
    "kind": "dataclass",
    "module": "mtg_bot.effects.bespoke",
    "qualname": "EnchantedCreatureFightsTargetEffect"
+  },
+  "EnchantedGetsHalfCount": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "power_rounds_up",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "toughness_rounds_up",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedGetsHalfCount"
+  },
+  "EnchantedHasProtection": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "KeywordSpelling",
+     "name": "protection",
+     "required": true,
+     "type": {
+      "t": "keyword"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "keeps_this_aura",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedHasProtection"
+  },
+  "EnchantedHasTriggeredAbility": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "ability",
+     "required": true,
+     "type": {
+      "categories": [
+       "TriggeredAbility"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedHasTriggeredAbility"
+  },
+  "EnchantedIsArtifactCreatureWithManaValuePT": {
+   "category": "EnchantedPermanentRule",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedIsArtifactCreatureWithManaValuePT"
+  },
+  "EnchantedLandIsType": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "land_type",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedLandIsType"
+  },
+  "EnchantedLosesKeyword": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "KeywordSpelling",
+     "name": "keyword",
+     "required": true,
+     "type": {
+      "t": "keyword"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedLosesKeyword"
+  },
+  "EnchantedMustBeBlockedByAllAble": {
+   "category": "EnchantedPermanentRule",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedMustBeBlockedByAllAble"
+  },
+  "EnchantedTappedForManaAdds": {
+   "category": "EnchantedPermanentRule",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "mana",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EnchantedTappedForManaAdds"
   },
   "EndOfTurn": {
    "category": "Duration",
@@ -10690,6 +10944,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.modifiers",
    "qualname": "EventPattern"
+  },
+  "EventPlayerControlsHost": {
+   "category": "TriggerPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "EventPlayerControlsHost"
   },
   "EventSubjectGetsUEOT": {
    "category": "Effect",
@@ -12684,6 +12945,26 @@
    "module": "mtg_bot.effects.predicates",
    "qualname": "HostAttacksWithAnother"
   },
+  "HostMatches": {
+   "category": "TriggerPredicate",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "inner",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "HostMatches"
+  },
   "HouseCartographerSurvivalEffect": {
    "category": "Effect",
    "fields": [],
@@ -14168,6 +14449,35 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.graveyard_casting",
    "qualname": "MayPlayFromGraveyardThisTurn"
+  },
+  "MayRemoveCounterFromSourceThen": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "kind",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "Effect",
+     "name": "inner_effect",
+     "required": true,
+     "type": {
+      "categories": [
+       "Effect"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "MayRemoveCounterFromSourceThen"
   },
   "MayTapOrUntapTarget": {
    "category": "Effect",
@@ -15657,6 +15967,34 @@
    "module": "mtg_bot.effects.generic.pump",
    "qualname": "PumpCreaturesYouControlUntilEOT"
   },
+  "PumpEnchantedCreatureUEOT": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "power_bonus",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "toughness_bonus",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "PumpEnchantedCreatureUEOT"
+  },
   "PumpSelfUntilEOT": {
    "category": "Effect",
    "fields": [
@@ -16916,6 +17254,23 @@
    "module": "mtg_bot.effects.generic.reanimation",
    "qualname": "PutTargetPermanentIntoOwnersLibrary"
   },
+  "PutThatManyCountersOnSource": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "kind",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "PutThatManyCountersOnSource"
+  },
   "ReanimateAndAttachSource": {
    "category": "Effect",
    "fields": [
@@ -17047,6 +17402,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "ReflexiveWhenYouDo"
+  },
+  "RegenerateEnchantedCreature": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "RegenerateEnchantedCreature"
   },
   "RegenerateSource": {
    "category": "Effect",
@@ -20512,12 +20874,70 @@
    "module": "mtg_bot.effects.generic.artifact_mechanics",
    "qualname": "SourceDealsDamageToController"
   },
+  "SourceDealsDamageToEnchantedCreature": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "SourceDealsDamageToEnchantedCreature"
+  },
+  "SourceDealsDamageToThatPermanentsController": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "SourceDealsDamageToThatPermanentsController"
+  },
+  "SourceDealsDamageToThatPlayer": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "SourceDealsDamageToThatPlayer"
+  },
   "SourceDealsLoyaltyDamageToChosen": {
    "category": "Effect",
    "fields": [],
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_glue",
    "qualname": "SourceDealsLoyaltyDamageToChosen"
+  },
+  "SourceDealsToughnessDamageToDeadCreaturesController": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "SourceDealsToughnessDamageToDeadCreaturesController"
   },
   "SourceFightsTarget": {
    "category": "Effect",
@@ -20588,6 +21008,26 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "SourceFightsTarget"
+  },
+  "SourceGainsStaticAbility": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "EnchantedPermanentRule",
+     "name": "ability",
+     "required": true,
+     "type": {
+      "categories": [
+       "EnchantedPermanentRule"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "SourceGainsStaticAbility"
   },
   "SourceHasCounter": {
    "category": "Condition",
@@ -22262,6 +22702,52 @@
    "module": "mtg_bot.effects.generic.artifact_mechanics",
    "qualname": "ThatPlayerDrawsAndGainsControlOfSource"
   },
+  "ThatPlayerMayPayAnyAmountToPreventSourceDamage": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "ThatPlayerMayPayAnyAmountToPreventSourceDamage"
+  },
+  "ThatPlayerMayPayThen": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "cost_str",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "Effect",
+     "name": "inner_effect",
+     "required": true,
+     "type": {
+      "categories": [
+       "Effect"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "ThatPlayerMayPayThen"
+  },
   "ThenItsControllerDraws": {
    "category": "Effect",
    "fields": [
@@ -22624,6 +23110,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "UntapChosenPermanents"
+  },
+  "UntapEnchantedPermanent": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_auras",
+   "qualname": "UntapEnchantedPermanent"
   },
   "UntapLimit": {
    "category": "UntapLimit",
@@ -23196,6 +23689,14 @@
     {
      "name": "ARTIFACT_OR_CREATURE",
      "value": "artifact_or_creature"
+    },
+    {
+     "name": "ENCHANTMENT",
+     "value": "enchantment"
+    },
+    {
+     "name": "SUBTYPE",
+     "value": "subtype"
     }
    ],
    "module": "mtg_bot.effects.vocab",
@@ -23390,6 +23891,10 @@
     {
      "name": "CARD_PUT_INTO_GRAVEYARD",
      "value": "card_put_into_graveyard"
+    },
+    {
+     "name": "PLAYER_DEALT_DAMAGE",
+     "value": "player_dealt_damage"
     }
    ],
    "module": "mtg_bot.effects.predicates",
@@ -23666,6 +24171,10 @@
     {
      "name": "FORESTWALK",
      "value": "forestwalk"
+    },
+    {
+     "name": "FEAR",
+     "value": "fear"
     },
     {
      "name": "CASCADE",
