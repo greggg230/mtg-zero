@@ -209,9 +209,8 @@ impl Game {
                 let Some(h) = host else { return Flow::Next };
                 let (src, power) = self.lki_source(h, f.controller);
                 let src = crate::game::DamageSource { controller: src.controller, ..src };
-                for t in self.targets_of(f, *tgt) {
-                    self.deal_damage(src, t, power);
-                }
+                let ts = self.targets_of(f, *tgt);
+                self.deal_damage_each(src, ts, power);
                 Flow::Next
             }
             W3::EventObjDamagesEachOpponent { amount } => {
@@ -293,10 +292,8 @@ impl Game {
                 };
                 let ctx = crate::cast::Ctx { controller: f.controller, source: Some(r) };
                 let all: Vec<CardIdx> = self.battlefield.iter().copied().filter(|&c| self.card_matches(filter, c, &ctx)).collect();
-                for c in all {
-                    let t = crate::ids::Target::Obj(self.obj_ref(c));
-                    self.deal_damage(src, t, mv);
-                }
+                let to: Vec<_> = all.into_iter().map(|c| crate::ids::Target::Obj(self.obj_ref(c))).collect();
+                self.deal_damage_each(src, to, mv);
                 Flow::Next
             }
         }

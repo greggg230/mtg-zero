@@ -856,6 +856,7 @@ impl Game {
             | Cond::DuringCombat
             | Cond::YourUpkeep
             | Cond::SourceFoughtThisCombat
+            | Cond::OwnsSource
             | Cond::AttackedWithSubtype(_) => false,
         }
     }

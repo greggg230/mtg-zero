@@ -1024,6 +1024,8 @@ pub enum Ext {
     AlphaA(crate::alpha_a::AA),
     /// Limited Edition Alpha, lane C (ENGINE.md 290.3).
     AlphaC(crate::alpha_c::AC),
+    /// Limited Edition Alpha, lane D (ENGINE.md 290.4).
+    AlphaD(crate::alpha_d::AD),
     /// Limited Edition Alpha, lane B (`alpha_b.rs`, ENGINE.md 290.2).
     AlphaB(crate::alpha_b::AB),
 }
@@ -1344,6 +1346,7 @@ impl Op {
             Op::Ext(Ext::LandsC(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaA(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaC(x)) => x.uses_event(),
+            Op::Ext(Ext::AlphaD(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaB(x)) => x.uses_event(),
             Op::DealDamage { amount, .. } | Op::DamageAll { amount, .. } => amt(amount),
             Op::DamagePlayer { amount, who: w } => amt(amount) || who(w),

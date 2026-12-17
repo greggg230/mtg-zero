@@ -335,6 +335,18 @@ impl Game {
         if let Some(o) = self.companion_option(p, sorcery_ok, &classes) {
             opts.push(o);
         }
+        // "You may pay <cost> any time you could cast an instant" (CR 116.2c:
+        // `NUMBER`; which of several permissions, `Task::PayToPrevent`), and
+        // the abilities only the owner of another player's permanent may
+        // activate (that permanent's `OPP_PERM` id; ENGINE.md 290.4).
+        if !self.ad.may_prevent.is_empty() && !self.may_prevent_now(p, &classes).is_empty() {
+            opts.push(Opt { action: act::NUMBER, choice: Choice::Number(0) });
+        }
+        if self.db.ad.owner_activates {
+            for (c, i) in self.owner_activations(p, &classes, sorcery_ok) {
+                opts.push(Opt { action: self.perm_action(p, c), choice: Choice::Ability(c, crate::db::AbilitySlot::Activated(i)) });
+            }
+        }
         // Activate mana abilities (CR 605.3a, 117.1d: any time the player
         // has priority; ENGINE.md 100.4.3).
         if self.life_for_mana_now(p) || !self.mana_float_sources(p, &classes, sorcery_ok).is_empty() {

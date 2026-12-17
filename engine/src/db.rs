@@ -1190,6 +1190,9 @@ pub enum Cond {
     /// The source is in a graveyard with at least n cards matching the filter
     /// above it (CR 404.2; ENGINE.md 290.2).
     CardsAboveSourceInGraveyard { n: u8, filter: Filter },
+    /// The player owns the source ("only this creature's owner may activate
+    /// this ability", CR 602.2, 108.3; ENGINE.md 290.4).
+    OwnsSource,
 }
 
 /// Does condition `c` read the source of the ability it gates (its
@@ -1203,6 +1206,7 @@ pub(crate) fn cond_reads_source(c: &Cond) -> bool {
         | Cond::SourceCountersIn(..)
         | Cond::LinkedTypesAtLeast(_)
         | Cond::SourceFoughtThisCombat
+        | Cond::OwnsSource
         | Cond::CardsAboveSourceInGraveyard { .. } => true,
         Cond::All(v) => v.iter().any(cond_reads_source),
         Cond::ControlAtLeast(..)
@@ -1284,6 +1288,7 @@ impl Cond {
             | Cond::DuringCombat
             | Cond::YourUpkeep
             | Cond::SourceFoughtThisCombat
+            | Cond::OwnsSource
             | Cond::AttackedWithSubtype(_) => false,
         }
     }
@@ -1703,6 +1708,11 @@ impl ActivatedDef {
             ActEffect::Mana(m) => Some(m),
             ActEffect::Stack(_) => None,
         }
+    }
+
+    /// "Only this creature's owner may activate this ability" (CR 602.2).
+    pub(crate) fn owner_only(&self) -> bool {
+        self.only_if == Some(Cond::OwnsSource)
     }
 }
 
@@ -2142,6 +2152,8 @@ pub struct CardDef {
     pub aa: crate::alpha_a::AaDef,
     /// Limited Edition Alpha, lane C (ENGINE.md 290.3).
     pub ac: crate::alpha_c::AcDef,
+    /// Limited Edition Alpha, lane D (ENGINE.md 290.4).
+    pub ad: crate::alpha_d::AdDef,
     /// The printing facts of Limited Edition Alpha's lane B (ENGINE.md 290.2).
     pub ab: crate::alpha_b::AbDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
@@ -2423,6 +2435,8 @@ pub struct CardDb {
     pub(crate) aa: crate::alpha_a::AaDb,
     /// Limited Edition Alpha, lane C's rules present (ENGINE.md 290.3).
     pub(crate) ac: crate::alpha_c::AcDb,
+    /// Limited Edition Alpha, lane D's rules present (ENGINE.md 290.4).
+    pub(crate) ad: crate::alpha_d::AdDb,
     /// What of Alpha's lane B the table reads (ENGINE.md 290.2).
     pub(crate) ab: crate::alpha_b::AbDb,
 }
@@ -2705,6 +2719,7 @@ impl CardDb {
         db.lc = crate::lands_c::LcDb::of(&db.defs);
         db.aa = crate::alpha_a::AaDb::of(&db.defs);
         db.ac = crate::alpha_c::AcDb::of(&db.defs);
+        db.ad = crate::alpha_d::AdDb::of(&db.defs);
         db.ab = crate::alpha_b::AbDb::of(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).

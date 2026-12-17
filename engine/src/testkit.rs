@@ -887,6 +887,19 @@ impl Game {
                 v.push(live_place(r));
             }
         }
+        // (Its damage shields and what a choice about damage is about,
+        // ENGINE.md 290.4: only when there are any.)
+        for t in self.ad_tokens(viewer) {
+            let to = match t.to {
+                None => 0,
+                Some(Target::Player(p)) => 1 + p as u64,
+                Some(Target::Obj(r)) => 100 + live_place(r),
+                Some(Target::Stack(_)) => unreachable!("damage to an ability"),
+            };
+            let o = |x: Option<u32>| x.map_or(0, |x| x as u64 + 1);
+            v.extend([u64::MAX - 74, t.kind as u64, t.src.map_or(u64::MAX, live_place), to, t.amount, t.cost, t.count]);
+            v.extend([t.color.map_or(0, |c| c as u64 + 1), t.ctl.map_or(9, |p| p as u64), o(t.number), o(t.index), o(t.index2), t.used as u64 | (t.asked as u64) << 1]);
+        }
         for tk in &self.agenda {
             if let crate::flow::Task::ChooseUntaps { picked } = tk {
                 v.push(u64::MAX - 72);
@@ -1119,6 +1132,9 @@ impl Game {
         // (Only when some card kept one: the digests of other games stay.)
         if !self.ac.is_default() {
             self.ac.hash(&mut h);
+        }
+        if !self.ad.is_default() {
+            self.ad.hash(&mut h);
         }
         self.face_down.hash(&mut h);
         self.face_down_ids.hash(&mut h);

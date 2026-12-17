@@ -445,28 +445,24 @@ impl Game {
                 let src = self.frame_damage_source(f);
                 let ctx = crate::cast::Ctx { controller: f.controller, source: Some(f.source) };
                 let all: Vec<CardIdx> = self.battlefield.iter().copied().filter(|&c| self.card_matches(filter, c, &ctx)).collect();
-                for c in all {
-                    let t = Target::Obj(self.obj_ref(c));
-                    self.deal_damage(src, t, n);
-                }
                 let ap = self.turn.active;
-                for p in [ap, crate::ids::opp(ap)] {
-                    self.deal_damage(src, Target::Player(p), n);
-                }
+                let players = [ap, crate::ids::opp(ap)].map(Target::Player);
+                let to: Vec<Target> = all.into_iter().map(|c| Target::Obj(self.obj_ref(c))).chain(players).collect();
+                self.deal_damage_each(src, to, n);
             }
             AC::DamageTargetAndYou { amount, tgt, you } => {
                 let (n, m) = (self.amount(f, *amount), self.amount(f, *you));
                 let src = self.frame_damage_source(f);
-                for t in self.targets_of(f, *tgt) {
-                    self.deal_damage(src, t, n);
-                }
-                self.deal_damage(src, Target::Player(f.controller), m);
+                let mut list: Vec<_> = self.targets_of(f, *tgt).into_iter().map(|t| (src, t, n)).collect();
+                list.push((src, Target::Player(f.controller), m));
+                self.deal_damage_batch(list);
             }
             AC::DamageNoRegenerationExileIfDies { amount, tgt } => {
                 let n = self.amount(f, *amount);
                 let src = self.frame_damage_source(f);
-                for t in self.targets_of(f, *tgt) {
-                    self.deal_damage(src, t, n);
+                let ts = self.targets_of(f, *tgt);
+                self.deal_damage_each(src, ts.iter().copied(), n);
+                for t in ts {
                     // (Whether the damage was dealt or not: the ruling.)
                     if let Target::Obj(r) = t {
                         if self.live(r) && self.objs[r.idx.i()].zone == Zone::Battlefield && self.is_creature(r.idx) {
@@ -532,26 +528,42 @@ impl Game {
                 if !ts.is_empty() {
                     let n = self.amount(f, *amount) / ts.len() as crate::num::Wide;
                     let src = self.frame_damage_source(f);
-                    for t in ts {
-                        self.deal_damage(src, t, n);
-                    }
+                    self.deal_damage_each(src, ts, n);
                 }
             }
             AC::DamageGainLifeCapped { amount, tgt } => {
                 let n = self.amount(f, *amount);
                 let src = self.frame_damage_source(f);
-                for t in self.targets_of(f, *tgt) {
-                    let cap = match t {
-                        Target::Player(p) => Some(self.players[p as usize].life as crate::num::Wide),
-                        Target::Obj(r) => {
-                            let walker = self.is_type(r.idx, crate::db::types::PLANESWALKER).then(|| self.counters_on(r.idx, crate::db::Counter::Loyalty) as crate::num::Wide);
-                            let creature = self.is_creature(r.idx).then(|| self.toughness(r.idx) as crate::num::Wide);
-                            [walker, creature].into_iter().flatten().min()
-                        }
-                        Target::Stack(_) => None,
-                    };
-                    let dealt = self.deal_damage(src, t, n) as crate::num::Wide;
-                    let gain = cap.map_or(dealt, |c| dealt.min(c.max(0)));
+                // (What is about to be dealt, to whom: part of it may be
+                // prevented or redirected, ENGINE.md 290.4; "the player",
+                // "the creature" is who is dealt it.)
+                let list = self.targets_of(f, *tgt).into_iter().map(|t| (src, t, n)).collect();
+                let Some(settled) = self.settle_damage(list) else { return Flow::Next };
+                let caps: Vec<(Target, crate::num::Wide)> = settled
+                    .hits
+                    .iter()
+                    .filter_map(|h| {
+                        let cap = match h.to {
+                            Target::Player(p) => Some(self.players[p as usize].life as crate::num::Wide),
+                            Target::Obj(r) => {
+                                let walker = self.is_type(r.idx, crate::db::types::PLANESWALKER).then(|| self.counters_on(r.idx, crate::db::Counter::Loyalty) as crate::num::Wide);
+                                let creature = self.is_creature(r.idx).then(|| self.toughness(r.idx) as crate::num::Wide);
+                                [walker, creature].into_iter().flatten().min()
+                            }
+                            Target::Stack(_) => None,
+                        };
+                        cap.map(|c| (h.to, c.max(0)))
+                    })
+                    .collect();
+                let dealt = self.deal_settled(settled);
+                let gain: crate::num::Wide = dealt
+                    .iter()
+                    .map(|d| {
+                        let n = d.n as crate::num::Wide;
+                        caps.iter().find(|x| x.0 == d.to).map_or(n, |x| n.min(x.1))
+                    })
+                    .sum();
+                if !dealt.is_empty() {
                     self.gain_life(f.controller, gain);
                 }
             }

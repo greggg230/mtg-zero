@@ -84,11 +84,18 @@ impl Game {
         }
     }
 
+    /// 704.5a-c: does `p` lose the game now? ("You don't lose the game for
+    /// having 0 or less life": ENGINE.md 290.4.)
+    fn would_lose(&self, p: PlayerId) -> bool {
+        let pl = &self.players[p as usize];
+        pl.life <= 0 && !self.survives_no_life(p) || pl.drew_from_empty || pl.poison >= 10
+    }
+
     /// A cheap test (no allocation) that no SBA applies: nobody lost, no
     /// creature dies, no player controls two legendary permanents with the
     /// same name.
     fn sba_possible(&self) -> bool {
-        if self.players.iter().any(|p| p.life <= 0 || p.drew_from_empty || p.poison >= 10) {
+        if (0..2).any(|p| self.would_lose(p)) {
             return true;
         }
         // 704.5t: a dungeon whose venture marker is on its bottommost room.
@@ -245,7 +252,7 @@ impl Game {
         !self.stray_tokens().is_empty()
             || !self.counter_pairs().is_empty()
             || !self.bad_attachments().is_empty()
-            || self.players.iter().any(|p| p.life <= 0 || p.drew_from_empty || p.poison >= 10)
+            || (0..2).any(|p| self.would_lose(p))
             || !z.is_empty()
             || !d.is_empty()
             || !self.legend_groups().is_empty()
@@ -324,7 +331,7 @@ impl Game {
 
     fn perform_sbas(&mut self, groups: &[(PlayerId, Vec<CardIdx>)], keep: &[CardIdx]) -> bool {
         // 704.5a, 704.5b, 704.5c: losing the game.
-        let lost: Vec<bool> = self.players.iter().map(|p| p.life <= 0 || p.drew_from_empty || p.poison >= 10).collect();
+        let lost: Vec<bool> = (0..2).map(|p| self.would_lose(p)).collect();
         for p in &mut self.players {
             p.drew_from_empty = false;
         }

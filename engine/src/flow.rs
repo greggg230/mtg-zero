@@ -71,6 +71,18 @@ pub(crate) enum Task {
     /// graveyard, the lowest first (ENGINE.md 290.2).
     OrderGraveyard { p: PlayerId, left: Vec<CardIdx>, page: crate::decision::Page },
     CombatDamage { first: bool, att: u32 },
+    /// A choice about damage an instruction is about to deal (CR 615.7,
+    /// 616.1; ENGINE.md 290.4).
+    DamageChoice(Box<crate::alpha_d::DamageAsk>),
+    /// "You may pay <cost> any time you could cast an instant. If you do,
+    /// prevent the next n damage ..." (a special action, CR 116.2c): which
+    /// permission, its cost; then `Prevent`.
+    PayToPrevent { p: PlayerId, page: crate::decision::Page },
+    /// "Prevent the next n damage that would be dealt to `to` this turn."
+    Prevent { to: crate::ids::Target, n: u64, p: PlayerId },
+    /// "If you would draw a card ..., instead you may skip that draw" (CR
+    /// 614.10; `ev`: the draw instruction's event group).
+    SkipDraw { p: PlayerId, ev: u32 },
     /// (`step`: where the amount's digits stand, ENGINE.md 100.2.)
     AssignDamage { att: CardIdx, j: u32, left: u64, step: crate::decision::NumberStep },
     // cleanup (CR 514)
@@ -527,7 +539,11 @@ impl Game {
             Task::DeclareAttackers { next } => self.declare_attackers(next),
             Task::DeclareBlockers { i } => self.declare_blockers(i),
             Task::OrderGraveyard { p, left, page } => self.order_graveyard(p, left, page),
-            Task::CombatDamage { first, att } => self.combat_damage(first, att),
+            Task::CombatDamage { first, att } => self.combat_damage_task(first, att),
+            Task::DamageChoice(a) => self.damage_choice(a),
+            Task::PayToPrevent { p, page } => self.pay_to_prevent(p, page),
+            Task::Prevent { to, n, p } => self.prevent_next(to, n, p),
+            Task::SkipDraw { p, ev } => self.skip_draw(p, ev),
             Task::AssignDamage { att, j, left, step } => self.assign_damage(att, j, left, step),
             Task::CleanupDiscard => self.cleanup_discard(),
             Task::CleanupRest => self.cleanup_rest(),
@@ -798,6 +814,7 @@ impl Game {
         pl.lands_played = 0;
         self.note(|_| format!("turn {n}: P{next}"));
         self.ac_turn_begins();
+        self.ad_turn_begins(next);
         // (A part of the untap step, CR 502.2: not when it is skipped.)
         if let (Some(spells), Some(_), false) = (prev_spells, self.day, self.untap_step_skipped()) {
             self.day_night_turn(spells);
@@ -1121,6 +1138,13 @@ impl Game {
                 self.turn.passes = 0;
                 self.agenda.push(Task::Priority);
                 self.agenda.push(Task::ActivateMana { p, card: None, again: false });
+            }
+            Some(Choice::Number(0)) => {
+                // A special action an effect allows (CR 116.2c, ENGINE.md
+                // 290.4); the player keeps priority (116.3).
+                self.turn.passes = 0;
+                self.agenda.push(Task::Priority);
+                self.agenda.push(Task::PayToPrevent { p, page: crate::decision::Page::FIRST });
             }
             Some(Choice::Companion) => {
                 // A special action (CR 116.2g); the player keeps priority

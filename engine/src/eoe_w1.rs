@@ -217,10 +217,11 @@ impl Game {
                         let (pa, pb) = (self.power(a), self.power(b));
                         let rb = self.obj_ref(b);
                         // Both deal damage at once (CR 701.14a).
-                        self.deal_damage(sa, Target::Obj(rb), pa);
+                        let mut list = vec![(sa, Target::Obj(rb), pa)];
                         if a != b {
-                            self.deal_damage(sb, Target::Obj(host), pb);
+                            list.push((sb, Target::Obj(host), pb));
                         }
+                        self.deal_damage_batch(list);
                     }
                 }
                 Flow::Next

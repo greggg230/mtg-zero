@@ -1226,6 +1226,7 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
         let e = crate::triggers::EvCtx { obj: f.b, amount: f.n as u64 | (f.slot as u64) << 32, ..Default::default() };
         cx.write_ev(&mut s[dl::EV..dl::EV + ev::W], &e);
     }
+    write_damage_facts(cx, tail, k);
     write_links(cx, list, tail);
     write_exile_offered(cx, tail);
     write_library_known(cx, tail);
@@ -1237,6 +1238,63 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
     write_counters(cx, tail);
     write_numbers(cx, tail);
     write_found(cx, tail);
+}
+
+/// What lane D of Limited Edition Alpha keeps (`Game::ad_tokens`, ENGINE.md 290.4), in the `delayed`
+/// segment from token `k` on: both kind floats set, as a fact's, and a `SLOT` past every fact's
+/// (2 + kind / 32). The source as the token's source, whom the damage is dealt to as the event's
+/// player or object, the amount (and the count of like ones, or a permission's cost, in the high
+/// half of its digits) as the event's, the colour in `WHEN`, and, for a pending choice, the option's
+/// number, the places in the event being settled, and the flags in the floats a fact leaves 0.
+fn write_damage_facts(cx: &Cx, tail: &mut TailBuf, mut k: u32) {
+    use crate::alpha_d::AdKind as K;
+    use crate::ids::Target;
+    let g = cx.g;
+    for t in g.ad_tokens(cx.knower) {
+        let x = tail.token(seg::DELAYED, k);
+        k += 1;
+        if let Some(d) = t.src.and_then(|r| cx.ref_def(r)) {
+            code(&mut x[..CODE], g.db, cx.ids, d);
+        }
+        let s = &mut x[CODE..];
+        s[dl::PRESENT] = 1.0;
+        s[dl::KIND_DELAYED] = 1.0;
+        s[dl::KIND_TEMP] = 1.0;
+        s[dl::THIS_TURN] = (t.kind != K::NoAttack) as u8 as f32;
+        s[dl::SLOT] = 2.0 + t.kind as u8 as f32 / 32.0;
+        if let Some(p) = t.ctl {
+            s[if p == cx.me { dl::MINE } else { dl::THEIRS }] = 1.0;
+        }
+        if let Some(c) = t.color {
+            s[dl::WHEN + c as usize] = 1.0;
+        }
+        s[dl::WHEN + 5] = t.used as u8 as f32;
+        s[dl::WHEN + 6] = t.asked as u8 as f32;
+        // (Places and numbers exact: k + 1 of any size below 2^24.)
+        let place = |x: Option<u32>| x.map_or(0.0, |x| (x + 1) as f32 / 32.0);
+        s[dl::TURNS_SINCE] = place(t.number);
+        if let Some(r) = t.src {
+            cx.write_ref(&mut s[dl::SOURCE..dl::SOURCE + rf::W], r);
+        }
+        let mut e = crate::triggers::EvCtx { amount: t.amount, ..Default::default() };
+        match t.to {
+            Some(Target::Player(p)) => e.player = Some(p),
+            Some(Target::Obj(r)) => e.obj = Some(r),
+            Some(Target::Stack(_)) => unreachable!("damage to an ability"),
+            None => {}
+        }
+        let v = &mut s[dl::EV..dl::EV + ev::W];
+        cx.write_ev(v, &e);
+        // (Only a shield or a permission is counted or has a cost; their
+        // amounts are a spell's X or a card's number: 32 bits.)
+        let high = if t.kind == K::MayPrevent { t.cost } else { t.count - 1 };
+        if high > 0 {
+            assert!(t.amount >> 32 == 0 && high >> 32 == 0, "{:?}: an amount of {} beside a count of {high}", t.kind, t.amount);
+            bits(&mut v[ev::AMOUNT_BITS + 32..ev::AMOUNT_BITS + 64], high);
+        }
+        v[ev::ITEM_POS] = place(t.index);
+        v[ev::ITEM_ON_STACK] = place(t.index2);
+    }
 }
 
 /// The `face_down` segment (`fd::*`): every card exiled face down, in their canonical order for the

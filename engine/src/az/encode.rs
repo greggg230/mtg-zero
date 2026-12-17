@@ -3126,6 +3126,12 @@ impl Game {
                 _ => None,
             }
         };
+        // (A choice about damage: the instruction that deals it, next on the
+        // agenda; ENGINE.md 290.4.)
+        let task = match task {
+            Task::DamageChoice(_) => &self.agenda[self.agenda.len() - 2],
+            t => t,
+        };
         match task {
             Task::Run(f) => {
                 card = frame_card(task);

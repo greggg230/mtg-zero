@@ -1100,6 +1100,8 @@ pub struct Game {
     pub(crate) w6: crate::eoe_w6::W6State,
     /// Limited Edition Alpha, lane C's state (ENGINE.md 290.3).
     pub(crate) ac: crate::alpha_c::AcState,
+    /// Limited Edition Alpha, lane D's state (ENGINE.md 290.4).
+    pub(crate) ad: crate::alpha_d::AdState,
     /// With hidden decks (`GameSpec::hidden_decks`, ENGINE.md 36.11): per
     /// player, the card names of their pool the other player knows (the pool
     /// but the first picks not seen in earlier games, and the basic lands),
@@ -1535,6 +1537,7 @@ impl Game {
             w3: Default::default(),
             w6: Default::default(),
             ac: Default::default(),
+            ad: Default::default(),
             known_pools: [None, None],
             batching: false,
             releasing: Vec::new(),
@@ -2326,6 +2329,15 @@ impl Game {
         if self.def_of(idx).ac.chooses_opponent {
             self.objs[idx.i()].chosen_player = Some(crate::ids::opp(self.objs[idx.i()].controller));
         }
+        // "As this enters, you lose life equal to your life total" (CR 614.1c;
+        // none of a negative one, 107.1b).
+        if self.def_of(idx).ad.life_loss_as_enters {
+            let p = self.objs[idx.i()].controller;
+            let n = self.players[p as usize].life;
+            if n > 0 {
+                self.lose_life(p, n);
+            }
+        }
         // "This creature enters prepared" (CR 722.3a).
         if self.def_of(idx).enters_prepared {
             self.become_prepared(idx);
@@ -2709,6 +2721,9 @@ impl Game {
             self.leaving_to = 0;
             self.leaving_choice = 0;
         }
+        if from == Zone::Battlefield {
+            self.ad_leaves(old);
+        }
         if from == Zone::Battlefield && self.db.ac.source_tapped {
             self.ac_source_leaves(old, self.objs[idx.i()].tapped);
         }
@@ -2943,6 +2958,9 @@ impl Game {
             }
         }
         let new = self.obj_ref(idx);
+        if !self.ad.shields.is_empty() {
+            self.ad_moved(old, new, from, to);
+        }
         self.note(|g| format!("{} {:?} -> {:?}", g.name(idx), from, to));
         // The history's entry (ENGINE.md 286): the card, both zones, its identity for whoever knew it, the object it
         // is now where that zone is public, the one it was where that zone was.
@@ -3482,6 +3500,10 @@ impl Game {
     /// event, queued: `Drew::Asked`).
     fn draw_seq(&mut self, p: PlayerId, n: u32, step: bool) -> Drew {
         for k in 0..n {
+            if self.may_skip_draw(p) {
+                self.queue_skip_draw(p, n - k - 1, step);
+                return Drew::Asked;
+            }
             if self.dredge_due(p) {
                 self.queue_dredge(p, n - k - 1, step);
                 return Drew::Asked;
@@ -3750,6 +3772,9 @@ impl Game {
     pub(crate) fn gain_life(&mut self, p: PlayerId, n: impl Into<crate::num::Wide>) {
         let n = n.into();
         if n > 0 && !self.players[p as usize].cant_gain_life {
+            if self.life_gain_drawn(p, n) {
+                return;
+            }
             self.sub_life(p, -n);
             self.players[p as usize].gained_life = true;
             let gained = self.players[p as usize].life_gained as crate::num::Wide + n;
@@ -3763,7 +3788,11 @@ impl Game {
     /// (702.16e). Returns the damage dealt. An amount dealt past
     /// `num::AMOUNT_MAX` ends the game aborted (ENGINE.md 100.7); 0 or less
     /// isn't dealt (CR 120.8, a rules floor).
-    pub(crate) fn deal_damage(&mut self, src: DamageSource, t: Target, amount: impl Into<crate::num::Wide>) -> i64 {
+    ///
+    /// What can prevent or redirect it by choice is applied before
+    /// (`Game::settle_damage`, ENGINE.md 290.4): use `deal_damage`,
+    /// `deal_damage_each` or `deal_damage_batch`.
+    pub(crate) fn deal_damage_now(&mut self, src: DamageSource, t: Target, amount: impl Into<crate::num::Wide>) -> i64 {
         let amount = amount.into();
         if amount <= 0 {
             return 0;
@@ -3796,7 +3825,7 @@ impl Game {
                 // "Whenever you're dealt damage" (either result is damage
                 // dealt, CR 120.3a-b; combat damage: one event for the whole
                 // step, `combat.rs`; ENGINE.md 290.1).
-                if self.db.aa.player_damage && !self.combat_damage_now {
+                if self.db.aa.player_damage && !self.combat_damage_now && !self.ad.batch {
                     let amt = self.exact_count(amount, "damage");
                     self.event(Event { kind: EventKind::PlayerDealtDamage, a: crate::triggers::Subj::Player(p), b: crate::triggers::Subj::None, amount: amt });
                 }
@@ -3861,7 +3890,9 @@ impl Game {
                 // "Whenever this is dealt damage": combat damage from several
                 // sources at once is one event with the total (Screaming
                 // Nemesis's ruling 66fc62ef, CR 510.2; `combat.rs` emits it).
-                if !self.combat_damage_now {
+                // (So is an instruction's, from what it was redirected from:
+                // `deal_settled`.)
+                if !self.combat_damage_now && !self.ad.batch {
                     let mut ev = Event::obj(EventKind::DealtDamage, r);
                     ev.amount = amt;
                     self.event(ev);
@@ -3899,7 +3930,7 @@ impl Game {
         let amount = self.exact(amount, "damage");
         // "Whenever this deals damage" (combat damage: one event per source
         // for the whole step, `combat.rs`).
-        if let (false, Some(o)) = (self.combat_damage_now, src.obj) {
+        if let (false, Some(o)) = (self.combat_damage_now || self.ad.batch, src.obj) {
             self.event(crate::triggers::Event {
                 kind: EventKind::DealsDamage,
                 a: crate::triggers::Subj::Obj(o),

@@ -74,9 +74,7 @@ impl Game {
                     None => vec![Target::Obj(src)],
                     Some(t) => self.targets_of(f, *t),
                 };
-                for v in victims {
-                    self.deal_damage(dmg, v, n);
-                }
+                self.deal_damage_each(dmg, victims, n);
                 Flow::Next
             }
             EoeD::CountControlled { filter, plus } => {
