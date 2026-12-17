@@ -1023,6 +1023,20 @@ _MANA_PRODUCING_EFFECTS: tuple[type, ...] = (
 )
 
 
+def _inline_phase_riders():
+    """The phase / step riders of an activation line (CR 602.5b) and the
+    condition each is."""
+    from mtgz_ir.effects.generic.alpha_creatures import (
+        DuringCombat,
+        DuringYourUpkeep,
+    )
+
+    return (
+        (" Activate only during combat.", DuringCombat()),
+        (" Activate only during your upkeep.", DuringYourUpkeep()),
+    )
+
+
 def _parse_activated_ability_line(
     line: str, *, from_hand: bool = False,
 ) -> ActivatedAbility | None:
@@ -1069,6 +1083,7 @@ def _parse_activated_ability_line(
     activate_only_during_your_turn = False
     requires_artifact_count = 0
     requires_creature_power = 0
+    timing_condition = None
     # The timing / condition riders are independent of each other and of
     # the sorcery / once riders above; strip whichever trail the line
     # (at most one of each).
@@ -1091,6 +1106,16 @@ def _parse_activated_ability_line(
             ]
             activate_only_during_your_turn = True
             continue
+        if timing_condition is None:
+            # "Activate only during combat." / "... during your upkeep."
+            # (Jade Statue, Clockwork Beast; ENGINE.md 290.2).
+            for suffix, condition in _inline_phase_riders():
+                if stripped.endswith(suffix):
+                    timing_condition = condition
+                    stripped = stripped[: -len(suffix)]
+                    break
+            if timing_condition is not None:
+                continue
         artifact_rider = _INLINE_ACTIVATE_ONLY_IF_CONTROL_N_ARTIFACTS_RIDER.search(
             stripped
         )
@@ -1116,9 +1141,11 @@ def _parse_activated_ability_line(
             stripped = stripped[: power_rider.start()]
             continue
         break
-    activate_only_if = None
+    activate_only_if = timing_condition
     only_if_match = _INLINE_ACTIVATE_ONLY_IF_RIDER.search(stripped)
     if only_if_match is not None:
+        if timing_condition is not None:
+            return None
         activate_only_if = _parse_activate_only_if_condition(
             only_if_match.group(1).strip()
         )
