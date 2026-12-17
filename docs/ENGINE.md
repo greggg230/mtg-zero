@@ -52100,7 +52100,7 @@ viewer's own hand cards the controlled player knows) now appears by one change a
   modes with costs, an additional cost of several parts, cards with two faces.
 * With Magical Hack or Sleight of Mind: a card whose changed text doesn't parse or lower.
 
-#### 290.6.7 Illusionary Mask: not built
+#### 290.6.7 Illusionary Mask: not built (skipped, the user's decision of 2026-12-17)
 
 Its text parses (`MayCastCreatureCardForManaSpentOnXFaceDown`) and is refused by the lowering. It needs four things, none of which
 has an exact stand-in:
@@ -52138,8 +52138,9 @@ The rest is there: face-down permanents and looking at them (section 31), and on
 
 ### 290.7 The lanes together (290.1-290.6; branch `feat/alpha-cards`)
 
-285 of the 286 wanted cards are supported (`alpha_supported.txt`; 112 as the pool was added, 41 + 45 + 49 + 16 + 10 + 12 of
-the lanes); Illusionary Mask isn't (290.6.7).
+All 285 wanted cards are supported (`alpha_supported.txt`; 112 as the pool was added, 41 + 45 + 49 + 16 + 10 + 12 of
+the lanes). Left out by the user's decision: the ante cards (Contract from Below, Darkpact, Demonic Attorney), Chaos Orb and
+Illusionary Mask (2026-12-17; 290.6.7 keeps what it would need).
 Where two lanes wrote to the same rule, there is one mechanism:
 
 * **Land types.** An Aura's "enchanted land is a Swamp" (lane a) is one of the effects `layer4.rs` (lane b) applies, at the
