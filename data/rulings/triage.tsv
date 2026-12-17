@@ -1524,3 +1524,19 @@ fc0fabd2	a	stack	Stone Giant may target itself with toughness less than its powe
 6a1e3731	a	combat	Stone Giant after blocks: flying is too late (CR 509.1b)
 d6ab898c	a	triggers	Stone Giant's delayed ability destroys it whoever controls it, a creature or not (CR 603.7c)
 6ebfa06e	a	combat	protection from green doesn't stop Thicket Basilisk's ability: it doesn't target
+90d07049	a	combat	a band: any number with banding and at most one without (CR 702.22c); every way to band four attackers is reached once
+d305c642	c	NR	the Alpha table has no planeswalker and two players: every attacker attacks the same player (the engine offers only bands with one, CR 702.22d)
+ec3f4704	a	combat	a band is blocked by what can block one creature of it, as a whole (CR 702.22h)
+78cff04a	a	combat	the player whose creature has banding divides the damage of what blocks it or is blocked by it (CR 702.22j-k)
+22ef267a	a	combat	Blaze of Glory: a tapped creature blocks nothing, a flier is not blocked (CR 509.1a-b)
+21a16ed2	a	combat	Blaze of Glory in a later combat phase, before its blockers (CR 506.8c)
+e22105de	a	triggers	False Orders: what triggered on the declared block still happens (CR 509.3)
+4d376013	a	triggers	Nettling Imp gone before the end step: its delayed trigger still destroys (CR 603.7d)
+72fc50b1	a	triggers	a creature that cannot attack is destroyed at the next end step (CR 603.7)
+37df3482	a	combat	Nettling Imp may target a tapped creature
+908fbc84	a	combat	Nettling Imp: not after the first combat phase of the turn had its declare attackers step (CR 506.8a, d)
+4c693dbf	a	combat	Raging River: what enters or becomes a creature later is in no pile
+c38a799f	a	combat	Raging River: what is put onto the battlefield attacking later has no label
+3101425d	a	combat	Siren's Call: a creature that can attack despite arriving this turn must, but is not destroyed
+5b63610a	a	triggers	Siren's Call destroys a creature that was tapped
+7848fa2e	a	combat	Siren's Call: not after the first combat phase of the turn had its declare attackers step (CR 506.8a, d)

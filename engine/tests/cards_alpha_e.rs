@@ -865,6 +865,39 @@ fn cr_702_22h_camouflage_and_a_band_in_two_combats() {
     assert_eq!(g.facts_named("piles_for_blocks"), 0);
 }
 
+/// CR 509.1c: Lure and Blaze of Glory are requirements of a declaration of
+/// blockers. Both are obeyed as much as can be; with Camouflage there is none.
+#[test]
+fn cr_509_1c_lure_with_blaze_of_glory_or_camouflage() {
+    let board = |hand: &str, land: &str| {
+        let g = scen()
+            .hand(0, &[hand])
+            .battlefield(0, &[land, "Gray Ogre", "Grizzly Bears"])
+            .battlefield(1, &["Wall of Wood", "Hill Giant"])
+            .attached(0, "Lure", 0, "Gray Ogre")
+            .start();
+        let v = [bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Grizzly Bears"), bf(&g, 1, "Wall of Wood"), bf(&g, 1, "Hill Giant")];
+        (g, v)
+    };
+    let (mut g, [o, b, w, t]) = board("Blaze of Glory", "Plains");
+    attack(&mut g, &[o, b]);
+    cast_at(&mut g, 0, "Blaze of Glory", w);
+    resolve(&mut g);
+    go_until(&mut g, &|_| None, &|g| g.turn().step == Step::DeclareBlockers && at_priority(g));
+    let mut by = g.blocked_by(w);
+    by.sort();
+    let mut both = vec![o, b];
+    both.sort();
+    assert_eq!((by, g.blocked_by(t)), (both, vec![o]), "{}", log(&g));
+    let (mut g, [o, b, _, _]) = board("Camouflage", "Forest");
+    attack(&mut g, &[o, b]);
+    cast_with(&mut g, 0, "Camouflage", &|_| None);
+    resolve(&mut g);
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::ChooseMode));
+    pile_up(&mut g, &|_, _| vec![]);
+    assert!(!blocked(&g, o) && !blocked(&g, b), "{}", log(&g));
+}
+
 // ---- Raging River -----------------------------------------------------------------
 
 /// Answer the division and the labels: 0 left, 1 right.
@@ -1057,6 +1090,7 @@ fn cr_603_7_nettling_imp_destroys_what_didnt_attack() {
 
 #[test]
 fn nettling_imp_may_leave_first() {
+    // ruling: 4d376013
     let (mut g, imp, _) = nettled("Hill Giant", true);
     priority_of(&mut g, Step::Main1, 1, 1);
     g.move_to(imp, Zone::Graveyard);

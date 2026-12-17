@@ -71,9 +71,20 @@ pub struct AeDb {
     pub attack_step: bool,
 }
 
-/// Does `m` give banding?
-fn gives_banding(m: &Mod) -> bool {
-    matches!(m, Mod::Keywords(k) if k.has(Kw::Banding))
+/// Does `m` give keyword `kw`?
+fn gives(m: &Mod, kw: Kw) -> bool {
+    matches!(m, Mod::Keywords(k) if k.has(kw))
+}
+
+/// Can `d` have `kw` or give it: printed, by a static ability or by an effect
+/// (`Ext::Apply`)?
+fn has_or_gives(d: &crate::db::CardDef, kw: Kw) -> bool {
+    use crate::program::{Ext, Op};
+    d.keywords.has(kw)
+        || d.statics.iter().any(|s| s.mods.iter().any(|m| gives(m, kw)))
+        || crate::lower::graveyard_order::programs(d)
+            .iter()
+            .any(|ab| ab.program.iter().any(|o| matches!(o, Op::Ext(Ext::Apply { mods, .. }) if mods.iter().any(|m| gives(m, kw)))))
 }
 
 fn cond_windows(c: &crate::db::Cond) -> Vec<Window> {
@@ -98,8 +109,7 @@ impl AeDb {
         AeDb {
             // (Its routes: a printed keyword, a static ability, an effect's
             // `Ext::Apply`; `Game::add_effect` refuses any other loudly.)
-            banding: defs.iter().any(|d| d.keywords.has(Kw::Banding) || d.statics.iter().any(|s| s.mods.iter().any(gives_banding)))
-                || op(&|x| matches!(x, Ext::Apply { mods, .. } if mods.iter().any(gives_banding))),
+            banding: defs.iter().any(|d| has_or_gives(d, Kw::Banding)),
             blocks_all: ae(&|x| matches!(x, AE::BlocksEachAttacker { .. })),
             piles: ae(&|x| matches!(x, AE::PilesForBlocks)),
             blocked_by: ae(&|x| matches!(x, AE::LeaveCombat { .. })),
@@ -612,6 +622,8 @@ impl Game {
     /// rest can commit a later one's damage. The amounts are a range (a division
     /// with a rest is one without, the rest given to a blocker).
     pub(crate) fn trample_amounts(&self, att: CardIdx, j: usize, left: u64, first: bool) -> (u64, u64) {
+        // (`check_table` refuses its sources; any other way is refused here.)
+        assert!(!self.attackers().into_iter().any(|a| self.has_kw(a, Kw::Deathtouch)), "deathtouch where a creature can block several (alpha_e.rs)");
         let blockers = self.damage_recipients(att);
         let chooser = self.damage_chooser(att);
         let (order, _) = self.damage_order();
@@ -909,7 +921,7 @@ pub(crate) fn check_table(defs: &[crate::db::CardDef], ab: &crate::alpha_b::AbDb
         for d in defs {
             // (`trample_amounts`: lethal damage of a source with deathtouch is
             // 1, 702.2c, and a planeswalker attacked may block too.)
-            assert!(!d.keywords.has(Kw::Deathtouch), "{}: deathtouch on a table where a creature can block several (alpha_e.rs)", d.name);
+            assert!(!has_or_gives(d, Kw::Deathtouch), "{}: deathtouch on a table where a creature can block several (alpha_e.rs)", d.name);
             assert!(!d.is(types::PLANESWALKER), "{}: a planeswalker on a table where a creature can block several (alpha_e.rs)", d.name);
         }
     }

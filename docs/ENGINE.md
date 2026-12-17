@@ -51872,6 +51872,85 @@ third, a hybrid cost of the colour, or a mana ability that sacrifices another pe
   source doesn't have, and mana restricted by hand in the middle of a payment (which can make that payment impossible) is
   left out of the hidden-information test for these positions.
 
+### 290.5 Lane E: banding and the cards that rewrite combat (10 cards; branch `alpha-e`)
+
+Benalish Hero, Blaze of Glory, Camouflage, False Orders, Helm of Chatzuk, Mesa Pegasus, Nettling Imp, Raging River, Siren's
+Call, Timber Wolves. All ten are in `alpha_supported.txt` (247 -> 257). docs/shortcuts.md is unchanged, no encoding layout
+changed.
+
+#### 290.5.1 What was built
+
+| Part | Where |
+|---|---|
+| The IR | `ir/mtgz_ir/cards/parser/alpha_combat.py` (effect phrases, the last builder), `effects/generic/alpha_combat.py`; banding is a keyword (`keyword_vocab.py`); `data/cards/*`, `generated.rs` re-exported, no card of another pool changed |
+| Lowering | `lower/alpha_e.rs`, hooks in `lower/{effect,filter,printing}.rs`; `lands_c.rs` and `alpha_c.rs` leave lane E's board rules to it |
+| Rules | `alpha_e.rs`: `AeDef` (a printing's cast windows), `AeDb` (what the table reads: every hook is behind one, so other tables run as before), `AeTask` (the questions about bands and piles), `AE` (instructions) and their `impl Game`; eight kinds of `alpha_b::Fact` for what lasts for the turn or the combat; hooks in `combat.rs`, `lure.rs`, `flow.rs`, `cast.rs`, `activate.rs` |
+| The rules check | `rules_check.rs`: bands as announced, blocks of a band, piles, who divides damage, trample with shared blockers by trying every division, requirements with several blocks a creature |
+| Tests | `tests/cards_alpha_e.rs`, `tests/ir/test_alpha_combat.py`, `tests/az.rs` (`alpha_e_positions`, `the_alpha_e_facts_are_encoded`) |
+| Rulings | `alpha.rulings.json` (10 more cards), `triage.tsv`, `docs/rulings.md` |
+
+#### 290.5.2 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| Banding: the bands | 508.1e, 702.22c-g | after the attackers are chosen the active player is asked, attacker by attacker, which earlier attacker it is banded with (a band's first creature stands for it), or none (`AeTask::Bands`, `ChoosePermanent`): each set of bands is reached once. At most one creature without banding a band, all attacking the same player or planeswalker. Then they tap and trigger. A band is the fact `Banded` with its number: losing banding changes nothing, leaving combat ends it for that creature |
+| Banding: blocked as a unit | 702.22h | what blocks one creature of a band blocks each of them, so a ground creature can end up blocking a flier. Done as the declaration ends, so each "becomes blocked by" happens for each |
+| Banding: who divides | 702.22j-k | `Game::damage_chooser`: the opponent of the creature's controller if one of the creatures its damage is divided among has banding now |
+| Trample with a blocker several attackers share | 702.19b, 510.1e | `Game::trample_amounts`: an amount is offered if some legal way to go on has it, what the player's later attackers can still assign counted (a maximum flow). Their creatures without trample are asked first; one announcement, so the order says nothing |
+| "Cast this spell only during ..." | 506.8 | `Window`, read by `cast_timing_ok` and Nettling Imp's activation condition. "Before attackers are declared" is over once a declare attackers step of the turn began (the fact `AttackStep`) |
+| Blaze of Glory | 509.1b-c | no limit on how many it blocks, and one requirement per attacker it can block, in the exact maximum with Lure's (`most_requirements`) |
+| False Orders | 506.4, 509.1h, 509.3 | the creature leaves combat; what became blocked by it only (the fact `BlockedBy`) becomes unblocked; then its caster may have it block any attacker, whose band becomes blocked too; the triggers of a block happen |
+| Camouflage | 509.1, 700.3, 706 | `AeTask::Piles` in place of the declaration: each creature that can block something goes into a pile in use or the next empty one, again if it can block several, or into none. Each pile in use goes to one of the attackers left at random (a public chance key); the empty ones to the others |
+| Raging River | 509.1b, 700.3 | the defending player puts each creature without flying left or right, then the controller labels each attacking creature; the facts `SidePile` and `SideLabel`, numbered by division, so that of two Rivers each restricts |
+| Nettling Imp, Siren's Call | 508.1d, 603.7, 611.2c | must-attack effects (on the creature; on the creatures the active player controls, whenever they came) and a delayed ability at the next end step that reads what attacked this turn |
+
+Changes to the damage step (lane d works there too): only who divides a creature's damage (`damage_chooser`), the order
+attackers are asked in on a table where a creature can block several (`damage_order`), and the amounts offered for a
+trampler there (`trample_amounts`). What damage does is untouched.
+
+#### 290.5.3 Readings
+
+* **Restrictions and requirements are about the blocks declared**, not about the other creatures of a band, which become
+  blocked because one was: menace or "can't be blocked by more than one" of one creature of a band doesn't count a blocker
+  declared for another.
+* **False Orders' new block isn't a declaration**, so 509.1a-b doesn't restrict it: a tapped creature, or one that couldn't
+  have been declared as that attacker's blocker, may be made to block it. 509.4b says the same of creatures put onto the
+  battlefield blocking, and cards that want a legal block say so (General Jarkeld, Sorrow's Path). No ruling on False Orders
+  speaks to it.
+* **False Orders may target a creature that isn't blocking**; it may then be made to block.
+* **With Camouflage there is no declaration**, so no requirement (509.1c) asks for a block: Lure and Blaze of Glory's second
+  sentence do nothing that combat. Its first sentence does: the creature may go into any number of piles. A pile with too
+  few creatures for an attacker that can't be blocked except by two or more doesn't block it.
+* **Creatures that can block no attacker aren't asked about** for Camouflage's piles: no pile of theirs does anything.
+* **Raging River's question to the defending player leaves nobody out**: every creature without flying, tapped ones too.
+
+#### 290.5.4 Fixes outside the cards
+
+* **Two tramplers blocked by one Two-Headed Giant of Foriys** (290.2): the first one asked could not count what the second
+  would assign (510.1e), so a legal division was missing. Tables where a creature can block several only.
+* The rules check compared a Lure's blocks as if every creature blocked one attacker; it tries sets now.
+* The gate's perturbation "a control effect ends at the end of the turn" skips a permanent whose control the other mechanism
+  changed until end of turn already: no game has both, and they say the same. New perturbations moved the pairwise pass's
+  random stream onto that pair.
+
+#### 290.5.5 The encoding
+
+No layout change. The new facts are tokens like 290.2's (both kind floats, the kind, the objects, the count and side).
+Banding has no keyword float: printed, it is the card's code; gained, its effect token has the `Keywords` and the
+`CantBlock` index together, which no other effect has (`mod_second_index`). The creature a question is about is
+`ASKED_BLOCKER`, the kind of question the task's code 30 or the instruction's. Eleven new perturbations, all encoded.
+
+#### 290.5.6 Limits (refused loudly, as the table is built)
+
+Alpha has none of these: on a table where a creature can block several, deathtouch, printed or given (its lethal damage is 1, 702.2c)
+or a planeswalker; "can't be blocked by more than one creature" of an Aura on a table with piles instead of blocks; banding
+from a source the table can't see (`Game::add_effect`). Fork isn't in the table yet (lane f): Siren's Call is written for a
+copy its active player controls, but no test has one.
+
+#### 290.5.7 Results
+
+@RESULTS@
+
 ### 290.7 The lanes together (wave 1: 290.1, 290.2, 290.3; branch `feat/alpha-cards`)
 
 247 of the 286 wanted cards are supported (`alpha_supported.txt`; 112 as the pool was added, 41 + 45 + 49 of the lanes).
