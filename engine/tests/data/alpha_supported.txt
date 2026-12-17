@@ -18,6 +18,7 @@ Celestial Prism
 Clockwork Beast
 Clone
 Cockatrice
+Conversion
 Counterspell
 Craw Wurm
 Crusade
@@ -40,6 +41,8 @@ Force of Nature
 Forest
 Frozen Shade
 Fungusaur
+Gaea's Liege
+Gauntlet of Might
 Giant Growth
 Giant Spider
 Glasses of Urza
@@ -57,12 +60,15 @@ Icy Manipulator
 Ironclaw Orcs
 Ironroot Treefolk
 Island
+Jade Statue
 Jayemdae Tome
 Juggernaut
 Jump
 Keldon Warlord
+Kormus Bell
 Ley Druid
 Lightning Bolt
+Living Lands
 Living Wall
 Llanowar Elves
 Lord of Atlantis
@@ -129,6 +135,7 @@ Timetwister
 Tranquility
 Tropical Island
 Tundra
+Two-Headed Giant of Foriys
 Underground Sea
 Unsummon
 Uthden Troll

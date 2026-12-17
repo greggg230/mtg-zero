@@ -778,6 +778,7 @@ impl Game {
                 crate::layers::Until::EndOfTurn => 0,
                 crate::layers::Until::Forever => 1,
                 crate::layers::Until::YourNextTurn => 2,
+                crate::layers::Until::EndOfCombat => 5,
                 crate::layers::Until::WhileOnBattlefield(r) => 3000 + live_place(r),
                 crate::layers::Until::WhileSource => unreachable!("a lowered duration"),
             };

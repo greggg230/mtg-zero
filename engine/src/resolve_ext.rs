@@ -530,7 +530,8 @@ impl Game {
                 }
             }
             Ext::SacrificeSource => {
-                if let Some(&c) = self.objs_on(f, &On::Source).first() {
+                // CR 701.21a: only a permanent the ability's controller controls.
+                if let Some(&c) = self.objs_on(f, &On::Source).first().filter(|c| self.objs[c.i()].controller == f.controller) {
                     self.sacrifice(c);
                 }
                 Flow::Next
@@ -663,7 +664,8 @@ impl Game {
                 }
             }
             Ext::SacrificeEventObj => {
-                if let Some(&c) = self.objs_on(f, &On::EventObj).first() {
+                // CR 701.21a (as for `SacrificeSource`).
+                if let Some(&c) = self.objs_on(f, &On::EventObj).first().filter(|c| self.objs[c.i()].controller == f.controller) {
                     self.sacrifice(c);
                 }
                 Flow::Next

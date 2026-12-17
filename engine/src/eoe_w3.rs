@@ -427,6 +427,7 @@ impl Game {
         o.blocked = false;
         o.blocking = None;
         o.attacks = None;
+        self.drop_also_blocks(c);
         self.tap(c);
         self.note(|g| format!("{} regenerates", g.name(c)));
         true
@@ -470,6 +471,7 @@ impl Game {
             o.blocked = false;
             o.blocking = None;
             o.attacks = None;
+            self.drop_also_blocks(x);
             self.static_count(x, -1);
             self.w3.phased.push(x);
             if i > 0 {

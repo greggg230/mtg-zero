@@ -37,6 +37,15 @@ pub struct AbDef {
     /// Bit i: an effect of activated ability i reads how many times it was
     /// activated this turn ([`FactKind::Activated`]).
     pub counts_activations: u64,
+    /// A static ability changes the types of permanents it doesn't name
+    /// itself (layer 4; `layer4.rs`).
+    pub type_statics: bool,
+    /// An effect of it sets a land's basic land type (`Mod::LandType`).
+    pub sets_land_type: bool,
+    /// "Whenever a <land type> is tapped for mana, its controller adds an
+    /// additional <mana>" (a triggered mana ability, CR 605.1b), whoever
+    /// controls the land: the type, the mana.
+    pub land_tap_mana: Vec<(u16, u8)>,
 }
 
 /// What of lane B some definition of the table reads (`CardDb::ab`): a fact
@@ -70,6 +79,12 @@ pub struct AbDb {
     /// that leaves at the same time, and something asks (CR 603.10a;
     /// [`AbState::before`]).
     pub look_back: bool,
+    /// Static abilities or effects change land types (`layer4.rs`).
+    pub layer4: bool,
+    /// A permanent can stop being a creature during combat (CR 506.4).
+    pub animates: bool,
+    /// An effect lasts until end of combat (CR 511.3).
+    pub this_combat: bool,
 }
 
 impl AbDb {
@@ -85,6 +100,28 @@ impl AbDb {
     }
 
     pub(crate) fn of(defs: &[crate::db::CardDef]) -> AbDb {
+        let layer4 = defs.iter().any(|d| d.ab.type_statics || d.ab.sets_land_type);
+        let this_combat = defs.iter().any(|d| {
+            crate::lower::graveyard_order::programs(d).iter().any(|ab| {
+                ab.program.iter().any(|o| {
+                    matches!(o, crate::program::Op::Ext(crate::program::Ext::Apply { until: crate::layers::Until::EndOfCombat, .. }))
+                })
+            })
+        });
+        // (A creature blocking several: "whenever this creature blocks" once,
+        // "... blocks a creature" for each, 509.3a, 509.3d. The engine's
+        // `Blocks` event is one per pair.)
+        if defs.iter().any(|d| d.ab.extra_blocks != 0) {
+            for d in defs {
+                for t in d.triggers.iter().filter(|t| t.event == EventKind::Blocks) {
+                    assert!(
+                        pred_has(&t.pred, &|p| matches!(p, crate::db::TrigPred::InCombatWith(_))),
+                        "{}: \"whenever this blocks\" on a table where a creature can block several (alpha_b.rs)",
+                        d.name
+                    );
+                }
+            }
+        }
         let op = |p: &dyn Fn(&AB) -> bool| {
             defs.iter().any(|d| {
                 crate::lower::graveyard_order::programs(d)
@@ -102,7 +139,10 @@ impl AbDb {
             end_of_combat: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::EndOfCombat)),
             to_player: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::DealsDamageToPlayer)),
             graveyard_order: defs.iter().any(|d| !above_filters(d).is_empty()),
-            look_back: pred(&|p| matches!(p, crate::db::TrigPred::DealtDamageBySource)) || op(&|x| matches!(x, AB::CountersPerCreatureDied { .. })),
+            layer4,
+            animates: layer4 || this_combat,
+            this_combat,
+            look_back: layer4 || pred(&|p| matches!(p, crate::db::TrigPred::DealtDamageBySource)) || op(&|x| matches!(x, AB::CountersPerCreatureDied { .. })),
         }
     }
 }
@@ -315,6 +355,38 @@ impl Game {
     }
 
     // ---- combat ---------------------------------------------------------------
+
+    /// The attackers blocker `c` deals its combat damage to (CR 510.1d), or
+    /// the blockers attacker `c` does (510.1c), in canonical order.
+    pub(crate) fn damage_recipients(&self, c: CardIdx) -> Vec<CardIdx> {
+        if self.objs[c.i()].blocking.is_some() {
+            self.blocked_by(c).into_iter().filter(|&a| self.objs[a.i()].attacking).collect()
+        } else {
+            self.blockers_of(c)
+        }
+    }
+
+    /// How many attackers creature `c` can block (CR 509.1b).
+    pub(crate) fn block_capacity(&self, c: CardIdx) -> usize {
+        1 + self.abilities(c).ab.extra_blocks as usize
+    }
+
+    /// Creature `c` blocks no attacker besides `Obj::blocking`'s any more (it
+    /// left combat).
+    pub(crate) fn drop_also_blocks(&mut self, c: CardIdx) {
+        if !self.facts.is_empty() {
+            let r = self.obj_ref(c);
+            self.facts.retain(|x| !(x.kind == FactKind::AlsoBlocks && x.a == Some(r)));
+        }
+    }
+
+    /// The additional mana the permanents on the battlefield make a tapped
+    /// land give its controller ("whenever a Mountain is tapped for mana, its
+    /// controller adds an additional {R}"): the land type, the mana, one entry
+    /// per ability.
+    pub(crate) fn land_tap_mana(&self) -> Vec<(u16, u8)> {
+        self.battlefield.iter().flat_map(|&x| self.abilities(x).ab.land_tap_mana.iter().copied()).collect()
+    }
 
     /// "Can't attack unless defending player controls a <permanent>" (CR
     /// 508.1c): no such restriction keeps creature `c` from attacking.

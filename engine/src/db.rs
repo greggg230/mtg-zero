@@ -224,6 +224,10 @@ pub enum Mod {
     /// types exactly `subtypes` (CR 205.1a: "becomes a [subtype] creature";
     /// supertypes are kept).
     BecomeTypes { types: u16, subtypes: Vec<u16> },
+    /// Layer 4: a land's land types become exactly this basic land type, and
+    /// the abilities of its rules text and old types are replaced by the
+    /// type's mana ability (CR 305.7; `layer4.rs`, ENGINE.md 290.2).
+    LandType(u16),
     /// Layer 6: it gains latent activated ability k of its card ("this
     /// Saga gains '<ability>'"; `CardDef::latent`).
     GainLatent(u8),
@@ -2252,14 +2256,14 @@ impl CardDef {
 #[derive(Debug, Default)]
 pub struct CardDb {
     /// Card definitions, then token definitions from `token_base` on.
-    defs: Vec<CardDef>,
+    pub(crate) defs: Vec<CardDef>,
     token_base: DefId,
     by_name: BTreeMap<String, DefId>,
     unsupported: BTreeMap<String, Vec<String>>,
     subtypes: Vec<String>,
     /// The subtypes copy exceptions name, in order: bit k of a copy's
     /// `Except::subtypes` is the k-th (at most 64, `Lowerer::exc_subtype`).
-    exc_subtypes: Vec<u16>,
+    pub(crate) exc_subtypes: Vec<u16>,
     /// The interned "Equipment" subtype, if any card has it.
     equipment: Option<u16>,
     /// The finality counter (CR 122.1i), if any card names it.
@@ -2310,6 +2314,10 @@ pub struct CardDb {
     pub(crate) moon_of: Vec<(DefId, DefId)>,
     /// The interned land types (CR 205.3i) and "Mountain".
     pub(crate) land_subtypes: Vec<u16>,
+    /// The abilities of a land whose basic land type an effect set (CR 305.7;
+    /// `Game::moon_def`, `layer4.rs`): the land's definition if it has latent
+    /// abilities (else None: every other land's), the type, the definition.
+    pub(crate) land_defs: Vec<(Option<DefId>, u16, DefId)>,
     pub(crate) mountain: Option<u16>,
     /// A card of the table counts the lands that entered under a player's
     /// control this turn (`CardDef::etb_counter_per_land_entered`): the game
@@ -2602,6 +2610,7 @@ impl CardDb {
             }
         }
         db.land_subtypes = crate::eoe_w2::LAND_TYPES.iter().filter_map(|n| db.subtype_id(n)).collect();
+        crate::layer4::prepare(&mut db);
         db.mountain = db.subtype_id("Mountain");
         db.watch_lands_entered = db.defs.iter().any(|d| d.etb_counter_per_land_entered);
         db.dredge = db.defs.iter().any(|d| d.lands_b.dredge > 0);
@@ -2633,7 +2642,7 @@ impl CardDb {
         self.tap_bonus_max = self
             .defs
             .iter()
-            .map(|d| d.extra_mana_on_tap.len() as u32 + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32)
+            .map(|d| (d.extra_mana_on_tap.len() + d.ab.land_tap_mana.len()) as u32 + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32)
             .max()
             .unwrap_or(0);
     }

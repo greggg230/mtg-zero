@@ -1938,7 +1938,7 @@ impl Game {
             }
         }
         st[perm::TARGETED] = pc.targeted.contains(&c) as u8 as f32;
-        st[perm::BLOCKERS] = squash(self.battlefield.iter().filter(|&&x| self.objs[x.i()].blocking == Some(c)).count() as f32 / 4.0);
+        st[perm::BLOCKERS] = squash(self.blockers_of(c).len() as f32 / 4.0);
         let kws = self.keywords_of(c);
         for kw in KWS.iter().chain(KWS_V7.iter()) {
             st[kw_float(*kw)] = kws.has(*kw) as u8 as f32;
@@ -2928,7 +2928,7 @@ impl Game {
         match self.agenda.last() {
             Some(Task::DeclareBlockers { i }) => (self.potential_blockers().get(*i as usize).copied(), None, None),
             Some(Task::AssignDamage { att, j, .. }) => {
-                let blk = self.blockers_of(*att);
+                let blk = self.damage_recipients(*att);
                 (None, Some(*att), blk.get(*j as usize).copied())
             }
             _ => (None, None, None),

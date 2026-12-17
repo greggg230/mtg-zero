@@ -80,7 +80,11 @@ impl Game {
 
     /// Creatures blocking `att`, in canonical order.
     pub fn blockers_of(&self, att: CardIdx) -> Vec<CardIdx> {
-        self.battlefield.iter().copied().filter(|&c| self.objs[c.i()].blocking == Some(att)).collect()
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|&c| self.objs[c.i()].blocking == Some(att) || self.db.ab.also_blocks && self.blocked_by(c).contains(&att))
+            .collect()
     }
 
     /// CR 508.1a: untapped, no summoning sickness unless haste, no defender
@@ -262,8 +266,20 @@ impl Game {
         if let Some(ch) = self.answer.take() {
             let b = pot[i as usize];
             if let Choice::Card(a) = ch {
-                self.objs[b.i()].blocking = Some(a);
+                if self.objs[b.i()].blocking.is_none() {
+                    self.objs[b.i()].blocking = Some(a);
+                } else {
+                    let (br, ar) = (self.obj_ref(b), self.obj_ref(a));
+                    self.note_fact(crate::alpha_b::FactKind::AlsoBlocks, br, Some(ar));
+                }
                 self.note(|g| format!("{} blocks {}", g.name(b), g.name(a)));
+                // "Can block an additional creature" (CR 509.1b): the next
+                // attacker it blocks, or no more (each set once: attackers in
+                // increasing order).
+                if self.blocked_by(b).len() < self.block_capacity(b) {
+                    self.agenda.push(Task::DeclareBlockers { i });
+                    return;
+                }
             }
             self.agenda.push(Task::DeclareBlockers { i: i + 1 });
             return;
@@ -278,7 +294,7 @@ impl Game {
             let blocks: Vec<(CardIdx, CardIdx)> = self
                 .battlefield
                 .iter()
-                .filter_map(|&c| self.objs[c.i()].blocking.map(|a| (c, a)))
+                .flat_map(|&c| self.blocked_by(c).into_iter().map(move |a| (c, a)))
                 .collect();
             for &(c, _) in &blocks {
                 self.note_fought(c);
@@ -314,11 +330,65 @@ impl Game {
             // can't join; with menace too, it can't be blocked at all (CR
             // 509.1b).
             let cap = self.max_one_blocker(a) && (!self.blockers_of(a).is_empty() || self.min_blockers(a) >= 2);
-            if !cap && self.can_block(b, a) && self.blocks_completable(Some((b, a)), rest) {
+            if !cap && self.can_add_block(b, a, None) && self.blocks_completable(Some((b, a)), rest) {
                 opts.push(Opt { action: self.perm_action(dp, a), choice: Choice::Card(a) });
             }
         }
         self.ask(Task::DeclareBlockers { i }, dp, DecisionKind::DeclareBlockers, opts);
+    }
+
+    /// Can `b` block `a` besides what it blocks already (and `extra`, a block
+    /// being considered): a legal pair, `a` after those in the attackers'
+    /// order (CR 509.1a-b; `declare_blockers` asks in that order)?
+    fn can_add_block(&self, b: CardIdx, a: CardIdx, extra: Option<(CardIdx, CardIdx)>) -> bool {
+        let mut have = self.blocked_by(b);
+        have.extend(extra.filter(|x| x.0 == b).map(|x| x.1));
+        have.len() < self.block_capacity(b) && have.iter().all(|&x| self.perm_slot(x) < self.perm_slot(a)) && self.can_block(b, a)
+    }
+
+    /// [`blocks_completable`](Self::blocks_completable) where a creature may
+    /// block several (CR 509.1b): a flow from the short attackers' missing
+    /// places (`short`, one entry each) to blockers, each with room for what
+    /// it can still block and one place per attacker. `b` is the creature
+    /// being asked, with `extra` the block considered.
+    fn blocks_completable_several(&self, extra: Option<(CardIdx, CardIdx)>, short: &[CardIdx], rest: &[CardIdx]) -> bool {
+        let mut cands: Vec<CardIdx> = extra.map(|x| x.0).into_iter().collect();
+        cands.extend_from_slice(rest);
+        let room: Vec<usize> = cands
+            .iter()
+            .map(|&b| {
+                let n = self.blocked_by(b).len() + extra.filter(|x| x.0 == b).is_some() as usize;
+                self.block_capacity(b).saturating_sub(n)
+            })
+            .collect();
+        let mut given: Vec<Vec<CardIdx>> = vec![Vec::new(); cands.len()];
+        struct Flow<'a> {
+            g: &'a Game,
+            extra: Option<(CardIdx, CardIdx)>,
+            cands: &'a [CardIdx],
+            room: &'a [usize],
+        }
+        fn place(f: &Flow, a: CardIdx, given: &mut Vec<Vec<CardIdx>>, seen: &mut Vec<bool>) -> bool {
+            for (k, &b) in f.cands.iter().enumerate() {
+                if seen[k] || f.room[k] == 0 || given[k].contains(&a) || !f.g.can_add_block(b, a, f.extra) {
+                    continue;
+                }
+                seen[k] = true;
+                if given[k].len() < f.room[k] {
+                    given[k].push(a);
+                    return true;
+                }
+                for j in 0..given[k].len() {
+                    if place(f, given[k][j], given, seen) {
+                        given[k][j] = a;
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        let f = Flow { g: self, extra, cands: &cands, room: &room };
+        short.iter().all(|&a| place(&f, a, &mut given, &mut vec![false; cands.len()]))
     }
 
     /// With the current blocks plus `extra`, can the creatures in `rest`
@@ -341,6 +411,9 @@ impl Game {
         }
         if short.is_empty() {
             return true;
+        }
+        if self.db.ab.also_blocks {
+            return self.blocks_completable_several(extra, &short, rest);
         }
         // Augmenting paths: assign each short attacker a distinct blocker.
         let mut owner: Vec<Option<usize>> = vec![None; rest.len()];
@@ -455,14 +528,24 @@ impl Game {
             }
         }
         // Blockers deal damage to the attacker they block (510.1d).
-        for &c in &self.battlefield.clone() {
+        let asked = (att as usize).saturating_sub(attackers.len());
+        for (k, &c) in self.battlefield.clone().iter().enumerate().skip(asked) {
             let Some(a) = self.objs[c.i()].blocking else { continue };
+            // (One blocking several divides its damage among those still
+            // attacking as its controller chooses, 510.1d.)
+            let several = if self.db.ab.also_blocks { self.damage_recipients(c) } else { Vec::new() };
+            let a = several.first().copied().unwrap_or(a);
             if !self.deals_damage_now(c, first) || !self.objs[a.i()].attacking {
                 continue;
             }
             let p = self.combat_damage_amount(c);
             if p > 0 {
                 let p = self.exact_count(p, "combat damage");
+                if several.len() > 1 {
+                    self.agenda.push(Task::CombatDamage { first, att: (attackers.len() + k) as u32 + 1 });
+                    self.agenda.push(Task::AssignDamage { att: c, j: 0, left: p, step: crate::decision::NumberStep::FIRST });
+                    return;
+                }
                 let ar = self.obj_ref(a);
                 self.combat_dmg.push((c, Target::Obj(ar), p));
             }
@@ -624,10 +707,13 @@ impl Game {
     /// trample everything goes to blockers; with trample the player gets the
     /// rest only if every blocker was assigned lethal damage (702.19c).
     pub(crate) fn assign_damage(&mut self, att: CardIdx, j: u32, left: u64, step: crate::decision::NumberStep) {
-        let blockers = self.blockers_of(att);
+        // (A creature blocking several divides its damage among them the same
+        // way, its controller choosing: 510.1d.)
+        let blocks = self.objs[att.i()].blocking.is_some();
+        let blockers = self.damage_recipients(att);
         // CR 702.19b: the rest to the player or planeswalker it attacks
         // (with nothing to attack, everything to the blockers, 702.19f).
-        let dest = self.attack_dest(att);
+        let dest = if blocks { None } else { self.attack_dest(att) };
         let trample = self.has_kw(att, Kw::Trample) && dest.is_some();
         if j as usize >= blockers.len() {
             if left > 0 {
@@ -665,7 +751,7 @@ impl Game {
             },
             Some(other) => unreachable!("damage answer {other:?}"),
             None => {
-                let ap = self.turn.active;
+                let ap = self.objs[att.i()].controller;
                 self.ask_amount(Task::AssignDamage { att, j, left, step }, step, ap, DecisionKind::AssignDamage, lo, hi);
             }
         }

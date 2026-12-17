@@ -1320,6 +1320,8 @@ pub fn mod_index(m: &crate::db::Mod) -> usize {
         M::LoseAllAbilities => 11,
         M::AllCreatureTypes => 12,
         M::BecomeTypes { .. } => 13,
+        // (`BecomeTypes` and `Types` together: `write_effects`.)
+        M::LandType(_) => 13,
         M::GainLatent(_) => 14,
         M::SwitchPt => 15,
         M::Goad => 16,
@@ -1366,6 +1368,12 @@ fn until(cx: &Cx, s: &mut [f32], u: crate::layers::Until) {
     use crate::layers::Until as U;
     let k = match u {
         U::EndOfTurn => 0,
+        // ("Until end of turn" and "until your next turn" together: no other
+        // duration has two, ENGINE.md 290.2.)
+        U::EndOfCombat => {
+            s[ef::UNTIL + 2] = 1.0;
+            0
+        }
         U::Forever => 1,
         U::YourNextTurn => 2,
         U::WhileOnBattlefield(r) => {
@@ -1412,6 +1420,12 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
             M::BecomeTypes { types, subtypes: st } => {
                 type_mask(&mut s[ef::TYPES..], *types);
                 subtypes(g, s, st);
+            }
+            // A land's basic land type set (CR 305.7, ENGINE.md 290.2): both
+            // kinds at once, and the type.
+            M::LandType(t) => {
+                s[ef::MOD + mod_index(&M::Types { add: 0, subtypes: Vec::new(), replace: false })] = 1.0;
+                subtypes(g, s, &[*t]);
             }
             M::Colors(m) => {
                 bits(&mut s[ef::COLORS..ef::COLORS + 6], *m as u64);

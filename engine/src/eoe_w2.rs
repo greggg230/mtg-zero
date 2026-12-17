@@ -308,6 +308,9 @@ impl Game {
     /// battlefield, not one entering at the same time (614.12a: its effect
     /// doesn't exist yet; `Game::entry_since`).
     pub(crate) fn moon_entering(&self, c: CardIdx) -> bool {
+        if self.db.ab.layer4 {
+            return self.land_types_before(c, self.entry_since()).is_some_and(|t| t.set.is_some());
+        }
         self.moon_land(c, self.entry_since())
     }
 
@@ -321,8 +324,16 @@ impl Game {
 
     /// The definition of a Mountain's abilities for `c` (`CardDb::moon_of`:
     /// its latent abilities kept).
+    ///
+    /// On a table with layer 4's dependency (`layer4.rs`): the abilities of
+    /// the basic land type an effect set (`CardDb::land_defs`).
     pub(crate) fn moon_def(&self, c: CardIdx) -> crate::ids::DefId {
         let d = self.objs[c.i()].def;
+        if self.db.ab.layer4 {
+            let set = self.land_types(c).and_then(|t| t.set).expect("a land whose type an effect set");
+            let of = |k: Option<crate::ids::DefId>| self.db.land_defs.iter().find(|x| x.0 == k && x.1 == set).map(|x| x.2);
+            return of(Some(d)).or_else(|| of(None)).expect("a basic land type's abilities");
+        }
         self.db.moon_of.iter().find(|x| x.0 == d).map_or(self.db.moon_base, |x| x.1)
     }
 
@@ -352,6 +363,9 @@ impl Game {
     /// Is permanent `c` a nonbasic land that is a Mountain now (every such
     /// permanent on the battlefield)?
     pub(crate) fn moon_on(&self, c: CardIdx) -> bool {
+        if self.db.ab.layer4 {
+            return self.land_types(c).is_some_and(|t| t.set.is_some());
+        }
         self.objs[c.i()].zone == crate::ids::Zone::Battlefield && self.moon_land(c, u32::MAX)
     }
 }

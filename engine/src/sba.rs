@@ -263,6 +263,7 @@ impl Game {
         }
         // State-triggered abilities whose condition holds trigger (CR 603.8;
         // ENGINE.md 270.1): they wait with the others.
+        self.noncreatures_leave_combat();
         self.check_state_triggers();
         // Ascend (CR 702.131b): the city's blessing, for the rest of the
         // game, once a player with an ascend permanent controls ten (a

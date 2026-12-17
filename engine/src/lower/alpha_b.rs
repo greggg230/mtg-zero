@@ -50,6 +50,20 @@ fn scope_pred(l: &mut Lowerer, what: &str, p: &cats::ObjectPredicate) -> Option<
     Some(f)
 }
 
+/// The interned basic land type `name` (CR 305.6).
+fn basic_land_type(l: &mut Lowerer, what: &str, name: &str) -> Option<u16> {
+    if !crate::layer4::BASIC_LAND_TYPES.iter().any(|x| x.0 == name) {
+        l.unsupported(format!("{what}({name}: no basic land type)"));
+        return None;
+    }
+    Some(l.subtype(name))
+}
+
+/// The mana type a symbol's letter names.
+fn mana_type(s: &str) -> Option<usize> {
+    ["W", "U", "B", "R", "G", "C"].iter().position(|x| *x == s)
+}
+
 /// Lane B's board rules of a printing of card types `ty`.
 pub(crate) fn printing_board_rules_b(l: &mut Lowerer, rules: &[slots::CardPrintingBoardRules], ty: u16) -> BoardRulesB {
     use slots::CardPrintingBoardRules as R;
@@ -107,11 +121,43 @@ pub(crate) fn printing_board_rules_b(l: &mut Lowerer, rules: &[slots::CardPrinti
             // "This creature can block an additional creature each combat"
             // (CR 509.1b).
             R::CanBlockAdditional(nodes::CanBlockAdditional { count }) => {
-                let _ = l.int("CanBlockAdditional.count", *count, 1, 9);
-                l.unsupported("CardPrinting.board_rules(CanBlockAdditional)");
+                out.ab.extra_blocks += l.int("CanBlockAdditional.count", *count, 1, 9) as u8;
             }
-            R::LandsOfTypeAreCreatures(_) | R::LandsOfTypeAreType(_) | R::LandOfTypeTappedForManaAddsMana(_) => {
-                l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
+            // "All <basic land type>s are p/t <colour> creatures that are
+            // still lands" (CR 613.1d-e, 613.4b; `layer4.rs`).
+            R::LandsOfTypeAreCreatures(nodes::LandsOfTypeAreCreatures { land_type, power, toughness, color }) => {
+                let Some(sub) = basic_land_type(l, "LandsOfTypeAreCreatures.land_type", land_type) else { continue };
+                let mut mods = vec![
+                    Mod::Types { add: types::CREATURE, subtypes: Vec::new(), replace: false },
+                    Mod::set_pt(
+                        l.int("LandsOfTypeAreCreatures.power", *power, 0, 99),
+                        l.int("LandsOfTypeAreCreatures.toughness", *toughness, 0, 99),
+                    ),
+                ];
+                if let Some(c) = color.as_deref() {
+                    match mana_type(c) {
+                        Some(i) if i < 5 => mods.push(Mod::Colors(1 << i)),
+                        _ => l.unsupported(format!("LandsOfTypeAreCreatures.color({c})")),
+                    }
+                }
+                out.statics.push(StaticDef { scope: Scope::Matching { filter: Filter::Subtype(sub), other: false }, cond: None, mods });
+            }
+            // "All Mountains are Plains" (CR 305.7, 613.1d; `layer4.rs`).
+            R::LandsOfTypeAreType(nodes::LandsOfTypeAreType { land_type, becomes }) => {
+                let from = basic_land_type(l, "LandsOfTypeAreType.land_type", land_type);
+                let to = basic_land_type(l, "LandsOfTypeAreType.becomes", becomes);
+                let (Some(from), Some(to)) = (from, to) else { continue };
+                let scope = Scope::Matching { filter: Filter::Subtype(from), other: false };
+                out.statics.push(StaticDef { scope, cond: None, mods: vec![Mod::LandType(to)] });
+            }
+            // "Whenever a <basic land type> is tapped for mana, its controller
+            // adds an additional <mana>" (CR 605.1b, 605.4a).
+            R::LandOfTypeTappedForManaAddsMana(nodes::LandOfTypeTappedForManaAddsMana { land_type, mana }) => {
+                let Some(sub) = basic_land_type(l, "LandOfTypeTappedForManaAddsMana.land_type", land_type) else { continue };
+                match mana_type(mana) {
+                    Some(i) => out.ab.land_tap_mana.push((sub, i as u8)),
+                    None => l.unsupported(format!("LandOfTypeTappedForManaAddsMana.mana({mana})")),
+                }
             }
             _ => unreachable!("is_board_rule_b"),
         }
@@ -223,6 +269,26 @@ pub(crate) fn lower_effect_alpha_b(l: &mut Lowerer, b: &mut Builder, e: &cats::E
             let Some(to) = super::effect::lower_targets(l, b, targets, "DealDamageToAnyTargetAndYou") else { return true };
             b.op(Op::DealDamage { amount: n, to });
             b.op(Op::DamagePlayer { amount: m, who: Who::You });
+        }
+        // "Target land becomes a <basic land type> until this creature leaves
+        // the battlefield" (CR 305.7, 611.2b; `layer4.rs`).
+        E::TargetLandBecomesBasicTypeWhileSourceRemains(nodes::TargetLandBecomesBasicTypeWhileSourceRemains { land_type, targets }) => {
+            let Some(sub) = basic_land_type(l, "TargetLandBecomesBasicTypeWhileSourceRemains.land_type", land_type) else { return true };
+            let Some(t) = super::effect::lower_targets(l, b, targets, "TargetLandBecomesBasicTypeWhileSourceRemains") else { return true };
+            b.op(Op::Ext(Ext::Apply { on: On::Target(t), mods: vec![Mod::LandType(sub)], until: Until::WhileSource }));
+        }
+        // "This artifact becomes a p/t <subtype> artifact creature until end
+        // of combat" (CR 205.1b: it keeps its types and subtypes; 511.3).
+        E::SourceBecomesCreatureUntilEndOfCombat(nodes::SourceBecomesCreatureUntilEndOfCombat { power, toughness, creature_type }) => {
+            let sub = l.subtype(creature_type);
+            let mods = vec![
+                Mod::Types { add: types::ARTIFACT | types::CREATURE, subtypes: vec![sub], replace: false },
+                Mod::set_pt(
+                    l.int("SourceBecomesCreatureUntilEndOfCombat.power", *power, 0, 99),
+                    l.int("SourceBecomesCreatureUntilEndOfCombat.toughness", *toughness, 0, 99),
+                ),
+            ];
+            b.op(Op::Ext(Ext::Apply { on: On::Source, mods, until: Until::EndOfCombat }));
         }
         _ => return false,
     }

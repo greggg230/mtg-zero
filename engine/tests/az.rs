@@ -1438,7 +1438,7 @@ fn alpha_b_positions() -> Vec<(&'static str, MtgAz)> {
     };
     let plus = engine::db::Counter::Named(db.subtype_id("counter:+1/+0").unwrap());
     let mut out = Vec::new();
-    let boards: [(&[&str], &[&str], &[&str], &[&str]); 2] = [
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 4] = [
         (
             &["Clockwork Beast", "Dragon Whelp", "Sengir Vampire", "Zombie Master", "Scathe Zombies", "Bad Moon", "Mountain", "Mountain", "Swamp", "Swamp"],
             &["Cockatrice", "Wall of Bone", "Scavenging Ghoul", "Goblin King", "Mons's Goblin Raiders", "Castle", "Swamp", "Mountain", "Forest", "Plains"],
@@ -1450,6 +1450,19 @@ fn alpha_b_positions() -> Vec<(&'static str, MtgAz)> {
             &["Hypnotic Specter", "Juggernaut", "Demonic Hordes", "Nether Shadow", "Scavenging Ghoul", "Plague Rats", "Swamp", "Swamp", "Swamp", "Island"],
             &["Wrath of God", "Nightmare"],
             &["Force of Nature", "Terror"],
+        ),
+        // (Layer 4's land types, creatures until end of combat, one blocking two.)
+        (
+            &["Living Lands", "Gaea's Liege", "Jade Statue", "Two-Headed Giant of Foriys", "Gauntlet of Might", "Forest", "Taiga", "Mountain", "Plains", "Plains"],
+            &["Kormus Bell", "Two-Headed Giant of Foriys", "Jade Statue", "Grizzly Bears", "Gray Ogre", "Swamp", "Badlands", "Mountain", "Forest", "Bayou"],
+            &["Disenchant", "Lightning Bolt", "Conversion"],
+            &["Shatter", "Lightning Bolt", "Gray Ogre"],
+        ),
+        (
+            &["Gray Ogre", "Grizzly Bears", "Hill Giant", "Conversion", "Kormus Bell", "Swamp", "Badlands", "Mountain", "Plains", "Plains"],
+            &["Two-Headed Giant of Foriys", "Two-Headed Giant of Foriys", "Gaea's Liege", "Living Lands", "Forest", "Taiga", "Mountain", "Mountain", "Swamp"],
+            &["Disenchant", "Gray Ogre"],
+            &["Lightning Bolt", "Shatter"],
         ),
     ];
     fn hand<'a>(names: &[&'a str]) -> Vec<&'a str> {
@@ -1477,15 +1490,46 @@ fn alpha_b_positions() -> Vec<(&'static str, MtgAz)> {
                     break;
                 }
                 let d = g.pending_decision().expect("a decision");
-                if n % 6 == 0 || matches!(d.kind, engine::DecisionKind::ChooseGraveyardCard) {
+                let two = g.battlefield().iter().any(|&c| g.blocked_by(c).len() == 2);
+                if n % 6 == 0 || two && n % 2 == 0 || matches!(d.kind, engine::DecisionKind::ChooseGraveyardCard) {
                     out.push(("alpha_b", wrap(&g)));
                 }
-                let c = d.options[rng.below(d.options.len() as u32) as usize].choice;
+                // (Attacks and blocks more often than a random player's.)
+                let fight = i >= 2 && matches!(d.kind, engine::DecisionKind::DeclareAttackers | engine::DecisionKind::DeclareBlockers);
+                let skip = (fight && d.options.len() > 1 && d.options[0].choice == engine::Choice::Pass && rng.below(4) > 0) as u32;
+                let c = d.options[(skip + rng.below(d.options.len() as u32 - skip)) as usize].choice;
                 g.choose(c);
             }
         }
     }
-    assert!(out.len() >= 40, "{} Alpha positions", out.len());
+    // (Jade Statue, a creature until end of combat, attacking; each decision of that combat.)
+    let mut g = Scenario::new(db)
+        .spec(|s| s.auto_single = false)
+        .library(0, &["Plains"; 4])
+        .library(1, &["Plains"; 4])
+        .battlefield(0, &["Jade Statue", "Gray Ogre", "Mountain", "Mountain"])
+        .battlefield(1, &["Two-Headed Giant of Foriys", "Jade Statue", "Forest", "Forest"])
+        .at(Step::BeginCombat, 0)
+        .start();
+    for _ in 0..60 {
+        if g.turn().step == Step::Main2 {
+            break;
+        }
+        out.push(("alpha_b", wrap(&g)));
+        let d = g.pending_decision().expect("a decision");
+        let mine = |c: &engine::Choice| match c {
+            engine::Choice::Ability(x, _) => g.name(*x) == "Jade Statue" && !g.is_creature(*x),
+            engine::Choice::Card(_) => matches!(d.kind, engine::DecisionKind::DeclareAttackers | engine::DecisionKind::DeclareBlockers),
+            _ => false,
+        };
+        let c = d.options.iter().map(|o| o.choice).find(mine).unwrap_or(d.options[0].choice);
+        g.choose(c);
+    }
+    assert!(out.len() >= 80, "{} Alpha positions", out.len());
+    let some = |f: &dyn Fn(&engine::Game) -> bool| out.iter().any(|(_, a)| f(&a.g));
+    assert!(some(&|g| g.battlefield().iter().any(|&c| g.blocked_by(c).len() == 2)), "a creature blocks two");
+    assert!(some(&|g| g.effects().iter().any(|e| matches!(e.m, engine::db::Mod::LandType(_)))), "a land's type is set");
+    assert!(some(&|g| g.effects().iter().any(|e| e.until == engine::layers::Until::EndOfCombat)), "a creature until end of combat");
     assert!(out.iter().any(|(_, a)| a.g.kind() == Some(engine::DecisionKind::ChooseGraveyardCard)), "an order of a graveyard is asked");
     out
 }
@@ -2560,6 +2604,7 @@ fn encoding_gap_census() {
                             engine::layers::Until::EndOfTurn => "EndOfTurn",
                             engine::layers::Until::Forever => "Forever",
                             engine::layers::Until::YourNextTurn => "YourNextTurn",
+                            engine::layers::Until::EndOfCombat => "EndOfCombat",
                             engine::layers::Until::WhileOnBattlefield(_) => "WhileOnBattlefield",
                             engine::layers::Until::WhileSource => "WhileSource",
                         };

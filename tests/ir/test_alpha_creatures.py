@@ -226,7 +226,7 @@ CARDS = {
         "power=1, toughness=1, keywords={'haste'}, triggered_abilities=[TriggeredAbility(effect=MayDo("
         "inner=ReturnThisCardFromGraveyardToBattlefield(), prompt='Put this card onto the battlefield?'), "
         'event=Event.BEGINNING_OF_UPKEEP, predicate=And(left=Controlled(), '
-        'right=SourceHasCardsAboveInGraveyard(count=3)), functions_in_graveyard=True)]'
+        'right=SourceHasCardsAboveInGraveyard(count=3)), functions_in_graveyard=True)], has_graveyard_triggers=True'
     ),
     'Jade Statue': (
         "activated_abilities=[ActivatedAbility(cost=ActivationCost(mana=ManaCost(generic=2), mana_str='{2}'),"

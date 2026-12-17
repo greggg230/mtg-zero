@@ -60,6 +60,7 @@ pub mod doomsday_b;
 pub mod doomsday_c;
 pub mod sneak_show;
 pub mod alpha_b;
+pub mod layer4;
 pub mod lands_c;
 mod hogaak_a;
 mod lands_a;

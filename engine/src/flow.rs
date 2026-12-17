@@ -982,6 +982,7 @@ impl Game {
             Step::CombatDamage => Step::EndCombat,
             Step::EndCombat => {
                 self.remove_from_combat(); // CR 511.3
+                self.end_combat_effects();
                 if self.turn.extra_combats > 0 {
                     // CR 500.8: an additional combat phase follows.
                     self.turn.extra_combats -= 1;

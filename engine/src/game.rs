@@ -486,6 +486,14 @@ impl Step {
     pub fn is_main(self) -> bool {
         matches!(self, Step::Main1 | Step::Main2)
     }
+
+    /// A step of the combat phase (CR 506.1)?
+    pub fn in_combat(self) -> bool {
+        matches!(
+            self,
+            Step::BeginCombat | Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage | Step::EndCombat
+        )
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -1535,6 +1543,9 @@ impl Game {
         if d.nonbasic_lands_are_mountains || d.back.is_some_and(|b| self.db.def(b).nonbasic_lands_are_mountains) {
             self.moon_game = true;
         }
+        if d.ab.type_statics || d.ab.sets_land_type {
+            self.moon_game = true;
+        }
         self.objs.push(Obj {
             def,
             owner,
@@ -2396,7 +2407,7 @@ impl Game {
             st.mods.iter().any(|m| {
                 matches!(
                     m,
-                    Mod::SetPt(..) | Mod::SwitchPt | Mod::Types { replace: true, .. } | Mod::BecomeTypes { .. } | Mod::LoseAllAbilities | Mod::Colors(_) | Mod::ControlFrom(_)
+                    Mod::SetPt(..) | Mod::SwitchPt | Mod::Types { replace: true, .. } | Mod::BecomeTypes { .. } | Mod::LandType(_) | Mod::LoseAllAbilities | Mod::Colors(_) | Mod::ControlFrom(_)
                 )
             })
         }) || maybe && self.def_of(c).enters_as_copy.is_some() && !self.is_copy(c)
@@ -2532,6 +2543,7 @@ impl Game {
         o.blocked = false;
         o.blocking = None;
         o.attacks = None;
+        self.drop_also_blocks(c);
         self.note(|g| format!("P{p} gains control of {}", g.name(c)));
     }
 

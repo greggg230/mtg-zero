@@ -1243,6 +1243,7 @@ impl Describer<'_> {
             Until::EndOfTurn => json!("end_of_turn"),
             Until::Forever => json!("forever"),
             Until::YourNextTurn => json!("your_next_turn"),
+            Until::EndOfCombat => json!("end_of_combat"),
             Until::WhileOnBattlefield(r) => json!({"while_on_battlefield": self.obj(r)?}),
             Until::WhileSource => return unsupported("an unlowered duration"),
         };
@@ -1645,9 +1646,9 @@ impl Builder<'_> {
 
     fn effect(&mut self, v: &Value) -> Result<(Effect, Option<u64>), String> {
         let o = obj(v, "an effect")?;
-        const MODS: [&str; 15] = [
+        const MODS: [&str; 16] = [
             "pt", "set_pt", "keywords", "types", "become_types", "colors", "cant_block", "cant_be_blocked", "must_attack", "exile_if_dies",
-            "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "on",
+            "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "land_type", "on",
         ];
         let mut allowed: Vec<&str> = MODS.to_vec();
         allowed.extend(["until", "controller", "ts"]);
@@ -1658,6 +1659,7 @@ impl Builder<'_> {
             Some(Value::String(s)) if s == "end_of_turn" => Until::EndOfTurn,
             Some(Value::String(s)) if s == "forever" => Until::Forever,
             Some(Value::String(s)) if s == "your_next_turn" => Until::YourNextTurn,
+            Some(Value::String(s)) if s == "end_of_combat" => Until::EndOfCombat,
             Some(Value::Object(u)) if u.contains_key("while_on_battlefield") => Until::WhileOnBattlefield(self.obj(&u["while_on_battlefield"])?),
             Some(x) => return Err(format!("build: unknown effect duration {x}")),
         };
@@ -1666,9 +1668,9 @@ impl Builder<'_> {
             let a = o[k].as_array().filter(|a| a.len() == 2).ok_or_else(|| format!("build: effect.{k} must be [power, toughness]"))?;
             Ok((a[0].as_i64().ok_or("build: P/T are integers")?, a[1].as_i64().ok_or("build: P/T are integers")?))
         };
-        let present: Vec<&str> = MODS[..14].iter().copied().filter(|k| o.contains_key(*k)).collect();
+        let present: Vec<&str> = MODS[..15].iter().copied().filter(|k| o.contains_key(*k)).collect();
         if present.len() != 1 {
-            return Err(format!("build: an effect needs exactly one modification ({}), not {present:?}", MODS[..14].join(", ")));
+            return Err(format!("build: an effect needs exactly one modification ({}), not {present:?}", MODS[..15].join(", ")));
         }
         let db = self.db;
         let m = match present[0] {
@@ -1707,6 +1709,11 @@ impl Builder<'_> {
             "must_attack_player" => Mod::MustAttackPlayer,
             "goad" => Mod::Goad,
             "lose_all_abilities" => Mod::LoseAllAbilities,
+            "land_type" => {
+                let n = o["land_type"].as_str().ok_or("build: effect.land_type is a basic land type")?;
+                let known = crate::layer4::BASIC_LAND_TYPES.iter().any(|x| x.0 == n);
+                Mod::LandType(db.subtype_id(n).filter(|_| known).ok_or_else(|| format!("build: {n} is no basic land type"))?)
+            }
             _ => unreachable!(),
         };
         let ts = o.get("ts").map(|x| x.as_u64().ok_or("build: effect.ts must be a non-negative integer")).transpose()?;

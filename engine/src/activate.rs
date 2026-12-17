@@ -1849,8 +1849,11 @@ impl Game {
         if ad.cost.tap {
             let mut more = if self.is_creature(src.card) { self.creature_mana_bonus(p) } else { [0; 6] };
             if self.objs[src.card.i()].zone == Zone::Battlefield && self.is_type(src.card, types::LAND) {
-                for x in self.permanents_of(p) {
-                    for &(sub, t) in &self.abilities(x).extra_mana_on_tap {
+                let every = self.land_tap_mana();
+                for x in self.permanents_of(p).map(Some).chain([None]) {
+                    // (None: whoever's "whenever a <land type> is tapped for
+                    // mana, its controller adds ...", ENGINE.md 290.2.)
+                    for &(sub, t) in x.map_or(&every, |x| &self.abilities(x).extra_mana_on_tap) {
                         if self.has_subtype(src.card, sub) {
                             // (Saturating: past 255 `check_mana_bound` above
                             // has ended the game, ENGINE.md 147.11.)

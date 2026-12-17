@@ -448,7 +448,7 @@ fn keldon_warlord_counts_non_wall_creatures() {
         .start();
     let w = bf(&g, 0, "Keldon Warlord");
     assert_eq!(pt(&g, w), (3, 3));
-    assert_eq!(pt(&g, g.card(0, "Keldon Warlord", Zone::Hand)), (2, 2).max((3, 3)), "in a hand: the creatures its owner controls");
+    assert_eq!(pt(&g, g.card(0, "Keldon Warlord", Zone::Hand)), (3, 3), "in a hand: the creatures its owner controls");
     assert_eq!(pt(&g, g.card(1, "Keldon Warlord", Zone::Graveyard)), (1, 1));
     let b = bf(&g, 0, "Grizzly Bears");
     g.move_to(b, Zone::Graveyard);
@@ -1278,4 +1278,658 @@ fn an_aura_follows_its_creature() {
     g.pass();
     until_priority(&mut g, &|_| None);
     assert_eq!(gy(&g, 0), ["Nether Shadow", "Animate Dead"]);
+}
+
+// ---- type-changing effects (layer 4, dependency: CR 613.8, 305.7) ---------------------------
+
+/// The mana in `p`'s pool, WUBRGC.
+fn pool(g: &Game, p: PlayerId) -> [u32; 6] {
+    let a = &g.player(p).pool.amt;
+    std::array::from_fn(|i| a[i] as u32)
+}
+
+/// What tapping land `c` for mana now can add (CR 605.3a), every choice.
+fn taps_for(g: &Game, c: CardIdx) -> Vec<[u32; 6]> {
+    fn walk(g: &Game, c: CardIdx, before: [u32; 6], out: &mut Vec<[u32; 6]>) {
+        if g.objs()[c.i()].tapped && matches!(g.kind(), Some(DecisionKind::ActivateMana) | Some(DecisionKind::Priority)) {
+            let after = pool(g, g.objs()[c.i()].controller);
+            out.push(std::array::from_fn(|i| after[i] - before[i]));
+            return;
+        }
+        for x in g.offered() {
+            let mut h = g.clone();
+            h.choose(x);
+            walk(&h, c, before, out);
+        }
+    }
+    assert!(at_priority(g));
+    let mut h = g.clone();
+    let mut out = Vec::new();
+    if h.has_option(Choice::Yes) {
+        h.choose(Choice::Yes);
+        if h.has_option(Choice::Card(c)) {
+            h.choose(Choice::Card(c));
+            walk(&h, c, pool(g, g.objs()[c.i()].controller), &mut out);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+const W1: [u32; 6] = [1, 0, 0, 0, 0, 0];
+const B1: [u32; 6] = [0, 0, 1, 0, 0, 0];
+const R1: [u32; 6] = [0, 0, 0, 1, 0, 0];
+const G1: [u32; 6] = [0, 0, 0, 0, 1, 0];
+
+/// The basic land types `c` has.
+fn land_types(g: &Game, c: CardIdx) -> Vec<&'static str> {
+    ["Plains", "Island", "Swamp", "Mountain", "Forest"].into_iter().filter(|t| g.has_subtype(c, sub(t))).collect()
+}
+
+fn animated(g: &Game, c: CardIdx) -> bool {
+    g.is_type(c, types::CREATURE)
+}
+
+/// "All Forests are 1/1 creatures that are still lands" (CR 613.1d, 613.4b).
+#[test]
+fn living_lands_animate_every_forest() {
+    // ruling: e89d882c
+    let mut g = scen()
+        .battlefield(0, &["Living Lands", "Forest", "Tropical Island", "Mountain"])
+        .battlefield(1, &["Forest"])
+        .hand(0, &["Forest"])
+        .start();
+    let (f, t, m, o) = (bf(&g, 0, "Forest"), bf(&g, 0, "Tropical Island"), bf(&g, 0, "Mountain"), bf(&g, 1, "Forest"));
+    for c in [f, t, o] {
+        assert!(animated(&g, c) && g.is_type(c, types::LAND));
+        assert_eq!(pt(&g, c), (1, 1));
+        assert_eq!(g.colors_of(c), 0, "no colour is named");
+    }
+    assert!(!animated(&g, m));
+    assert_eq!(taps_for(&g, f), vec![G1]);
+    assert_eq!(taps_for(&g, t).len(), 2);
+    // One played this turn: no attack, no {T} ability (CR 302.6).
+    let h = g.card(0, "Forest", Zone::Hand);
+    g.choose(Choice::Play(h));
+    until_priority(&mut g, &|_| None);
+    assert!(animated(&g, h));
+    assert!(taps_for(&g, h).is_empty());
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+    let mut asked = Vec::new();
+    while g.kind() == Some(DecisionKind::DeclareAttackers) {
+        asked.extend(g.offered().into_iter().filter_map(|c| if let Choice::Card(c) = c { Some(c) } else { None }));
+        g.pass();
+    }
+    assert!(asked.contains(&f) && asked.contains(&t) && !asked.contains(&h), "{asked:?}");
+}
+
+/// "All Swamps are 1/1 black creatures that are still lands."
+#[test]
+fn kormus_bell_animates_every_swamp_black() {
+    // ruling: 33c80f49
+    // ruling: a2ecfa8b
+    // ruling: e89d882c
+    let mut g = scen()
+        .battlefield(0, &["Kormus Bell", "Swamp", "Bad Moon", "Forest", "Mountain", "Mountain", "Mountain"])
+        .battlefield(1, &["Bayou", "Swamp"])
+        .hand(0, &["Stone Rain", "Lightning Bolt"])
+        .start();
+    let (s, b, o) = (bf(&g, 0, "Swamp"), bf(&g, 1, "Bayou"), bf(&g, 1, "Swamp"));
+    for c in [s, b, o] {
+        assert!(animated(&g, c) && g.is_type(c, types::LAND));
+        assert_eq!(g.colors_of(c), 1 << engine::mana::B);
+        assert_eq!(pt(&g, c), (2, 2), "a black creature: Bad Moon");
+    }
+    assert!(!animated(&g, bf(&g, 0, "Forest")));
+    assert_eq!(taps_for(&g, s), vec![B1]);
+    // What affects lands and what affects creatures both affect them.
+    cast_at(&mut g, 0, "Stone Rain", b);
+    resolve(&mut g);
+    assert!(in_gy(&g, 1, "Bayou"));
+    cast_at(&mut g, 0, "Lightning Bolt", o);
+    resolve(&mut g);
+    assert!(in_gy(&g, 1, "Swamp"));
+    // In the graveyard it's a land card.
+    assert!(!g.is_type(o, types::CREATURE));
+}
+
+/// Both at once, and losing the Bell: lands again, at once.
+#[test]
+fn an_animated_land_reverts_with_its_source() {
+    let mut g = scen()
+        .battlefield(0, &["Kormus Bell", "Living Lands", "Bayou", "Mountain", "Mountain"])
+        .hand(0, &["Shatter"])
+        .start();
+    let b = bf(&g, 0, "Bayou");
+    assert_eq!((pt(&g, b), g.colors_of(b)), ((1, 1), 1 << engine::mana::B));
+    let bell = bf(&g, 0, "Kormus Bell");
+    cast_at(&mut g, 0, "Shatter", bell);
+    resolve(&mut g);
+    assert!(animated(&g, b), "a Forest still");
+    assert_eq!(g.colors_of(b), 0);
+}
+
+/// "All Mountains are Plains": the old land types and the rules text's
+/// abilities are gone, {T}: Add {W} is there (CR 305.7); supertypes stay.
+#[test]
+fn conversion_makes_mountains_plains() {
+    // ruling: 0d69f78d
+    // ruling: 675a8a62
+    let mut g = scen()
+        .battlefield(0, &["Conversion", "Mountain", "Badlands", "Swamp"])
+        .battlefield(1, &["Taiga"])
+        .hand(0, &["Mountain"])
+        .start();
+    let (m, b, t) = (bf(&g, 0, "Mountain"), bf(&g, 0, "Badlands"), bf(&g, 1, "Taiga"));
+    for c in [m, b, t] {
+        assert_eq!(land_types(&g, c), ["Plains"], "{}", g.name(c));
+    }
+    assert_eq!((taps_for(&g, m), taps_for(&g, b)), (vec![W1], vec![W1]));
+    assert_ne!(g.supertypes_of(m) & engine::db::supertypes::BASIC, 0);
+    assert_eq!(g.supertypes_of(b) & engine::db::supertypes::BASIC, 0);
+    assert_eq!(land_types(&g, bf(&g, 0, "Swamp")), ["Swamp"]);
+    // A Mountain played now is a Plains at once: never {R}.
+    let h = g.card(0, "Mountain", Zone::Hand);
+    g.choose(Choice::Play(h));
+    until_priority(&mut g, &|_| None);
+    assert_eq!((land_types(&g, h), taps_for(&g, h)), (vec!["Plains"], vec![W1]));
+}
+
+/// "At the beginning of your upkeep, sacrifice this enchantment unless you
+/// pay {W}{W}" (the Mountains pay for it as Plains).
+#[test]
+fn conversions_upkeep() {
+    let run = |pay: bool| {
+        let mut g = scen().battlefield(0, &["Conversion", "Mountain", "Mountain"]).at(Step::End, 1).start();
+        let ans = move |g: &Game| (g.kind() != Some(DecisionKind::Priority)).then_some(if pay { Choice::Yes } else { Choice::Pass });
+        go_until(&mut g, &ans, &|g| g.turn().active == 0 && g.turn().step == Step::Draw);
+        (on_bf(&g, 0, "Conversion"), land_types(&g, all_bf(&g, "Mountain")[0])[0], all_bf(&g, "Mountain").iter().all(|&c| g.objs()[c.i()].tapped))
+    };
+    assert_eq!(run(true), (true, "Plains", true));
+    assert_eq!(run(false), (false, "Mountain", false));
+}
+
+/// CR 613.8: Living Lands and Kormus Bell depend on Conversion, which
+/// changes what is a Forest or a Swamp: whatever the order they came in, a
+/// Taiga is a Plains and no creature.
+#[test]
+fn the_animating_effects_depend_on_conversion() {
+    for names in [["Living Lands", "Kormus Bell", "Conversion"], ["Conversion", "Living Lands", "Kormus Bell"], ["Living Lands", "Conversion", "Kormus Bell"]] {
+        let g = scen().battlefield(0, &names).battlefield(1, &["Taiga", "Badlands", "Bayou", "Forest"]).start();
+        for c in [bf(&g, 1, "Taiga"), bf(&g, 1, "Badlands")] {
+            assert_eq!(land_types(&g, c), ["Plains"]);
+            assert!(!animated(&g, c), "{names:?}: {}", g.name(c));
+        }
+        assert!(animated(&g, bf(&g, 1, "Bayou")) && animated(&g, bf(&g, 1, "Forest")));
+    }
+}
+
+/// The lords and the counts read the types layer 4 leaves (Nightmare's
+/// Swamps, islandwalk); a lord that isn't a land is no part of it.
+#[test]
+fn counts_read_the_changed_types() {
+    let g = scen().battlefield(0, &["Nightmare", "Conversion", "Badlands", "Swamp", "Goblin King"]).battlefield(1, &["Mountain"]).start();
+    assert_eq!(pt(&g, bf(&g, 0, "Nightmare")), (1, 1), "the Badlands is no Swamp");
+    let g = scen().battlefield(0, &["Keldon Warlord", "Living Lands", "Forest", "Forest"]).start();
+    assert_eq!(pt(&g, bf(&g, 0, "Keldon Warlord")), (3, 3), "the Forests are creatures");
+}
+
+// ---- Gaea's Liege -----------------------------------------------------------------------------
+
+fn liege_on(g: &mut Game, l: CardIdx, land: CardIdx) {
+    let t = g.tgt(land);
+    activate_with(g, l, 0, &move |_| Some(t));
+    resolve(g);
+}
+
+/// Its power and toughness (CR 604.3: everywhere; 208.2a), and as it attacks.
+#[test]
+fn gaeas_liege_counts_forests() {
+    // ruling: 8e212775
+    let mut g = scen()
+        .battlefield(0, &["Gaea's Liege", "Forest", "Bayou", "Swamp"])
+        .battlefield(1, &["Forest", "Taiga", "Tropical Island"])
+        .hand(0, &["Gaea's Liege"])
+        .start();
+    let l = bf(&g, 0, "Gaea's Liege");
+    assert_eq!(pt(&g, l), (2, 2));
+    let h = g.card(0, "Gaea's Liege", Zone::Hand);
+    assert_eq!(pt(&g, h), (2, 2));
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+    assert_eq!(pt(&g, l), (2, 2));
+    g.choose(Choice::Card(l));
+    if g.kind() == Some(DecisionKind::DeclareAttackers) {
+        assert_eq!(pt(&g, l), (2, 2), "while attackers are declared");
+        g.pass();
+    }
+    assert_eq!(pt(&g, l), (3, 3));
+    to_step(&mut g, Step::Main2, 0);
+    assert_eq!((g.life(1), pt(&g, l)), (17, (2, 2)));
+}
+
+/// "{T}: Target land becomes a Forest until this creature leaves the
+/// battlefield" (CR 305.7, 611.2b).
+#[test]
+fn gaeas_liege_makes_forests_while_it_stays() {
+    // ruling: 73d265c0
+    // ruling: 675a8a62
+    let mut g = scen()
+        .battlefield(0, &["Gaea's Liege", "Forest", "Swamp", "Swamp", "Mountain"])
+        .battlefield(1, &["Badlands", "Mountain"])
+        .hand(0, &["Lightning Bolt"])
+        .start();
+    let (l, b) = (bf(&g, 0, "Gaea's Liege"), bf(&g, 1, "Badlands"));
+    liege_on(&mut g, l, b);
+    assert_eq!(land_types(&g, b), ["Forest"]);
+    assert_eq!(g.supertypes_of(b) & engine::db::supertypes::BASIC, 0, "still nonbasic");
+    g.pass();
+    assert_eq!(taps_for(&g, b), vec![G1]);
+    // It lasts past the turn, untapped Liege or not.
+    to_step(&mut g, Step::Main1, 1);
+    assert_eq!(land_types(&g, b), ["Forest"]);
+    to_step(&mut g, Step::Main1, 0);
+    let m = bf(&g, 1, "Mountain");
+    liege_on(&mut g, l, m);
+    assert_eq!((land_types(&g, b), land_types(&g, m)), (vec!["Forest"], vec!["Forest"]));
+    assert_ne!(g.supertypes_of(m) & engine::db::supertypes::BASIC, 0, "still basic");
+    cast_at(&mut g, 0, "Lightning Bolt", l);
+    resolve(&mut g);
+    assert!(in_gy(&g, 0, "Gaea's Liege"), "{}", log(&g));
+    assert_eq!((land_types(&g, b), land_types(&g, m)), (vec!["Swamp", "Mountain"], vec!["Mountain"]));
+    to_step(&mut g, Step::Upkeep, 1);
+    assert_eq!(taps_for(&g, m), vec![R1]);
+}
+
+/// The Liege gone before its ability resolves: no effect (CR 611.2b).
+#[test]
+fn gaeas_liege_gone_makes_no_forest() {
+    let mut g = scen().battlefield(0, &["Gaea's Liege", "Forest", "Swamp", "Mountain"]).hand(0, &["Lightning Bolt"]).start();
+    let (l, s) = (bf(&g, 0, "Gaea's Liege"), bf(&g, 0, "Swamp"));
+    let t = g.tgt(s);
+    activate_with(&mut g, l, 0, &move |_| Some(t));
+    cast_at(&mut g, 0, "Lightning Bolt", l);
+    resolve(&mut g);
+    resolve(&mut g);
+    assert!(g.stack().is_empty());
+    assert_eq!(land_types(&g, s), ["Swamp"]);
+}
+
+/// Conversion depends on the Liege's effect (it changes what is a
+/// Mountain), whichever came first: the land is a Forest (CR 613.8a), and
+/// Living Lands animates it, Kormus Bell no more.
+#[test]
+fn the_lieges_forest_with_conversion_and_living_lands() {
+    for (a, b) in [("Conversion", "Plains"), ("Plains", "Conversion")] {
+        let mut g = scen()
+            .battlefield(0, &["Gaea's Liege", "Forest", "Living Lands", "Kormus Bell", a, b])
+            .battlefield(1, &["Mountain", "Swamp", "Mountain"])
+            .start();
+        let (l, s) = (bf(&g, 0, "Gaea's Liege"), bf(&g, 1, "Swamp"));
+        let m = all_bf(&g, "Mountain");
+        liege_on(&mut g, l, m[0]);
+        assert_eq!(land_types(&g, m[0]), ["Forest"]);
+        assert!(animated(&g, m[0]));
+        assert_eq!((land_types(&g, m[1]), animated(&g, m[1])), (vec!["Plains"], false));
+        assert_eq!(g.colors_of(s), 1 << engine::mana::B);
+        to_step(&mut g, Step::Main1, 1);
+        to_step(&mut g, Step::Main1, 0);
+        liege_on(&mut g, l, s);
+        assert_eq!((land_types(&g, s), animated(&g, s), g.colors_of(s)), (vec!["Forest"], true, 0));
+    }
+}
+
+// ---- Gauntlet of Might ------------------------------------------------------------------------
+
+/// "Red creatures get +1/+1. Whenever a Mountain is tapped for mana, its
+/// controller adds an additional {R}" (CR 605.1b, 605.4a), whoever controls
+/// the Mountain.
+#[test]
+fn gauntlet_of_might_pumps_and_adds_red() {
+    // ruling: fea8e44f
+    let mut g = scen()
+        .battlefield(0, &["Gauntlet of Might", "Mountain", "Badlands", "Swamp", "Gray Ogre", "Grizzly Bears"])
+        .battlefield(1, &["Mountain", "Hill Giant"])
+        .start();
+    assert_eq!(pt(&g, bf(&g, 0, "Gray Ogre")), (3, 3));
+    assert_eq!(pt(&g, bf(&g, 1, "Hill Giant")), (4, 4));
+    assert_eq!(pt(&g, bf(&g, 0, "Grizzly Bears")), (2, 2));
+    assert_eq!(taps_for(&g, bf(&g, 0, "Mountain")), vec![[0, 0, 0, 2, 0, 0]]);
+    let mut b = taps_for(&g, bf(&g, 0, "Badlands"));
+    b.sort();
+    assert_eq!(b, vec![[0, 0, 0, 2, 0, 0], [0, 0, 1, 1, 0, 0]], "red too, tapped for black");
+    assert_eq!(taps_for(&g, bf(&g, 0, "Swamp")), vec![B1]);
+    g.pass();
+    assert_eq!(taps_for(&g, bf(&g, 1, "Mountain")), vec![[0, 0, 0, 2, 0, 0]], "its controller adds it");
+}
+
+/// Payments count it (Hill Giant {3}{R} from two Mountains, for either
+/// player), each Gauntlet once; tapped for a Plains' mana under Conversion,
+/// nothing.
+#[test]
+fn gauntlets_mana_pays_for_spells() {
+    for p in [0u8, 1] {
+        let mut g = scen()
+            .battlefield(0, &["Gauntlet of Might"])
+            .battlefield(p, &["Mountain", "Mountain"])
+            .hand(p, &["Hill Giant"])
+            .at(Step::Main1, p)
+            .start();
+        cast_with(&mut g, p, "Hill Giant", &|_| None);
+        resolve(&mut g);
+        assert_eq!(pt(&g, bf(&g, p, "Hill Giant")), (4, 4));
+        assert_eq!(pool(&g, p), [0; 6]);
+    }
+    let g = scen().battlefield(0, &["Gauntlet of Might", "Mountain"]).battlefield(1, &["Gauntlet of Might"]).hand(0, &["Hill Giant", "Gray Ogre"]).start();
+    assert!(g.has_option(Choice::Cast(g.card(0, "Gray Ogre", Zone::Hand))), "three red from one Mountain");
+    assert!(!g.has_option(Choice::Cast(g.card(0, "Hill Giant", Zone::Hand))));
+    let g = scen().battlefield(0, &["Gauntlet of Might", "Conversion", "Mountain"]).start();
+    assert_eq!(taps_for(&g, bf(&g, 0, "Mountain")), vec![W1]);
+}
+
+// ---- leaving combat (CR 506.4) ----------------------------------------------------------------
+
+/// An attacking Forest stops being a creature with Living Lands gone: it
+/// leaves combat and deals no damage; a Forest that blocked leaves the
+/// attacker blocked (CR 509.1h).
+#[test]
+fn an_animated_land_leaves_combat_with_its_creature_type() {
+    let mut g = scen()
+        .battlefield(0, &["Forest", "Grizzly Bears"])
+        .battlefield(1, &["Living Lands", "Forest", "Plains", "Plains"])
+        .hand(1, &["Disenchant"])
+        .start();
+    let (f, b, o, ll) = (bf(&g, 0, "Forest"), bf(&g, 0, "Grizzly Bears"), bf(&g, 1, "Forest"), bf(&g, 1, "Living Lands"));
+    attack(&mut g, &[f, b]);
+    block(&mut g, &[(o, b)]);
+    g.pass();
+    cast_at(&mut g, 1, "Disenchant", ll);
+    resolve(&mut g);
+    assert!(!g.objs()[f.i()].attacking && g.objs()[o.i()].blocking.is_none(), "{}", log(&g));
+    assert!(g.objs()[b.i()].blocked);
+    to_step(&mut g, Step::Main2, 0);
+    assert_eq!(g.life(1), 20);
+    assert!(on_bf(&g, 1, "Forest"));
+}
+
+// ---- Jade Statue ------------------------------------------------------------------------------
+
+/// "{2}: This artifact becomes a 3/6 Golem artifact creature until end of
+/// combat. Activate only during combat" (CR 511.3: until the combat phase
+/// ends).
+#[test]
+fn jade_statue_fights_until_end_of_combat() {
+    // ruling: 197e289f
+    // ruling: e89d882c
+    let mut g = scen().battlefield(0, &["Jade Statue", "Mountain", "Mountain"]).start();
+    let j = bf(&g, 0, "Jade Statue");
+    assert!(!can_activate(&g, j, 0), "a main phase");
+    to_step(&mut g, Step::BeginCombat, 0);
+    activate(&mut g, j, 0);
+    resolve(&mut g);
+    assert!(animated(&g, j) && g.is_type(j, types::ARTIFACT) && g.has_subtype(j, sub("Golem")));
+    assert_eq!(pt(&g, j), (3, 6));
+    attack(&mut g, &[j]);
+    to_step(&mut g, Step::EndCombat, 0);
+    assert!(animated(&g, j), "still during the end of combat step");
+    to_step(&mut g, Step::Main2, 0);
+    assert!(!animated(&g, j) && !g.has_subtype(j, sub("Golem")) && !can_activate(&g, j, 0));
+    assert_eq!(g.life(1), 17);
+    // One under your control only since this turn began can't attack, but
+    // blocks.
+    let mut g = scen().battlefield_new(0, &["Jade Statue"]).battlefield(0, &["Mountain", "Mountain", "Grizzly Bears"]).start();
+    let j = bf(&g, 0, "Jade Statue");
+    to_step(&mut g, Step::BeginCombat, 0);
+    activate(&mut g, j, 0);
+    resolve(&mut g);
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+    while g.kind() == Some(DecisionKind::DeclareAttackers) {
+        assert!(!g.has_option(Choice::Card(j)));
+        g.pass();
+    }
+}
+
+/// It blocks, and what triggers at end of combat sees a creature: Cockatrice
+/// destroys it.
+#[test]
+fn jade_statue_at_end_of_combat() {
+    // ruling: 1f2f3635
+    let mut g = scen().battlefield(0, &["Cockatrice", "Clockwork Beast"]).battlefield(1, &["Jade Statue", "Mountain", "Mountain"]).start();
+    let (c, j) = (bf(&g, 0, "Cockatrice"), bf(&g, 1, "Jade Statue"));
+    g.effects_mut().clear();
+    let cb = bf(&g, 0, "Clockwork Beast");
+    attack(&mut g, &[cb]);
+    g.pass();
+    activate(&mut g, j, 0);
+    resolve(&mut g);
+    block(&mut g, &[(j, cb)]);
+    to_step(&mut g, Step::EndCombat, 0);
+    assert!(animated(&g, j) && g.is_type(j, types::ARTIFACT) && g.objs()[j.i()].blocking == Some(cb));
+    let _ = c;
+    // Attacking, blocked by Cockatrice: destroyed at end of combat.
+    let mut g = scen().battlefield(0, &["Jade Statue", "Mountain", "Mountain"]).battlefield(1, &["Cockatrice"]).start();
+    let (j, c) = (bf(&g, 0, "Jade Statue"), bf(&g, 1, "Cockatrice"));
+    to_step(&mut g, Step::BeginCombat, 0);
+    activate(&mut g, j, 0);
+    resolve(&mut g);
+    attack(&mut g, &[j]);
+    block(&mut g, &[(c, j)]);
+    resolve(&mut g);
+    to_step(&mut g, Step::EndCombat, 0);
+    resolve(&mut g);
+    assert!(in_gy(&g, 0, "Jade Statue"), "{}", log(&g));
+}
+
+/// A delayed triggered ability that refers to it still affects it when it's
+/// no creature any more: Stone Giant destroys it at the next end step.
+#[test]
+fn jade_statue_is_destroyed_by_a_delayed_ability_as_a_noncreature() {
+    // ruling: a535f7bf
+    let mut g = scen().battlefield(0, &["Jade Statue", "Stone Giant", "Mountain", "Mountain"]).start();
+    let (j, s) = (bf(&g, 0, "Jade Statue"), bf(&g, 0, "Stone Giant"));
+    g.add_effect_until_eot(s, Mod::Pt(5, 0), 0);
+    to_step(&mut g, Step::BeginCombat, 0);
+    activate(&mut g, j, 0);
+    resolve(&mut g);
+    let t = g.tgt(j);
+    activate_with(&mut g, s, 0, &move |_| Some(t));
+    resolve(&mut g);
+    assert!(g.has_kw(j, Kw::Flying));
+    to_step(&mut g, Step::Main2, 0);
+    assert!(!animated(&g, j) && on_bf(&g, 0, "Jade Statue"));
+    to_step(&mut g, Step::End, 0);
+    resolve(&mut g);
+    assert!(in_gy(&g, 0, "Jade Statue"), "{}", log(&g));
+}
+
+/// Animated by another effect, its own ability makes it 3/6 and a Golem in
+/// addition to that effect's creature types; that effect is back after
+/// combat.
+#[test]
+fn jade_statue_animated_by_another_effect() {
+    // ruling: f321918f
+    let mut g = scen().battlefield(0, &["Jade Statue", "Mountain", "Mountain"]).start();
+    let j = bf(&g, 0, "Jade Statue");
+    g.add_effect_until_eot(j, Mod::Types { add: types::CREATURE, subtypes: vec![sub("Wall")], replace: false }, 0);
+    g.add_effect_until_eot(j, Mod::SetPt(4, 4), 0);
+    to_step(&mut g, Step::BeginCombat, 0);
+    assert_eq!(pt(&g, j), (4, 4));
+    activate(&mut g, j, 0);
+    resolve(&mut g);
+    assert_eq!(pt(&g, j), (3, 6));
+    assert!(g.has_subtype(j, sub("Wall")) && g.has_subtype(j, sub("Golem")));
+    to_step(&mut g, Step::Main2, 0);
+    assert_eq!(pt(&g, j), (4, 4));
+    assert!(animated(&g, j) && g.has_subtype(j, sub("Wall")) && !g.has_subtype(j, sub("Golem")));
+}
+
+// ---- Two-Headed Giant of Foriys (CR 509.1b, 510.1d) -------------------------------------------
+
+const THG: &str = "Two-Headed Giant of Foriys";
+
+/// "Can block an additional creature each combat": none, either or both of
+/// two attackers, two of three.
+#[test]
+fn two_headed_giant_blocks_up_to_two() {
+    let mut g = scen().battlefield(0, &["Grizzly Bears", "Gray Ogre", "Hill Giant"]).battlefield(1, &[THG]).start();
+    let t = bf(&g, 1, THG);
+    let a = [bf(&g, 0, "Grizzly Bears"), bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Hill Giant")];
+    attack(&mut g, &a);
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+    // Every set of at most two attackers is reached by exactly one line.
+    fn walk(g: &Game, t: CardIdx, a: &[CardIdx], out: &mut Vec<Vec<usize>>) {
+        if g.kind() != Some(DecisionKind::DeclareBlockers) {
+            let mut v: Vec<usize> = g.blocked_by(t).iter().map(|c| a.iter().position(|x| x == c).unwrap()).collect();
+            v.sort();
+            out.push(v);
+            return;
+        }
+        for c in g.offered() {
+            let mut h = g.clone();
+            h.choose(c);
+            walk(&h, t, a, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&g, t, &a, &mut out);
+    out.sort();
+    assert_eq!(out, vec![vec![], vec![0], vec![0, 1], vec![0, 2], vec![1], vec![1, 2], vec![2]]);
+}
+
+/// The Giant's 4 damage is divided among the two as its controller chooses
+/// (CR 510.1d), theirs all goes to it; both are blocked.
+#[test]
+fn two_headed_giant_divides_its_damage() {
+    for n in 0..=4u8 {
+        let mut g = scen().battlefield(0, &["Grizzly Bears", "Gray Ogre"]).battlefield(1, &[THG]).start();
+        let (a, b) = (bf(&g, 0, "Grizzly Bears"), bf(&g, 0, "Gray Ogre"));
+        attack(&mut g, &[a, b]);
+        go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+        g.choose(Choice::Card(a));
+        g.choose(Choice::Card(b));
+        assert!(g.objs()[a.i()].blocked && g.objs()[b.i()].blocked);
+        go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::AssignDamage));
+        assert_eq!(g.pending_decision().unwrap().player, 1, "its controller divides");
+        g.choose(Choice::Number(n));
+        to_step(&mut g, Step::Main2, 0);
+        assert_eq!(in_gy(&g, 0, "Grizzly Bears"), n >= 2, "{n}\n{}", log(&g));
+        assert_eq!(in_gy(&g, 0, "Gray Ogre"), n <= 2, "{n}");
+        assert!(in_gy(&g, 1, THG), "2 + 2 damage");
+        assert_eq!(g.life(1), 20);
+    }
+}
+
+/// One of the two gone before damage: all of it to the other; and the Giant
+/// destroyed leaves both blocked.
+#[test]
+fn two_headed_giant_when_an_attacker_leaves() {
+    for first in [true, false] {
+        let mut g = scen()
+            .battlefield(0, &["Grizzly Bears", "Gray Ogre", "Mountain"])
+            .battlefield(1, &[THG])
+            .hand(0, &["Lightning Bolt"])
+            .start();
+        let (a, b) = (bf(&g, 0, "Grizzly Bears"), bf(&g, 0, "Gray Ogre"));
+        attack(&mut g, &[a, b]);
+        go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+        g.choose(Choice::Card(a));
+        g.choose(Choice::Card(b));
+        cast_at(&mut g, 0, "Lightning Bolt", if first { a } else { b });
+        resolve(&mut g);
+        to_step(&mut g, Step::Main2, 0);
+        assert!(in_gy(&g, 0, "Grizzly Bears") && in_gy(&g, 0, "Gray Ogre"), "{}", log(&g));
+        assert!(on_bf(&g, 1, THG));
+        assert_eq!(g.life(1), 20);
+    }
+    let mut g = scen()
+        .battlefield(0, &["Grizzly Bears", "Gray Ogre", "Plains"])
+        .battlefield(1, &[THG])
+        .hand(0, &["Swords to Plowshares"])
+        .start();
+    let (t, a, b) = (bf(&g, 1, THG), bf(&g, 0, "Grizzly Bears"), bf(&g, 0, "Gray Ogre"));
+    attack(&mut g, &[a, b]);
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+    g.choose(Choice::Card(a));
+    g.choose(Choice::Card(b));
+    cast_at(&mut g, 0, "Swords to Plowshares", t);
+    resolve(&mut g);
+    to_step(&mut g, Step::Main2, 0);
+    assert_eq!(g.life(1), 24, "blocked: no damage");
+}
+
+/// Two Giants, each attacker blocked by both; and "becomes blocked by" and
+/// "blocks" triggers for each pair (CR 509.3d-e): a Cockatrice blocked by a
+/// Giant that blocks another too.
+#[test]
+fn two_headed_giants_with_other_abilities() {
+    let mut g = scen().battlefield(0, &["Cockatrice", "Gray Ogre"]).battlefield(1, &["Giant Spider", THG]).start();
+    let (t, c, b) = (bf(&g, 1, THG), bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Cockatrice"));
+    let _ = b;
+    attack(&mut g, &[c]);
+    assert!(!offers_block(&mut g, t, b));
+    // Flying: the Giant can't block the Cockatrice; on the ground it does.
+    let mut g = scen().battlefield(0, &["Thicket Basilisk", "Gray Ogre"]).battlefield(1, &[THG]).start();
+    let (t, c, b) = (bf(&g, 1, THG), bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Thicket Basilisk"));
+    attack(&mut g, &[b, c]);
+    block(&mut g, &[(t, c)]);
+    assert!(g.stack().is_empty());
+    let mut g = scen().battlefield(0, &["Thicket Basilisk", "Gray Ogre"]).battlefield(1, &[THG]).start();
+    let (c, b) = (bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Thicket Basilisk"));
+    attack(&mut g, &[b, c]);
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+    g.choose(Choice::Card(b));
+    g.choose(Choice::Card(c));
+    assert_eq!(g.stack().len(), 1);
+    // Regenerated (removed from combat): it deals no damage, they stay
+    // blocked.
+    let mut g = scen().battlefield(0, &["Grizzly Bears", "Gray Ogre", "Hill Giant"]).battlefield(1, &[THG, THG]).start();
+    let a = [bf(&g, 0, "Grizzly Bears"), bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Hill Giant")];
+    attack(&mut g, &a);
+    go_until(&mut g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+    for x in [a[0], a[1], a[1], a[2]] {
+        g.choose(Choice::Card(x));
+    }
+    assert!(a.iter().all(|x| g.objs()[x.i()].blocked));
+    assert_eq!(g.blockers_of(a[1]).len(), 2);
+    go_until(&mut g, &|g| (g.kind() == Some(DecisionKind::AssignDamage)).then(|| g.offered()[0]), &|g| g.turn().step == Step::Main2);
+    assert_eq!(g.life(1), 20);
+    g.check_invariants().unwrap();
+}
+
+/// "Sacrifice this creature / this enchantment": only its controller can
+/// (CR 701.21a): under another player's control by then, it stays.
+#[test]
+fn a_permanent_is_sacrificed_only_by_its_controller() {
+    let mut g = scen().battlefield(0, &["Dragon Whelp", "Mountain", "Mountain", "Mountain", "Mountain"]).start();
+    let w = bf(&g, 0, "Dragon Whelp");
+    for _ in 0..4 {
+        activate(&mut g, w, 0);
+        resolve(&mut g);
+    }
+    g.take_control(w, 1);
+    to_step(&mut g, Step::End, 0);
+    resolve(&mut g);
+    assert!(on_bf(&g, 0, "Dragon Whelp"), "{}", log(&g));
+    let mut g = scen().battlefield(0, &["Conversion", "Forest"]).at(Step::End, 1).start();
+    go_until(&mut g, &|_| None, &|g| !g.stack().is_empty());
+    let c = bf(&g, 0, "Conversion");
+    g.take_control(c, 1);
+    resolve(&mut g);
+    assert!(on_bf(&g, 0, "Conversion"), "{}", log(&g));
+}
+
+/// An animated land is a creature a Clone may copy: the copiable values are
+/// the land's own (CR 707.2), and the copy, a Forest, is animated too.
+#[test]
+fn a_clone_of_an_animated_forest_is_an_animated_forest() {
+    let mut g = scen().battlefield(0, &["Living Lands", "Island", "Island", "Island", "Island"]).battlefield(1, &["Forest"]).hand(0, &["Clone"]).start();
+    let f = bf(&g, 1, "Forest");
+    let c = g.card(0, "Clone", Zone::Hand);
+    cast_with(&mut g, 0, "Clone", &|_| None);
+    resolve_with(&mut g, &move |g| if g.kind() == Some(DecisionKind::YesNo) { Some(Choice::Yes) } else { Some(Choice::Card(f)) });
+    assert!(g.battlefield().contains(&c) && g.name(c) == "Forest", "{}", log(&g));
+    assert_eq!((g.types_of(c), pt(&g, c), land_types(&g, c)), (types::LAND | types::CREATURE, (1, 1), vec!["Forest"]));
+    let ll = bf(&g, 0, "Living Lands");
+    g.move_to(ll, Zone::Graveyard);
+    assert!(g.battlefield().contains(&c) && !animated(&g, c));
 }

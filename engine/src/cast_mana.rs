@@ -499,7 +499,7 @@ impl Game {
         if reach.chars || reach.leave.iter().any(|&x| self.abilities(x).locks_activated != 0) {
             return false;
         }
-        let bonus_leaves = || reach.leave.iter().any(|&x| !self.abilities(x).extra_mana_on_tap.is_empty() || self.abilities(x).extra_mana_creature != [0; 6]);
+        let bonus_leaves = || reach.leave.iter().any(|&x| !self.abilities(x).extra_mana_on_tap.is_empty() || !self.abilities(x).ab.land_tap_mana.is_empty() || self.abilities(x).extra_mana_creature != [0; 6]);
         for &(c, ad) in &ads {
             let k = &ad.cost;
             if k.sacrifice.iter().chain(k.bounce.iter()).chain(k.tap_untapped.iter()).any(|s| !crate::cost_order::filter_settled(&s.filter, reach.unsettled)) {
