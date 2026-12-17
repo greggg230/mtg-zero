@@ -170,3 +170,5 @@ mod cards_alpha_a;
 mod cards_alpha_x;
 #[path = "cards_alpha_b.rs"]
 mod cards_alpha_b;
+#[path = "cards_alpha_e.rs"]
+mod cards_alpha_e;

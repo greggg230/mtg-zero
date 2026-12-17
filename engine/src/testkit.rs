@@ -378,6 +378,33 @@ impl Game {
         self.refresh_pending();
     }
 
+    /// An additional combat phase after this phase (CR 500.8), by hand.
+    #[doc(hidden)]
+    pub fn additional_combat_phase(&mut self) {
+        self.turn.extra_combats += 1;
+    }
+
+    /// `c`, put onto the battlefield by hand, entered attacking (CR 508.4).
+    #[doc(hidden)]
+    pub fn now_attacking(&mut self, c: CardIdx) {
+        self.objs[c.i()].attacking = true;
+        self.entered_attacking(c);
+        self.refresh_pending();
+    }
+
+    /// How many facts of the turn or the combat (`alpha_b::Fact`) have kind `name`.
+    #[doc(hidden)]
+    pub fn facts_named(&self, name: &str) -> usize {
+        assert!(crate::alpha_b::FactKind::ALL.iter().any(|k| k.name() == name), "no fact {name}");
+        self.facts.iter().filter(|x| x.kind.name() == name).count()
+    }
+
+    /// The band attacking creature `c` is in (CR 702.22c), by number.
+    #[doc(hidden)]
+    pub fn band_number(&self, c: CardIdx) -> Option<u32> {
+        self.band_of(c)
+    }
+
     /// How many activated abilities permanent `c` has now: its own (a
     /// Mountain's under a Moon effect), then those granted it, the intrinsic
     /// mana abilities of basic land types an effect gave it included (CR
@@ -1247,12 +1274,13 @@ impl Game {
         self.marks.iter().filter(|x| x.0 == r).map(|x| x.1).collect()
     }
 
-    /// The creature a pending block decision is about (CR 509.1a: one creature at a time).
+    /// The creature a pending block decision is about (CR 509.1a: one creature at a time), or a
+    /// decision about a band, a pile or a label (ENGINE.md 290.5).
     #[doc(hidden)]
     pub fn asked_blocker(&self) -> Option<CardIdx> {
         match self.agenda.last() {
             Some(crate::flow::Task::DeclareBlockers { i }) => self.potential_blockers().get(*i as usize).copied(),
-            _ => None,
+            _ => self.asked_about(),
         }
     }
 

@@ -790,6 +790,13 @@ pub fn perturbations() -> Vec<Perturbation> {
             k.insert(Kw::Flying);
             effect(&mut a.g, c, Mod::Keywords(k))
         }),
+        p!("a creature gains banding", "Game.effects", |a, r| {
+            let cs: Vec<CardIdx> = slot_creatures(&a.g).into_iter().filter(|&c| !a.g.has_kw(c, Kw::Banding)).collect();
+            let c = if a.g.db.ae.banding { pick(&cs, r)? } else { return None };
+            let mut k = KwSet::default();
+            k.insert(Kw::Banding);
+            effect(&mut a.g, c, Mod::Keywords(k))
+        }),
         p!("a permanent loses all abilities", "Game.effects", |a, r| {
             let cs: Vec<CardIdx> = slots(&a.g).into_iter().filter(|&c| !a.g.lost_abilities(c)).collect();
             let c = pick(&cs, r)?;
@@ -907,7 +914,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             let k = crate::alpha_b::FactKind::DealtDamage;
             let (x, y) = (pick(&slots(&a.g), r)?, pick(&slot_creatures(&a.g), r)?);
             let (xr, yr) = (a.g.obj_ref(x), a.g.obj_ref(y));
-            if !a.g.db.ab.records(k) || a.g.fact_holds(k, xr, Some(yr)) {
+            if !a.g.db.records(k) || a.g.fact_holds(k, xr, Some(yr)) {
                 return None;
             }
             a.g.note_fact(k, xr, Some(yr));
@@ -916,7 +923,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         p!("an ability was activated once more this turn", "Game.facts", |a, r| {
             let k = crate::alpha_b::FactKind::Activated;
             let c = pick(&slots(&a.g), r)?;
-            if !a.g.db.ab.records(k) {
+            if !a.g.db.records(k) {
                 return None;
             }
             let cr = a.g.obj_ref(c);
@@ -927,7 +934,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             let k = crate::alpha_b::FactKind::Fought;
             let c = pick(&slot_creatures(&a.g), r)?;
             let cr = a.g.obj_ref(c);
-            if !a.g.db.ab.records(k) || a.g.fact_holds(k, cr, None) {
+            if !a.g.db.records(k) || a.g.fact_holds(k, cr, None) {
                 return None;
             }
             a.g.note_fact(k, cr, None);
@@ -937,7 +944,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             let k = crate::alpha_b::FactKind::AlsoBlocks;
             let cs = slot_creatures(&a.g);
             let blockers: Vec<CardIdx> = cs.iter().copied().filter(|&c| a.g.objs[c.i()].blocking.is_some()).collect();
-            let c = if a.g.db.ab.records(k) { pick(&blockers, r)? } else { return None };
+            let c = if a.g.db.records(k) { pick(&blockers, r)? } else { return None };
             let have = a.g.blocked_by(c);
             let others: Vec<CardIdx> = cs.iter().copied().filter(|&x| a.g.objs[x.i()].controller != a.g.objs[c.i()].controller && !have.contains(&x)).collect();
             let x = pick(&others, r)?;
@@ -947,10 +954,98 @@ pub fn perturbations() -> Vec<Perturbation> {
         }),
         p!("one more creature died this turn", "Game.facts", |a, _r| {
             let k = crate::alpha_b::FactKind::CreaturesDied;
-            if !a.g.db.ab.records(k) {
+            if !a.g.db.records(k) {
                 return None;
             }
             a.g.count_fact(k, None, 0);
+            Some(String::new())
+        }),
+        p!("two attackers are in a band", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::Banded;
+            let cs: Vec<CardIdx> = slot_creatures(&a.g).into_iter().filter(|&c| a.g.objs[c.i()].attacking && a.g.band_of(c).is_none()).collect();
+            let x = if a.g.db.records(k) { pick(&cs, r)? } else { return None };
+            let y = pick(&cs.iter().copied().filter(|&c| c != x).collect::<Vec<_>>(), r)?;
+            let n = 1 + a.g.facts.iter().filter(|f| f.kind == k).map(|f| f.n).max().unwrap_or(0);
+            for c in [x, y] {
+                let f = crate::alpha_b::Fact { kind: k, a: Some(a.g.obj_ref(c)), b: None, slot: 0, n };
+                a.g.facts.push(f);
+            }
+            Some(format!("{} and {}", a.g.name(x), a.g.name(y)))
+        }),
+        p!("a creature can block any number and blocks each attacker if able", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::BlocksAll;
+            let c = pick(&slot_creatures(&a.g), r)?;
+            if !a.g.db.records(k) {
+                return None;
+            }
+            let cr = a.g.obj_ref(c);
+            a.g.count_fact(k, Some(cr), 0);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("piles replace this turn's blocks", "Game.facts", |a, _r| {
+            let k = crate::alpha_b::FactKind::PilesForBlocks;
+            if !a.g.db.records(k) || a.g.piles_for_blocks() {
+                return None;
+            }
+            a.g.facts.push(crate::alpha_b::Fact { kind: k, a: None, b: None, slot: 0, n: 1 });
+            Some(String::new())
+        }),
+        p!("a creature is in one more pile", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::BlockPile;
+            if !matches!(a.g.agenda.last(), Some(crate::flow::Task::AlphaE(crate::alpha_e::AeTask::Piles { .. }))) {
+                return None;
+            }
+            let c = pick(&slot_creatures(&a.g), r)?;
+            let n = 1 + r.below(a.g.attackers().len().max(1) as u32);
+            let f = crate::alpha_b::Fact { kind: k, a: Some(a.g.obj_ref(c)), b: None, slot: 0, n };
+            if a.g.facts.contains(&f) {
+                return None;
+            }
+            a.g.facts.push(f);
+            Some(format!("{}, pile {n}", a.g.name(c)))
+        }),
+        p!("a creature is in the other pile of left and right", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::SidePile;
+            let at: Vec<usize> = (0..a.g.facts.len()).filter(|&i| a.g.facts[i].kind == k).collect();
+            let i = pick(&at, r)?;
+            a.g.facts[i].slot ^= 1;
+            Some(String::new())
+        }),
+        p!("a creature is in a pile of left and right", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::SidePile;
+            let c = pick(&slot_creatures(&a.g), r)?;
+            let f = crate::alpha_b::Fact { kind: k, a: Some(a.g.obj_ref(c)), b: None, slot: r.below(2) as u8, n: 1 };
+            if !a.g.db.records(k) || a.g.facts.iter().any(|x| x.kind == k && x.a == f.a && x.n == f.n) {
+                return None;
+            }
+            a.g.facts.push(f);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("an attacker is labelled left or right", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::SideLabel;
+            let cs: Vec<CardIdx> = slot_creatures(&a.g).into_iter().filter(|&c| a.g.objs[c.i()].attacking).collect();
+            let c = pick(&cs, r)?;
+            let f = crate::alpha_b::Fact { kind: k, a: Some(a.g.obj_ref(c)), b: None, slot: r.below(2) as u8, n: 1 };
+            if !a.g.db.records(k) || a.g.facts.iter().any(|x| x.kind == k && x.a == f.a && x.n == f.n) {
+                return None;
+            }
+            a.g.facts.push(f);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("a blocked attacker became blocked by several creatures", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::BlockedBy;
+            let at: Vec<usize> = (0..a.g.facts.len()).filter(|&i| a.g.facts[i].kind == k && a.g.facts[i].b.is_some()).collect();
+            let i = pick(&at, r)?;
+            a.g.facts[i].b = None;
+            a.g.facts[i].n = 2;
+            Some(String::new())
+        }),
+        p!("this turn had a declare attackers step", "Game.facts", |a, _r| {
+            let k = crate::alpha_b::FactKind::AttackStep;
+            if !a.g.db.records(k) || a.g.facts.iter().any(|x| x.kind == k) {
+                return None;
+            }
+            a.g.facts.push(crate::alpha_b::Fact { kind: k, a: None, b: None, slot: 0, n: 1 });
             Some(String::new())
         }),
         p!("an ability resolved this turn", "Game.resolved", |a, r| {

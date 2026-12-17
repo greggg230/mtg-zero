@@ -121,6 +121,10 @@ impl Game {
         if self.aura_blocked_only(b, a) {
             return false;
         }
+        // Left and right piles (ENGINE.md 290.5).
+        if self.piles_stop(b, a) {
+            return false;
+        }
         if self.flags_of(a).cant_be_blocked || self.protected_from(a, &self.damage_source_of(b)) {
             return false;
         }
@@ -190,43 +194,11 @@ impl Game {
                 return;
             }
             Some(Choice::Pass) => {
-                // CR 508.1f: attackers without vigilance tap.
-                let attackers = self.attackers();
-                for &c in &attackers {
-                    if !self.has_kw(c, Kw::Vigilance) {
-                        self.tap(c);
-                    }
-                }
-                for &c in &attackers {
-                    let r = self.obj_ref(c);
-                    self.players[ap as usize].attacked_with.push(r);
-                    self.note_fought(c);
-                }
-                // (The history's entries, ENGINE.md 286: after the attackers tapped.)
-                for &c in &attackers {
-                    let mut e = self.hist_ev(crate::history::HistKind::Attack);
-                    e.player = Some(ap);
-                    e.obj = Some(self.obj_ref(c));
-                    match self.objs[c.i()].attacks {
-                        Some(pw) => e.obj2 = Some(pw),
-                        None => e.player2 = Some(crate::ids::opp(ap)),
-                    }
-                    self.hist(e);
-                }
-                if !attackers.is_empty() {
-                    self.turn.had_attackers = true; // CR 508.8
-                }
-                // CR 508.1m: abilities that trigger on attacking.
-                for &c in &attackers {
-                    let r = self.obj_ref(c);
-                    self.event(Event::obj(EventKind::Attacks, r));
-                }
-                if !attackers.is_empty() {
-                    self.event(Event::player(EventKind::YouAttack, ap));
-                }
-                if let [only] = attackers[..] {
-                    let r = self.obj_ref(only);
-                    self.event(Event::obj(EventKind::AttacksAlone, r)); // exalted
+                // CR 508.1e: the bands, then the rest of the declaration.
+                if self.db.ae.banding {
+                    self.declare_bands(0);
+                } else {
+                    self.attackers_declared();
                 }
                 return;
             }
@@ -264,6 +236,50 @@ impl Game {
         self.ask(Task::DeclareAttackers { next }, ap, DecisionKind::DeclareAttackers, opts);
     }
 
+    /// The end of the declaration of attackers (CR 508.1f-m): they tap, they
+    /// attacked, what triggers on it triggers.
+    pub(crate) fn attackers_declared(&mut self) {
+        let ap = self.turn.active;
+        // CR 508.1f: attackers without vigilance tap.
+        let attackers = self.attackers();
+        for &c in &attackers {
+            if !self.has_kw(c, Kw::Vigilance) {
+                self.tap(c);
+            }
+        }
+        for &c in &attackers {
+            let r = self.obj_ref(c);
+            self.players[ap as usize].attacked_with.push(r);
+            self.note_fought(c);
+        }
+        // (The history's entries, ENGINE.md 286: after the attackers tapped.)
+        for &c in &attackers {
+            let mut e = self.hist_ev(crate::history::HistKind::Attack);
+            e.player = Some(ap);
+            e.obj = Some(self.obj_ref(c));
+            match self.objs[c.i()].attacks {
+                Some(pw) => e.obj2 = Some(pw),
+                None => e.player2 = Some(crate::ids::opp(ap)),
+            }
+            self.hist(e);
+        }
+        if !attackers.is_empty() {
+            self.turn.had_attackers = true; // CR 508.8
+        }
+        // CR 508.1m: abilities that trigger on attacking.
+        for &c in &attackers {
+            let r = self.obj_ref(c);
+            self.event(Event::obj(EventKind::Attacks, r));
+        }
+        if !attackers.is_empty() {
+            self.event(Event::player(EventKind::YouAttack, ap));
+        }
+        if let [only] = attackers[..] {
+            let r = self.obj_ref(only);
+            self.event(Event::obj(EventKind::AttacksAlone, r)); // exalted
+        }
+    }
+
     /// Declare blockers (CR 509.1): for each potential blocker in slot order,
     /// which attacker it blocks (`OPP_PERM` slot) or `PASS`. Options that
     /// would make the declaration illegal (menace) are not offered.
@@ -273,12 +289,7 @@ impl Game {
         if let Some(ch) = self.answer.take() {
             let b = pot[i as usize];
             if let Choice::Card(a) = ch {
-                if self.objs[b.i()].blocking.is_none() {
-                    self.objs[b.i()].blocking = Some(a);
-                } else {
-                    let (br, ar) = (self.obj_ref(b), self.obj_ref(a));
-                    self.note_fact(crate::alpha_b::FactKind::AlsoBlocks, br, Some(ar));
-                }
+                self.add_block(b, a);
                 self.note(|g| format!("{} blocks {}", g.name(b), g.name(a)));
                 // "Can block an additional creature" (CR 509.1b): the next
                 // attacker it blocks, or no more (each set once: attackers in
@@ -292,39 +303,7 @@ impl Game {
             return;
         }
         let Some(&b) = pot.get(i as usize) else {
-            // CR 509.1h: an attacker with blockers becomes blocked.
-            for a in self.attackers() {
-                let blocked = !self.blockers_of(a).is_empty();
-                self.objs[a.i()].blocked = blocked;
-            }
-            // CR 509.1i (509.2a-like): "whenever this blocks" triggers.
-            let blocks: Vec<(CardIdx, CardIdx)> = self
-                .battlefield
-                .iter()
-                .flat_map(|&c| self.blocked_by(c).into_iter().map(move |a| (c, a)))
-                .collect();
-            for &(c, _) in &blocks {
-                self.note_fought(c);
-            }
-            for &(c, a) in &blocks {
-                let mut e = self.hist_ev(crate::history::HistKind::Block);
-                e.player = Some(dp);
-                e.obj = Some(self.obj_ref(c));
-                e.obj2 = Some(self.obj_ref(a));
-                self.hist(e);
-            }
-            for (c, a) in blocks {
-                let (r, ar) = (self.obj_ref(c), self.obj_ref(a));
-                self.event(Event { kind: EventKind::Blocks, a: Subj::Obj(r), b: Subj::Obj(ar), amount: 0 });
-            }
-            // "Whenever one or more creatures an opponent controls attack you
-            // and aren't blocked" (Coveted Jewel): attacking the player.
-            if self.seen & crate::game::SEEN_RARE_EVENTS != 0
-                && self.attackers().into_iter().any(|a| !self.objs[a.i()].blocked && self.objs[a.i()].attacks.is_none())
-            {
-                let ap = self.turn.active;
-                self.event(Event { kind: EventKind::AttackersUnblocked, a: Subj::Player(ap), b: Subj::Player(dp), amount: 0 });
-            }
+            self.blockers_declared();
             return;
         };
         let rest = &pot[i as usize + 1..];
@@ -343,17 +322,15 @@ impl Game {
         }
         // CR 509.1c: of those, the ones a declaration obeying the most
         // requirements goes through (ENGINE.md 290.1).
-        let lured: Vec<(CardIdx, u32)> = if self.aa_seen & crate::alpha_a::SEEN_LURE == 0 {
-            Vec::new()
-        } else {
-            self.attackers().into_iter().map(|a| (a, self.block_requirements(a))).filter(|x| x.1 > 0).collect()
-        };
-        if !lured.is_empty() {
+        // (Those about one creature: "blocks each attacking creature this turn
+        // if able", 290.5.)
+        let lured = self.aa_seen & crate::alpha_a::SEEN_LURE != 0 && self.attackers().into_iter().any(|a| self.block_requirements(a) > 0);
+        if lured || pot[i as usize..].iter().any(|&b| self.blocks_each_attacker(b) > 0) {
             let best: Vec<u32> = opts
                 .iter()
                 .map(|o| {
                     let extra = if let Choice::Card(a) = o.choice { Some((b, a)) } else { None };
-                    self.most_requirements(&lured, extra, rest).expect("an option some legal declaration has")
+                    self.most_requirements(extra, rest).expect("an option some legal declaration has")
                 })
                 .collect();
             let most = best.iter().copied().max().unwrap_or(0);
@@ -361,6 +338,35 @@ impl Game {
             opts.retain(|_| of.next() == Some(&most));
         }
         self.ask(Task::DeclareBlockers { i }, dp, DecisionKind::DeclareBlockers, opts);
+    }
+
+    /// The end of the declaration of blockers (CR 509.1g-i), or of what
+    /// replaced it (ENGINE.md 290.5): bands become blocked as a whole,
+    /// attackers become blocked, and what triggers on it triggers.
+    pub(crate) fn blockers_declared(&mut self) {
+        let dp = opp(self.turn.active);
+        self.bands_become_blocked();
+        // CR 509.1h: an attacker with blockers becomes blocked.
+        for a in self.attackers() {
+            let blocked = !self.blockers_of(a).is_empty();
+            self.objs[a.i()].blocked = blocked;
+        }
+        // CR 509.1i (509.2a-like): "whenever this blocks" triggers.
+        let blocks: Vec<(CardIdx, CardIdx)> =
+            self.battlefield.iter().flat_map(|&c| self.blocked_by(c).into_iter().map(move |a| (c, a))).collect();
+        for &(c, a) in &blocks {
+            self.note_fought(c);
+            self.note_blocked_by(a, c);
+        }
+        self.blocks_happened(&blocks);
+        // "Whenever one or more creatures an opponent controls attack you
+        // and aren't blocked" (Coveted Jewel): attacking the player.
+        if self.seen & crate::game::SEEN_RARE_EVENTS != 0
+            && self.attackers().into_iter().any(|a| !self.objs[a.i()].blocked && self.objs[a.i()].attacks.is_none())
+        {
+            let ap = self.turn.active;
+            self.event(Event { kind: EventKind::AttackersUnblocked, a: Subj::Player(ap), b: Subj::Player(dp), amount: 0 });
+        }
     }
 
     /// Can `b` block `a` besides what it blocks already (and `extra`, a block
@@ -498,7 +504,7 @@ impl Game {
     /// 702.7b-c)? In the first step: it has first strike or double strike;
     /// in the second: it has double strike, or had neither as the first step
     /// began (no first step: it had neither).
-    fn deals_damage_now(&self, c: crate::ids::CardIdx, first: bool) -> bool {
+    pub(crate) fn deals_damage_now(&self, c: crate::ids::CardIdx, first: bool) -> bool {
         let fs = self.has_kw(c, Kw::FirstStrike);
         let ds = self.has_kw(c, Kw::DoubleStrike);
         if first {
@@ -518,7 +524,7 @@ impl Game {
             // second step is decided.
             self.first_combat_damage_step_begins();
         }
-        let attackers = self.attackers();
+        let (attackers, permanents) = self.damage_order();
         for (k, &a) in attackers.iter().enumerate().skip(att as usize) {
             if !self.deals_damage_now(a, first) {
                 continue;
@@ -555,7 +561,7 @@ impl Game {
         }
         // Blockers deal damage to the attacker they block (510.1d).
         let asked = (att as usize).saturating_sub(attackers.len());
-        for (k, &c) in self.battlefield.clone().iter().enumerate().skip(asked) {
+        for (k, &c) in permanents.iter().enumerate().skip(asked) {
             let Some(a) = self.objs[c.i()].blocking else { continue };
             // (One blocking several divides its damage among those still
             // attacking as its controller chooses, 510.1d.)
@@ -737,7 +743,7 @@ impl Game {
         }
     }
 
-    /// The attacking player divides `att`'s damage among its blockers in
+    /// The choosing player (`damage_chooser`) divides `att`'s damage among its blockers in
     /// order (CR 510.1c-d): any amount to blocker `j` that leaves a legal
     /// division (`ask_amount`: `NUMBER` + n while every amount fits, else the
     /// amount in digits, ENGINE.md 100.2; `step` where it stands). Without
@@ -767,7 +773,10 @@ impl Game {
         let lethal = self.lethal_needed(att, b);
         // The amounts the player may assign to this blocker: `lo..=hi`
         // (a range, not a list: `left` may be any amount, ENGINE.md 46).
-        let (lo, hi) = if !last {
+        let (lo, hi) = if trample && self.db.ab.also_blocks {
+            // (Blockers several attackers share: ENGINE.md 290.5.)
+            self.trample_amounts(att, j as usize, left, self.turn.step == crate::game::Step::FirstStrikeDamage)
+        } else if !last {
             (0, left)
         } else if !trample || !prev_lethal || (left as crate::num::Wide) < lethal {
             (left, left)
@@ -788,8 +797,10 @@ impl Game {
             },
             Some(other) => unreachable!("damage answer {other:?}"),
             None => {
-                let ap = self.objs[att.i()].controller;
-                self.ask_amount(Task::AssignDamage { att, j, left, step }, step, ap, DecisionKind::AssignDamage, lo, hi);
+                // (Its controller, or with banding the other player: CR
+                // 702.22j-k.)
+                let p = self.damage_chooser(att);
+                self.ask_amount(Task::AssignDamage { att, j, left, step }, step, p, DecisionKind::AssignDamage, lo, hi);
             }
         }
     }

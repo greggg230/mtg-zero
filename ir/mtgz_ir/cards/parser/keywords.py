@@ -47,6 +47,8 @@ _KEYWORD_LINES: dict[str, str] = {
     "Swampwalk": "swampwalk",
     "Mountainwalk": "mountainwalk",
     "Forestwalk": "forestwalk",
+    # Banding (CR 702.22; ENGINE.md 290.5).
+    "Banding": "banding",
 }
 
 
@@ -114,7 +116,8 @@ def _parse_keyword_line(line: str) -> tuple[str, ...] | None:
     ``"hexproof"`` doesn't match because lowercase keyword names
     only appear mid-sentence, not as a printed keyword line.
     """
-    pieces = [p.strip() for p in line.split(", ")]
+    # ("Flying; banding", Mesa Pegasus: the older separator.)
+    pieces = [p.strip() for p in re.split(r", |; ", line)]
     if not pieces:  # pragma: no cover - defensive; ``str.split`` always returns ≥1 piece
         return None
     normalized = [pieces[0]] + [

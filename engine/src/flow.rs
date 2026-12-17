@@ -70,6 +70,8 @@ pub(crate) enum Task {
     /// CR 404.3: `p` orders the cards `left` that one event put into their
     /// graveyard, the lowest first (ENGINE.md 290.2).
     OrderGraveyard { p: PlayerId, left: Vec<CardIdx>, page: crate::decision::Page },
+    /// Bands, and piles instead of blocks (ENGINE.md 290.5).
+    AlphaE(crate::alpha_e::AeTask),
     CombatDamage { first: bool, att: u32 },
     /// (`step`: where the amount's digits stand, ENGINE.md 100.2.)
     AssignDamage { att: CardIdx, j: u32, left: u64, step: crate::decision::NumberStep },
@@ -526,6 +528,8 @@ impl Game {
             Task::PriorityAsk { page } => self.priority_ask(page),
             Task::DeclareAttackers { next } => self.declare_attackers(next),
             Task::DeclareBlockers { i } => self.declare_blockers(i),
+            Task::AlphaE(crate::alpha_e::AeTask::Bands { next }) => self.declare_bands(next),
+            Task::AlphaE(crate::alpha_e::AeTask::Piles { i, step }) => self.divide_block_piles(i, step),
             Task::OrderGraveyard { p, left, page } => self.order_graveyard(p, left, page),
             Task::CombatDamage { first, att } => self.combat_damage(first, att),
             Task::AssignDamage { att, j, left, step } => self.assign_damage(att, j, left, step),
@@ -866,11 +870,16 @@ impl Game {
             }
             Step::DeclareAttackers => {
                 self.agenda.push(Task::Priority);
+                self.note_attack_step();
                 self.agenda.push(Task::DeclareAttackers { next: 0 });
             }
             Step::DeclareBlockers => {
                 self.agenda.push(Task::Priority);
-                self.agenda.push(Task::DeclareBlockers { i: 0 });
+                if self.piles_for_blocks() {
+                    self.agenda.push(Task::AlphaE(crate::alpha_e::AeTask::Piles { i: 0, step: crate::decision::NumberStep::FIRST }));
+                } else {
+                    self.agenda.push(Task::DeclareBlockers { i: 0 });
+                }
             }
             Step::FirstStrikeDamage => {
                 self.agenda.push(Task::Priority);

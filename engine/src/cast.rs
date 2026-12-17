@@ -468,6 +468,11 @@ impl Game {
         if self.ac.combat_damage_point && self.def_of(card).ac.cast_before_combat_damage {
             return false;
         }
+        // "Cast this spell only <during a part of the turn>" (CR 506.8;
+        // ENGINE.md 290.5).
+        if !self.def_of(card).ae.cast_windows.iter().all(|&w| self.in_window(w, p)) {
+            return false;
+        }
         // An additional cost that chooses (ENGINE.md 99.14): something to
         // choose (CR 601.2h: a cost that can't be paid).
         if self.def_of(card).casting.choose_creature_or_warped && !self.chosen_for_cost_candidates(p) {
@@ -3596,6 +3601,8 @@ impl Game {
             }
             Filter::Token => self.is_token(c),
             Filter::Attacking => self.objs[c.i()].attacking,
+            Filter::ActivePlayers(y) => (self.objs[c.i()].controller == self.turn.active) == *y,
+            Filter::HeldSinceTurnBegan => self.held_since_turn_began(c),
             Filter::Tapped => self.objs[c.i()].tapped,
             Filter::Blocking => self.objs[c.i()].blocking.is_some(),
             Filter::AttachedTo(inner) => self.objs[c.i()].attached.is_some_and(|h| {

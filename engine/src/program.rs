@@ -1026,6 +1026,8 @@ pub enum Ext {
     AlphaC(crate::alpha_c::AC),
     /// Limited Edition Alpha, lane B (`alpha_b.rs`, ENGINE.md 290.2).
     AlphaB(crate::alpha_b::AB),
+    /// Limited Edition Alpha, lane E (`alpha_e.rs`, ENGINE.md 290.5).
+    AlphaE(crate::alpha_e::AE),
 }
 
 /// What a delayed trigger is about ("that card", "that much").
@@ -1345,6 +1347,7 @@ impl Op {
             Op::Ext(Ext::AlphaA(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaC(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaB(x)) => x.uses_event(),
+            Op::Ext(Ext::AlphaE(x)) => x.uses_event(),
             Op::DealDamage { amount, .. } | Op::DamageAll { amount, .. } => amt(amount),
             Op::DamagePlayer { amount, who: w } => amt(amount) || who(w),
             Op::Draw { who: w, n } | Op::GainLife { who: w, n } | Op::LoseLife { who: w, n } | Op::DiscardRandom { who: w, n } => {

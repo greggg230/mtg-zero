@@ -343,6 +343,7 @@ impl Named<'_> {
             | Task::PriorityAsk { .. }
             | Task::DeclareAttackers { .. }
             | Task::DeclareBlockers { .. }
+            | Task::AlphaE(_)
             | Task::OrderGraveyard { .. }
             | Task::CombatDamage { .. }
             | Task::CleanupDiscard

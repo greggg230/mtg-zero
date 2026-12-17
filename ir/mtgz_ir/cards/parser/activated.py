@@ -1032,6 +1032,7 @@ _MANA_PRODUCING_EFFECTS: tuple[type, ...] = (
 def _inline_phase_riders():
     """The phase / step riders of an activation line (CR 602.5b) and the
     condition each is."""
+    from mtgz_ir.effects.generic.alpha_combat import COMBAT_WINDOWS, DuringCombatWindow
     from mtgz_ir.effects.generic.alpha_creatures import (
         DuringCombat,
         DuringYourUpkeep,
@@ -1040,6 +1041,8 @@ def _inline_phase_riders():
     return (
         (" Activate only during combat.", DuringCombat()),
         (" Activate only during your upkeep.", DuringYourUpkeep()),
+        # (Nettling Imp; CR 506.8, ENGINE.md 290.5.)
+        *((f" Activate only {words}.", DuringCombatWindow(window=key)) for key, words in COMBAT_WINDOWS.items()),
     )
 
 

@@ -26,7 +26,9 @@ impl Game {
     /// The most requirements a declaration can obey that has the current
     /// blocks, `extra` (a blocker and whom it blocks) and any blocks by the
     /// creatures in `rest`, and disobeys no restriction; `None` if every one
-    /// disobeys some. `lured`: the attackers with requirements, and how many.
+    /// disobeys some. Blocking attacker `a` with `b` obeys as many as `a` has
+    /// ("all creatures able to block this do so") and `b` has ("this blocks
+    /// each attacking creature if able", ENGINE.md 290.5).
     ///
     /// The exact maximum: the blockers in turn, keeping for each count of
     /// blockers of the attackers with a restriction on that count (menace,
@@ -35,35 +37,40 @@ impl Game {
     /// blocks the best of those. A creature that can block several (CR 509.1b;
     /// ENGINE.md 290.2) takes a set of them, as many as it has room for; so
     /// does the creature being asked, after `extra`.
-    pub(crate) fn most_requirements(&self, lured: &[(CardIdx, u32)], extra: Option<(CardIdx, CardIdx)>, rest: &[CardIdx]) -> Option<u32> {
-        let needs = |a: CardIdx| lured.iter().find(|x| x.0 == a).map_or(0, |x| x.1);
+    pub(crate) fn most_requirements(&self, extra: Option<(CardIdx, CardIdx)>, rest: &[CardIdx]) -> Option<u32> {
+        let cands: Vec<CardIdx> = extra.map(|x| x.0).into_iter().chain(rest.iter().copied()).collect();
+        let eager = cands.iter().any(|&b| self.blocks_each_attacker(b) > 0);
         let mut obeyed = 0;
-        // (Attacker, its requirements, the count from which any more are the
-        // same.)
+        // (Attacker, its own requirements, the count from which any more are
+        // the same.)
         let mut counted: Vec<(CardIdx, u32, usize, bool)> = Vec::new();
         let mut start: Vec<usize> = Vec::new();
         let mut free: Vec<(CardIdx, u32)> = Vec::new();
         for a in self.attackers() {
-            let n = self.blockers_of(a).len() + extra.map_or(0, |(_, x)| (x == a) as usize);
-            let (min, one, w) = (self.min_blockers(a), self.max_one_blocker(a), needs(a));
-            obeyed += n as u32 * w;
-            if n > 0 && n < min || w > 0 && (min >= 2 || one) {
+            let mut by = self.blockers_of(a);
+            by.extend(extra.filter(|x| x.1 == a).map(|x| x.0));
+            let n = by.len();
+            let (min, one, w) = (self.min_blockers(a), self.max_one_blocker(a), self.block_requirements(a));
+            obeyed += by.into_iter().map(|b| w + self.blocks_each_attacker(b)).sum::<u32>();
+            let counts = w > 0 || eager;
+            if n > 0 && n < min || counts && (min >= 2 || one) {
                 // (Its blockers' number matters: up to `min`, or one.)
                 counted.push((a, w, min, one));
                 start.push(n.min(min));
-            } else if w > 0 {
+            } else if counts {
                 free.push((a, w));
             }
         }
         let mut best: HashMap<Vec<usize>, u32> = HashMap::from([(start, obeyed)]);
-        for b in extra.map(|x| x.0).into_iter().chain(rest.iter().copied()) {
+        for b in cands {
+            let own = self.blocks_each_attacker(b);
             let has = self.blocked_by(b).len() + extra.is_some_and(|x| x.0 == b) as usize;
             let room = self.block_capacity(b).saturating_sub(has);
             if room == 0 {
                 continue;
             }
             // (The best of the attackers without a restriction, first.)
-            let mut alone: Vec<u32> = free.iter().filter(|&&(a, _)| self.can_add_block(b, a, extra)).map(|x| x.1).collect();
+            let mut alone: Vec<u32> = free.iter().filter(|&&(a, _)| self.can_add_block(b, a, extra)).map(|x| x.1 + own).collect();
             alone.sort_unstable_by(|x, y| y.cmp(x));
             let may: Vec<usize> = (0..counted.len()).filter(|&k| self.can_add_block(b, counted[k].0, extra)).collect();
             let mut next: HashMap<Vec<usize>, u32> = HashMap::with_capacity(best.len());
@@ -79,7 +86,7 @@ impl Game {
                     }
                     let mut to = at.clone();
                     to[k] = (to[k] + 1).min(min);
-                    todo.push((to, v + w, n + 1, i + 1));
+                    todo.push((to, v + w + own, n + 1, i + 1));
                 }
                 let more: u32 = alone.iter().take(room - n).sum();
                 let e = next.entry(at).or_insert(0);

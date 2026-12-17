@@ -1300,6 +1300,8 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     // (Limited Edition Alpha's lane B, ENGINE.md 290.2.)
     let super::alpha_b::BoardRulesB { ab, statics: board_statics, grants: board_grants } = super::alpha_b::printing_board_rules_b(l, board_rules, ty);
     statics.extend(board_statics);
+    // (Lane E, ENGINE.md 290.5.)
+    let ae = super::alpha_e::printing_board_rules_e(l, board_rules, ty);
     for t in granted {
         lc.granted_to_creatures.push(triggers.len() as u8);
         triggers.push(t);
@@ -1987,6 +1989,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         aa,
         ac,
         ab,
+        ae,
         enters_counters,
         trig_mask,
         protection,
@@ -2785,6 +2788,8 @@ fn lower_keyword(l: &mut Lowerer, k: &cats::Keyword) -> Option<Kw> {
         K::Forestwalk => Kw::Forestwalk,
         // Fear (CR 702.36; ENGINE.md 290.1).
         K::Fear => Kw::Fear,
+        // Banding (CR 702.22; ENGINE.md 290.5).
+        K::Banding => Kw::Banding,
         other => {
             l.unsupported(format!("Keyword:{other:?}"));
             return None;

@@ -43,7 +43,7 @@ pub(crate) fn printing_board_rules(
                 | R::SpendOnlyColorOnX(_)
         )
     };
-    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r) && !super::alpha_b::is_board_rule_b(r) && !alpha_c(r)).count();
+    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r) && !super::alpha_b::is_board_rule_b(r) && !super::alpha_e::is_board_rule_e(r) && !alpha_c(r)).count();
     if statics > 0 && ty & types::PERMANENT == 0 {
         l.unsupported("CardPrinting.board_rules(not a permanent)");
         return (out, granted);
@@ -119,7 +119,9 @@ pub(crate) fn printing_board_rules(
             | R::CostsMorePerTargetBeyondFirst(_)
             | R::SpendOnlyColorOnX(_) => {}
             // (`alpha_b::printing_board_rules_b`, ENGINE.md 290.2.)
-            R::PermanentsGet(_)
+            // (`alpha_e::printing_board_rules_e`, ENGINE.md 290.5.)
+            R::CastOnlyDuring(_)
+            | R::PermanentsGet(_)
             | R::PermanentsHaveActivatedAbility(_)
             | R::CantBlockMatching(_)
             | R::CantAttackUnlessDefenderControls(_)

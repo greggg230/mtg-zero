@@ -842,7 +842,9 @@ impl Game {
                 let ctl = self.objs[c.i()].controller;
                 // (While attackers are being declared it isn't attacking
                 // yet, CR 508.1k.)
-                let declaring = self.agenda.iter().any(|t| matches!(t, crate::flow::Task::DeclareAttackers { .. }));
+                let declaring = self.agenda.iter().any(|t| {
+                    matches!(t, crate::flow::Task::DeclareAttackers { .. } | crate::flow::Task::AlphaE(crate::alpha_e::AeTask::Bands { .. }))
+                });
                 let whose = if self.objs[c.i()].attacking && !declaring { crate::ids::opp(ctl) } else { ctl };
                 let n = self.battlefield.iter().filter(|&&x| self.objs[x.i()].controller == whose && self.scope_matches(f, x, ctl)).count() as Wide;
                 (n, n)
@@ -1037,6 +1039,10 @@ impl Game {
         // (No effect has a static ability's mod: the encoding reads statics through their
         // sources, ENGINE.md 142.)
         assert!(!m.static_only(), "a continuous effect with a static ability's mod {m:?}");
+        assert!(
+            self.db.ae.banding || !matches!(&m, Mod::Keywords(k) if k.has(Kw::Banding)),
+            "an effect gives banding on a table that doesn't expect it (AeDb::banding)"
+        );
         self.next_ts = self.exact_inc(self.next_ts, "timestamps");
         let ts = self.next_ts;
         self.effects.push(Effect { ts, until, on, m, controller });

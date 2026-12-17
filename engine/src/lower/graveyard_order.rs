@@ -387,6 +387,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::AlphaA(e) => alpha_a(e),
         E::AlphaC(e) => alpha_c(e),
         E::AlphaB(e) => alpha_b(e),
+        E::AlphaE(e) => alpha_e(e),
     }
 }
 
@@ -619,6 +620,23 @@ fn alpha_b(x: &crate::alpha_b::AB) -> Option<&Filter> {
         E::UpToXCounters { .. } => None,
         E::JumpUnlessActivated { .. } => None,
         E::DelayOtherAtEndOfCombat { .. } => None,
+    }
+}
+
+/// Alpha, lane E (ENGINE.md 290.5): combat's instructions read no graveyard.
+fn alpha_e(x: &crate::alpha_e::AE) -> Option<&Filter> {
+    use crate::alpha_e::AE as E;
+    match x {
+        E::BlocksEachAttacker { .. }
+        | E::PilesForBlocks
+        | E::LeaveCombat { .. }
+        | E::MayBlock { .. }
+        | E::DivideLeftRight
+        | E::LabelAttackers
+        | E::DestroyEventObjUnlessAttacked
+        | E::ActivePlayersCreaturesAttack
+        | E::DelayAboutActivePlayer { .. }
+        | E::DestroyEventPlayersUnlessAttacked { .. } => None,
     }
 }
 

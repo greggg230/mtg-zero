@@ -98,6 +98,11 @@ pub enum Kw {
     /// static ability gives it here, both encoded; the lowering refuses an
     /// effect that gives it.)
     Fear,
+    /// Banding (CR 702.22; `alpha_e.rs`, ENGINE.md 290.5). (No float of its
+    /// own among a permanent's: a card's printed text is encoded with its
+    /// identity, and an effect that gives it has its own mark,
+    /// `tail_encode::mod_second_index`.)
+    Banding,
 }
 
 impl Kw {
@@ -430,6 +435,12 @@ pub enum Filter {
     Token,
     /// An attacking creature (CR 506.4).
     Attacking,
+    /// Controlled by the active player (`true`) or the defending player (CR
+    /// 506.2; ENGINE.md 290.5).
+    ActivePlayers(bool),
+    /// Controlled by the active player continuously since the beginning of the
+    /// turn (ENGINE.md 290.5).
+    HeldSinceTurnBegan,
     /// A tapped permanent.
     Tapped,
     /// A blocking creature (CR 509.1g; ENGINE.md 99.4).
@@ -1184,6 +1195,8 @@ pub enum Cond {
     DuringCombat,
     /// During your upkeep (CR 503).
     YourUpkeep,
+    /// During a part of the turn (CR 506.8; ENGINE.md 290.5).
+    InWindow(crate::alpha_e::Window),
     /// The source attacked or blocked this combat (`FactKind::Fought`;
     /// ENGINE.md 290.2).
     SourceFoughtThisCombat,
@@ -1238,6 +1251,7 @@ pub(crate) fn cond_reads_source(c: &Cond) -> bool {
         | Cond::OpponentsControlAtLeast(..)
         | Cond::DuringCombat
         | Cond::YourUpkeep
+        | Cond::InWindow(_)
         | Cond::AttackedWithSubtype(_) => false,
     }
 }
@@ -1283,6 +1297,7 @@ impl Cond {
             | Cond::OpponentsControlAtLeast(..)
             | Cond::DuringCombat
             | Cond::YourUpkeep
+            | Cond::InWindow(_)
             | Cond::SourceFoughtThisCombat
             | Cond::AttackedWithSubtype(_) => false,
         }
@@ -2142,6 +2157,8 @@ pub struct CardDef {
     pub aa: crate::alpha_a::AaDef,
     /// Limited Edition Alpha, lane C (ENGINE.md 290.3).
     pub ac: crate::alpha_c::AcDef,
+    /// Limited Edition Alpha, lane E (ENGINE.md 290.5).
+    pub ae: crate::alpha_e::AeDef,
     /// The printing facts of Limited Edition Alpha's lane B (ENGINE.md 290.2).
     pub ab: crate::alpha_b::AbDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
@@ -2425,6 +2442,8 @@ pub struct CardDb {
     pub(crate) ac: crate::alpha_c::AcDb,
     /// What of Alpha's lane B the table reads (ENGINE.md 290.2).
     pub(crate) ab: crate::alpha_b::AbDb,
+    /// What of Alpha's lane E the table reads (ENGINE.md 290.5).
+    pub(crate) ae: crate::alpha_e::AeDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2514,6 +2533,11 @@ pub(crate) fn merge_costs(a: &Cost, b: &Cost) -> Option<Cost> {
 }
 
 impl CardDb {
+    /// Can a game of the table hold a fact of kind `k` (`Game::facts`)?
+    pub fn records(&self, k: crate::alpha_b::FactKind) -> bool {
+        self.ab.records(k) || self.ae.records(k)
+    }
+
     /// The cost of casting card `card` by `route` (a granter of escape, or
     /// `RETRACE_ROUTE`) with its additional-cost option `option`, if both
     /// can be paid as one cost.
@@ -2705,7 +2729,9 @@ impl CardDb {
         db.lc = crate::lands_c::LcDb::of(&db.defs);
         db.aa = crate::alpha_a::AaDb::of(&db.defs);
         db.ac = crate::alpha_c::AcDb::of(&db.defs);
-        db.ab = crate::alpha_b::AbDb::of(&db.defs);
+        db.ae = crate::alpha_e::AeDb::of(&db.defs);
+        db.ab = crate::alpha_b::AbDb::of(&db.defs, &db.ae);
+        crate::alpha_e::check_table(&db.defs, &db.ab, &db.ae);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

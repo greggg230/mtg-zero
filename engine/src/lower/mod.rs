@@ -45,6 +45,7 @@ pub mod alpha_b;
 pub mod lands_c;
 pub mod alpha_a;
 pub mod alpha_c;
+pub mod alpha_e;
 pub mod printing;
 pub mod statics;
 pub mod support;

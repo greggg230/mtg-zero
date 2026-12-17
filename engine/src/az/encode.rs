@@ -1466,6 +1466,9 @@ fn task_code(t: &Task) -> usize {
         Task::ColorsSpent { .. } => 28,
         // ENGINE.md 290.2: the order of cards put into a graveyard at once.
         Task::OrderGraveyard { .. } => 29,
+        // ENGINE.md 290.5: bands (in the declare attackers step) and piles
+        // instead of blocks (in the declare blockers step).
+        Task::AlphaE(_) => 30,
         _ => 18,
     }
 }
@@ -1473,7 +1476,7 @@ fn task_code(t: &Task) -> usize {
 /// The asking-task code of sideboarding (no game task asks it; ENGINE.md
 /// 36.7).
 const TASK_SIDEBOARD: usize = 26;
-const _: () = assert!(TASK_SIDEBOARD + 3 < ctx::TASKS);
+const _: () = assert!(TASK_SIDEBOARD + 4 < ctx::TASKS);
 
 /// The effect op a frame is at (context block); exhaustive, so a new op is
 /// a compile error here.
@@ -2933,7 +2936,9 @@ impl Game {
                 let blk = self.damage_recipients(*att);
                 (None, Some(*att), blk.get(*j as usize).copied())
             }
-            _ => (None, None, None),
+            // (A creature lane E's questions are about, ENGINE.md 290.5: as a
+            // potential blocker is.)
+            _ => (self.asked_about(), None, None),
         }
     }
 
@@ -3779,6 +3784,9 @@ pub fn kw_float(kw: Kw) -> Option<usize> {
         Kw::Mountainwalk => perm::KW_V7 + 5,
         Kw::Forestwalk => perm::KW_V7 + 6,
         Kw::Fear => return None,
+        // (Printed, or an effect's: its token's `mod_second_index`, ENGINE.md
+        // 290.5.)
+        Kw::Banding => return None,
     })
 }
 

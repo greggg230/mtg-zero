@@ -24,7 +24,7 @@ pub const VIEW_VERSION: u32 = 1;
 /// state k's new lines are the last `log_n[k] - log_n[k-1]` of its tail.
 const LOG_TAIL: usize = 40;
 
-pub(crate) const KWS: [(Kw, &str); 23] = [
+pub(crate) const KWS: [(Kw, &str); 24] = [
     (Kw::Flying, "flying"),
     (Kw::Reach, "reach"),
     (Kw::FirstStrike, "first strike"),
@@ -48,6 +48,7 @@ pub(crate) const KWS: [(Kw, &str); 23] = [
     (Kw::Mountainwalk, "mountainwalk"),
     (Kw::Forestwalk, "forestwalk"),
     (Kw::Fear, "fear"),
+    (Kw::Banding, "banding"),
 ];
 
 pub(crate) const TYPES: [(u16, &str); 9] = [
@@ -371,6 +372,8 @@ impl Game {
             (K::ExileCost, Choice::Card(i)) => format!("Exile {}", nm(i)),
             (K::BounceCost, Choice::Card(i)) => format!("Return {} to hand", nm(i)),
             (K::LegendRule, Choice::Card(i)) => format!("Keep {}", nm(i)),
+            // (Bands, piles and labels, ENGINE.md 290.5.)
+            (K::ChoosePermanent | K::ChooseMode, _) if self.describe_asked(c).is_some() => self.describe_asked(c).unwrap(),
             (K::ChoosePermanent | K::ChooseGraveyardCard | K::ChooseExiled, Choice::Card(i)) => format!("Choose {}", nm(i)),
             (K::ChoosePermanent | K::ChooseGraveyardCard | K::ChooseExiled, Choice::Pass) => "No more".into(),
             (K::OrderTriggers, Choice::Trigger(k)) => {

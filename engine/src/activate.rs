@@ -97,6 +97,7 @@ impl Game {
                     S::BeginCombat | S::DeclareAttackers | S::DeclareBlockers | S::FirstStrikeDamage | S::CombatDamage | S::EndCombat
                 )
             }
+            Cond::InWindow(w) => self.in_window(*w, p),
             Cond::YourUpkeep => self.turn.step == crate::game::Step::Upkeep && self.turn.active == p,
             Cond::SourceFoughtThisCombat => source.is_some_and(|s| self.fact_holds(crate::alpha_b::FactKind::Fought, s, None)),
             Cond::CardsAboveSourceInGraveyard { n, filter } => source.is_some_and(|s| self.cards_above_in_graveyard(s, filter) >= *n as usize),

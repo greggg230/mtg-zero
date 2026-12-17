@@ -11,18 +11,21 @@ Badlands
 Balance
 Basalt Monolith
 Bayou
+Benalish Hero
 Berserk
 Birds of Paradise
 Black Knight
 Black Lotus
 Black Vise
 Black Ward
+Blaze of Glory
 Blessing
 Blue Elemental Blast
 Blue Ward
 Bog Wraith
 Braingeyser
 Burrowing
+Camouflage
 Castle
 Celestial Prism
 Channel
@@ -59,6 +62,7 @@ Earthbind
 Earthquake
 Elvish Archers
 Evil Presence
+False Orders
 Farmstead
 Fastbond
 Fear
@@ -85,6 +89,7 @@ Granite Gargoyle
 Gray Ogre
 Green Ward
 Grizzly Bears
+Helm of Chatzuk
 Hill Giant
 Holy Armor
 Holy Strength
@@ -130,6 +135,7 @@ Mana Vault
 Manabarbs
 Meekstone
 Merfolk of the Pearl Trident
+Mesa Pegasus
 Mind Twist
 Mons's Goblin Raiders
 Mountain
@@ -140,6 +146,7 @@ Mox Ruby
 Mox Sapphire
 Natural Selection
 Nether Shadow
+Nettling Imp
 Nevinyrral's Disk
 Nightmare
 Northern Paladin
@@ -162,6 +169,7 @@ Power Surge
 Prodigal Sorcerer
 Psionic Blast
 Psychic Venom
+Raging River
 Raise Dead
 Red Elemental Blast
 Red Ward
@@ -188,6 +196,7 @@ Shatter
 Shivan Dragon
 Simulacrum
 Sinkhole
+Siren's Call
 Smoke
 Sol Ring
 Soul Net
@@ -205,6 +214,7 @@ Terror
 The Hive
 Thicket Basilisk
 Throne of Bone
+Timber Wolves
 Time Vault
 Time Walk
 Timetwister

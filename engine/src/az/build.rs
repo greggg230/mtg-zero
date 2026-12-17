@@ -600,6 +600,11 @@ impl Describer<'_> {
                 json!({"kind": "attack_target", "next": next, "attackers": att})
             }
             (DecisionKind::DeclareBlockers, [T::Priority, T::DeclareBlockers { i }]) => json!({"kind": "declare_blockers", "next": i}),
+            // (Bands, and piles instead of blocks, ENGINE.md 290.5: the next creature asked about.)
+            (DecisionKind::ChoosePermanent, [T::Priority, T::AlphaE(crate::alpha_e::AeTask::Bands { next })]) => json!({"kind": "declare_bands", "next": next}),
+            (DecisionKind::ChooseMode, [T::Priority, T::AlphaE(crate::alpha_e::AeTask::Piles { i, step })]) if *step == crate::decision::NumberStep::FIRST => {
+                json!({"kind": "divide_piles", "next": i})
+            }
             (DecisionKind::Discard, [T::CleanupRest, T::CleanupDiscard]) => json!({"kind": "cleanup_discard"}),
             (DecisionKind::PlayDraw, [T::PlayDraw { p }]) => json!({"kind": "play_draw", "player": p}),
             (DecisionKind::Mulligan, [T::BeginTurn, T::Opening { p: o, exile: 0 }, T::MulliganDeclare { p }]) if *o == s => {
@@ -2472,6 +2477,18 @@ impl Builder<'_> {
                     want_step(Step::DeclareBlockers)?;
                     g.agenda = vec![T::Priority, T::DeclareBlockers { i: uint(o, "next", 0)? as u32 }];
                     (DecisionKind::DeclareBlockers, opp(a))
+                }
+                "declare_bands" => {
+                    keys(o, &["kind", "next"], "decision")?;
+                    want_step(Step::DeclareAttackers)?;
+                    g.agenda = vec![T::Priority, T::AlphaE(crate::alpha_e::AeTask::Bands { next: uint(o, "next", 0)? as u32 })];
+                    (DecisionKind::ChoosePermanent, a)
+                }
+                "divide_piles" => {
+                    keys(o, &["kind", "next"], "decision")?;
+                    want_step(Step::DeclareBlockers)?;
+                    g.agenda = vec![T::Priority, T::AlphaE(crate::alpha_e::AeTask::Piles { i: uint(o, "next", 0)? as u32, step: crate::decision::NumberStep::FIRST })];
+                    (DecisionKind::ChooseMode, opp(a))
                 }
                 "cleanup_discard" => {
                     keys(o, &["kind"], "decision")?;

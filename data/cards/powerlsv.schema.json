@@ -46,6 +46,9 @@
   "CastOnlyBeforeStep": [
    "CastOnlyBeforeStep"
   ],
+  "CastOnlyDuring": [
+   "CastOnlyDuring"
+  ],
   "ChooseCardNameAsEnters": [
    "ChooseCardNameAsEnters"
   ],
@@ -71,6 +74,7 @@
    "ControlsAtMost",
    "DeliriumActive",
    "DuringCombat",
+   "DuringCombatWindow",
    "DuringYourTurn",
    "DuringYourUpkeep",
    "FirstSpellYouCastThisGame",
@@ -135,6 +139,7 @@
    "Permanent"
   ],
   "Effect": [
+   "ActivePlayersCreaturesAttackOrAreDestroyed",
    "Adapt",
    "AddAnyColorManaForChosenCreatureType",
    "AddChargeCounterManaOfChosenColor",
@@ -261,6 +266,8 @@
    "DealNDamageToEachCreatureMatching",
    "DealPowerDamageToEachOfUpToKickedTargets",
    "DealXDamage",
+   "DefendersDivideCreaturesIntoLabelledPiles",
+   "DefendersDividePilesInsteadOfBlocking",
    "DefendingPlayerLosesHalfLifeRoundedUp",
    "DefendingPlayerSacrificesPermanents",
    "DepressurizeEffect",
@@ -543,6 +550,7 @@
    "RemoveAllMatching",
    "RemoveCountersFromSource",
    "RemoveNamedCounterFromSelfOrSacrifice",
+   "RemoveTargetFromCombatMayReblock",
    "RemoveTargetPermanents",
    "ReorderTargetPlayersTopCardsMayShuffle",
    "ReorderTopCards",
@@ -650,8 +658,10 @@
    "TapTargetPutStunCounters",
    "TapUpToOneTargetCreature",
    "TargetArtifactBecomesCreatureUEOT",
+   "TargetAttacksThisTurnOrIsDestroyed",
    "TargetBecomesCopyOfAnotherTargetUEOT",
    "TargetBecomesCreatureIndefinitely",
+   "TargetBlocksEachAttackerThisTurn",
    "TargetConnives",
    "TargetCreatureCantBlockThisTurn",
    "TargetGainsKeywordThenDestroyAtNextEndStep",
@@ -799,6 +809,8 @@
    "MultiManaLandsProduceColorless"
   ],
   "ObjectPredicate": [
+   "ControlledByActivePlayerSinceTurnBegan",
+   "ControlledByDefendingPlayer",
    "ControlledByOpponent",
    "ControlledByYou",
    "DrawIsFirstInOwnDrawStep",
@@ -1649,6 +1661,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.roto_restrictions",
    "qualname": "ActivationProhibition"
+  },
+  "ActivePlayersCreaturesAttackOrAreDestroyed": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "Wall",
+     "name": "except_subtype",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "ActivePlayersCreaturesAttackOrAreDestroyed"
   },
   "Adapt": {
    "category": "Effect",
@@ -6183,6 +6213,7 @@
         "CantAttackUnlessDefenderControls",
         "CantBlockMatching",
         "CastOnlyBeforeStep",
+        "CastOnlyDuring",
         "ChooseOpponentAsEnters",
         "CostsMorePerTargetBeyondFirst",
         "DiscardToTopOfLibraryInstead",
@@ -6484,6 +6515,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.roto_board_statics",
    "qualname": "CastOnlyBeforeStep"
+  },
+  "CastOnlyDuring": {
+   "category": "CastOnlyDuring",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "window",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "CastOnlyDuring"
   },
   "CastOrCopy": {
    "category": "TriggerPredicate",
@@ -7110,6 +7158,20 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.conditions",
    "qualname": "ControlledArtifactEnteredThisTurn"
+  },
+  "ControlledByActivePlayerSinceTurnBegan": {
+   "category": "ObjectPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "ControlledByActivePlayerSinceTurnBegan"
+  },
+  "ControlledByDefendingPlayer": {
+   "category": "ObjectPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "ControlledByDefendingPlayer"
   },
   "ControlledByOpponent": {
    "category": "ObjectPredicate",
@@ -9804,6 +9866,20 @@
    "module": "mtg_bot.effects.generic.alpha_creatures",
    "qualname": "DealtDamageBySourceThisTurn"
   },
+  "DefendersDivideCreaturesIntoLabelledPiles": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "DefendersDivideCreaturesIntoLabelledPiles"
+  },
+  "DefendersDividePilesInsteadOfBlocking": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "DefendersDividePilesInsteadOfBlocking"
+  },
   "DefendingPlayerLosesHalfLifeRoundedUp": {
    "category": "Effect",
    "fields": [],
@@ -10750,6 +10826,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.alpha_creatures",
    "qualname": "DuringCombat"
+  },
+  "DuringCombatWindow": {
+   "category": "Condition",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "window",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "DuringCombatWindow"
   },
   "DuringYourTurn": {
    "category": "Condition",
@@ -18621,6 +18714,30 @@
    "module": "mtg_bot.effects.generic.enchantment_mechanics",
    "qualname": "RemoveNamedCounterFromSelfOrSacrifice"
   },
+  "RemoveTargetFromCombatMayReblock": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "RemoveTargetFromCombatMayReblock"
+  },
   "RemoveTargetPermanents": {
    "category": "Effect",
    "fields": [
@@ -23169,6 +23286,30 @@
    "module": "mtg_bot.effects.generic.become_type",
    "qualname": "TargetArtifactBecomesCreatureUEOT"
   },
+  "TargetAttacksThisTurnOrIsDestroyed": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "TargetAttacksThisTurnOrIsDestroyed"
+  },
   "TargetBecomesCopyOfAnotherTargetUEOT": {
    "category": "Effect",
    "fields": [
@@ -23281,6 +23422,30 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_glue",
    "qualname": "TargetBecomesCreatureIndefinitely"
+  },
+  "TargetBlocksEachAttackerThisTurn": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_combat",
+   "qualname": "TargetBlocksEachAttackerThisTurn"
   },
   "TargetConnives": {
    "category": "Effect",
@@ -25603,6 +25768,10 @@
     {
      "name": "FEAR",
      "value": "fear"
+    },
+    {
+     "name": "BANDING",
+     "value": "banding"
     },
     {
      "name": "CASCADE",

@@ -862,7 +862,13 @@ def parse_roto_board_effect(phrase: str) -> Effect | None:
     # Alpha's creatures (``cards.parser.alpha_creatures``; ENGINE.md 290.2).
     from mtgz_ir.cards.parser.alpha_creatures import parse_alpha_creature_effect
 
-    return parse_alpha_creature_effect(phrase)
+    effect = parse_alpha_creature_effect(phrase)
+    if effect is not None:
+        return effect
+    # Alpha's combat rewriters (``cards.parser.alpha_combat``; ENGINE.md 290.5).
+    from mtgz_ir.cards.parser.alpha_combat import parse_alpha_combat_effect
+
+    return parse_alpha_combat_effect(phrase)
 
 
 # ---------------------------------------------------------------------------

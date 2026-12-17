@@ -65,6 +65,8 @@ class KeywordKind(StrEnum):
     FORESTWALK = "forestwalk"
     # Fear (CR 702.36; mtg-zero's ENGINE.md 290.1): data for the card IR.
     FEAR = "fear"
+    # Banding (CR 702.22; ENGINE.md 290.5): data for the card IR.
+    BANDING = "banding"
     CASCADE = "cascade"
     SPLIT_SECOND = "split second"
     START_YOUR_ENGINES = "start your engines!"

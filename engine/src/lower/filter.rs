@@ -17,6 +17,11 @@ macro_rules! lower_object_predicate {
             E::IsEnchantment(nodes::IsEnchantment {}) => Some(Filter::Type(types::ENCHANTMENT)),
             E::IsLand(nodes::IsLand {}) => Some(Filter::Type(types::LAND)),
             E::IsAttacking(nodes::IsAttacking {}) => Some(Filter::Attacking),
+            // "<creature> defending player controls", "<creature> the active
+            // player has controlled continuously since the beginning of the
+            // turn" (ENGINE.md 290.5).
+            E::ControlledByDefendingPlayer(nodes::ControlledByDefendingPlayer {}) => Some(Filter::ActivePlayers(false)),
+            E::ControlledByActivePlayerSinceTurnBegan(nodes::ControlledByActivePlayerSinceTurnBegan {}) => Some(Filter::HeldSinceTurnBegan),
             // "A blocking creature" (ENGINE.md 99.4).
             E::IsBlocking(nodes::IsBlocking {}) => Some(Filter::Blocking),
             E::CubeWalkersIsPermanent(nodes::CubeWalkersIsPermanent {})
@@ -284,6 +289,9 @@ pub(crate) fn lower_condition(l: &mut Lowerer, c: &cats::Condition) -> Option<Co
         // "Activate only during combat" / "during your upkeep" (ENGINE.md 290.2).
         E::DuringCombat(nodes::DuringCombat {}) => Some(Cond::DuringCombat),
         E::DuringYourUpkeep(nodes::DuringYourUpkeep {}) => Some(Cond::YourUpkeep),
+        // "Activate only during an opponent's turn, before attackers are
+        // declared" (CR 506.8; ENGINE.md 290.5).
+        E::DuringCombatWindow(nodes::DuringCombatWindow { window }) => super::alpha_e::window(l, "DuringCombatWindow.window", window).map(Cond::InWindow),
         E::DuringYourTurn(nodes::DuringYourTurn {}) => Some(Cond::YourTurn),
         // "As long as an artifact entered the battlefield under your control
         // this turn" (Mechan Shieldmate; ENGINE.md 99.11).

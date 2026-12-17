@@ -1302,10 +1302,12 @@ fn kw_index(k: crate::db::Kw) -> usize {
 
 /// A second index set in `ef::MOD` with `mod_index`'s, for a variant with no index of its own (layout v7's
 /// one-hot is full): `LandType` (CR 305.7) is `BecomeTypes` and `Types` at once, which no other effect is
-/// (ENGINE.md 290.2).
+/// (ENGINE.md 290.2); keywords with banding are `Keywords` and `CantBlock`, for banding has no keyword
+/// float (290.5).
 pub fn mod_second_index(m: &crate::db::Mod) -> Option<usize> {
     match m {
         crate::db::Mod::LandType(_) => Some(mod_index(&crate::db::Mod::Types { add: 0, subtypes: Vec::new(), replace: false })),
+        crate::db::Mod::Keywords(k) if k.has(crate::db::Kw::Banding) => Some(mod_index(&crate::db::Mod::CantBlock)),
         _ => None,
     }
 }

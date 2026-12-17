@@ -112,6 +112,8 @@ pub(crate) fn printing_board_rules(l: &mut Lowerer, rules: &[slots::CardPrinting
             | R::EnchantedLosesKeyword(_)
             // (Lane b's: `alpha_b::printing_board_rules_b`.)
             | R::PermanentsGet(_)
+            // (Lane e's: `alpha_e::printing_board_rules_e`.)
+            | R::CastOnlyDuring(_)
             | R::PermanentsHaveActivatedAbility(_)
             | R::CantBlockMatching(_)
             | R::CantAttackUnlessDefenderControls(_)

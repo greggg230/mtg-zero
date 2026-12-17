@@ -814,7 +814,7 @@ impl Game {
 
     /// Destroy these permanents at once (CR 701.8; each one's leave abilities
     /// see the others leave, 603.10a).
-    fn destroy_together(&mut self, all: &[CardIdx]) {
+    pub(crate) fn destroy_together(&mut self, all: &[CardIdx]) {
         self.begin_batch();
         for &c in all {
             self.destroy(c);

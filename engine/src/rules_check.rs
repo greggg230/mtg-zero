@@ -27,6 +27,8 @@
 //! after every `apply` (`MatchCheck` for a best-of-three's games, `check_state`
 //! for a lone state, `DraftCheck` for a team draft event's steps).
 
+use crate::alpha_b::FactKind;
+use crate::alpha_e::AeTask;
 use crate::db::{supertypes, types, Counter, Kw};
 use crate::decision::{Choice, DecisionKind};
 use crate::flow::Task;
@@ -628,6 +630,14 @@ fn may_block_pair(g: &Game, b: CardIdx, a: CardIdx) -> Result<(), String> {
     if g.abilities(b).blocks_only_flyers && !ka.has(Kw::Flying) {
         return Err("can block only creatures with flying".into());
     }
+    // "Can't be blocked this combat except by creatures with flying and
+    // creatures in a pile with the chosen label" (509.1b, ENGINE.md 290.5).
+    let pile = |c: CardIdx, k: FactKind, n: u32| g.facts.iter().find(|x| x.kind == k && x.n == n && x.a == Some(g.obj_ref(c))).map(|x| x.slot);
+    for n in g.facts.iter().filter(|x| x.kind == FactKind::SideLabel && x.a == Some(g.obj_ref(a))).map(|x| x.n) {
+        if !kb.has(Kw::Flying) && pile(b, FactKind::SidePile, n) != pile(a, FactKind::SideLabel, n) {
+            return Err(format!("division {n}: not in the pile of its label"));
+        }
+    }
     if let Some(s) = g.abilities(b).blocks_only_subtype {
         if !g.has_subtype(a, s) {
             return Err("its blocker can block only that subtype".into());
@@ -731,12 +741,22 @@ fn block_options(g: &Game, st: &mut Stats) -> Checked {
 fn assign_options(g: &Game, st: &mut Stats) -> Checked {
     let d = g.pending.as_ref().unwrap();
     let Some(&Task::AssignDamage { att, j, left, step }) = g.agenda.last() else { return Ok(()) };
-    if d.player != g.objs[att.i()].controller {
-        return fail("510.1", format!("P{} assigns the attacking creature {}'s damage", d.player, describe(g, att)));
-    }
     // (510.1d: a blocking creature's, among the creatures it blocks.)
     let blocks = g.objs[att.i()].blocking.is_some();
     let blockers = g.damage_recipients(att);
+    // Its controller divides its damage; with banding among the creatures it's
+    // divided among, that player's opponent (702.22j-k).
+    let chooser = |x: CardIdx| {
+        let own = g.objs[x.i()].controller;
+        if g.damage_recipients(x).iter().any(|&y| g.has_kw(y, Kw::Banding)) {
+            opp(own)
+        } else {
+            own
+        }
+    };
+    if d.player != chooser(att) {
+        return fail("510.1, 702.22j-k", format!("P{} assigns the creature {}'s damage", d.player, describe(g, att)));
+    }
     let Some(&b) = blockers.get(j as usize) else { return Ok(()) };
     // 510.1a: the attacker assigns damage equal to its power (or toughness,
     // by an effect: the engine's amount); what it assigned so far, and what
@@ -774,7 +794,14 @@ fn assign_options(g: &Game, st: &mut Stats) -> Checked {
     let trample = !blocks && g.has_kw(att, Kw::Trample) && g.attack_dest(att).is_some();
     let last = j as usize + 1 == blockers.len();
     let prev_lethal = blockers[..j as usize].iter().all(|&x| mine(x) as crate::num::Wide >= lethal(x));
-    let (lo, hi): (u64, u64) = if !last {
+    let shared = trample && g.attackers().into_iter().any(|x| x != att && g.damage_recipients(x).iter().any(|y| blockers.contains(y)));
+    let (lo, hi): (u64, u64) = if shared {
+        // (Other attackers' damage counts towards lethal damage, 510.1e.)
+        match shared_amounts(g, att, j as usize, left, &chooser) {
+            Some(r) => r,
+            None => return Ok(()), // (too many divisions to try)
+        }
+    } else if !last {
         (0, left)
     } else if !trample || !prev_lethal || (left as crate::num::Wide) < lethal(b) {
         (left, left)
@@ -817,6 +844,98 @@ fn assign_options(g: &Game, st: &mut Stats) -> Checked {
         );
     }
     Ok(())
+}
+
+/// The least and the most damage trampling attacker `att` may assign to its
+/// `j`-th blocker, `left` unassigned, when other attackers are blocked by its
+/// blockers: every way to divide what `att` has left and what the player's
+/// creatures that haven't assigned theirs will deal is tried, and those that
+/// break 702.19b for one of the player's tramplers are left out (510.1e).
+/// `None`: more than `TRIED` ways.
+fn shared_amounts(g: &Game, att: CardIdx, j: usize, left: u64, chooser: &dyn Fn(CardIdx) -> PlayerId) -> Option<(u64, u64)> {
+    const TRIED: u64 = 100_000;
+    let first = g.turn.step == Step::FirstStrikeDamage;
+    let me = chooser(att);
+    let mine: Vec<CardIdx> = g.attackers().into_iter().filter(|&a| chooser(a) == me && g.objs[a.i()].blocked && !g.damage_recipients(a).is_empty()).collect();
+    let all: Vec<CardIdx> = g.battlefield.iter().copied().filter(|&b| mine.iter().any(|&a| g.damage_recipients(a).contains(&b))).collect();
+    let at = |b: CardIdx| all.iter().position(|&x| x == b).unwrap();
+    // What each blocker is assigned so far, and who assigned damage past its
+    // blockers.
+    let mut given = vec![0i64; all.len()];
+    let mut past: Vec<CardIdx> = Vec::new();
+    for &(s, t, n) in &g.combat_dmg {
+        match t {
+            Target::Obj(r) if all.contains(&r.idx) => given[at(r.idx)] += n as i64,
+            _ if mine.contains(&s) && n > 0 => past.push(s),
+            _ => {}
+        }
+    }
+    // Who divides how much among whom from now on: (creature, damage, its
+    // blockers still to come, may it go past them?).
+    let mut todo: Vec<(CardIdx, u64, Vec<usize>, bool)> = vec![(att, left, g.damage_recipients(att)[j..].iter().map(|&b| at(b)).collect(), true)];
+    for &a in &mine {
+        if a != att && g.deals_damage_now(a, first) && !g.combat_dmg.iter().any(|x| x.0 == a) {
+            let n = g.combat_damage_amount(a);
+            if n > 0 {
+                let over = g.has_kw(a, Kw::Trample) && g.attack_dest(a).is_some();
+                todo.push((a, n as u64, g.damage_recipients(a).iter().map(|&b| at(b)).collect(), over));
+            }
+        }
+    }
+    let mut ways = 1u64;
+    for (_, n, to, _) in &todo {
+        for k in 1..=to.len() as u64 {
+            ways = ways.saturating_mul(n + k) / k;
+        }
+    }
+    if ways > TRIED {
+        return None;
+    }
+    struct Try<'a> {
+        g: &'a Game,
+        all: &'a [CardIdx],
+        todo: &'a [(CardIdx, u64, Vec<usize>, bool)],
+        firsts: Vec<u64>,
+    }
+    impl Try<'_> {
+        /// The `i`-th creature gives its `k`-th blocker some of its `left`.
+        fn go(&mut self, i: usize, k: usize, left: u64, n0: u64, given: &mut Vec<i64>, past: &mut Vec<CardIdx>) {
+            let Some((a, _, to, over)) = self.todo.get(i) else {
+                let g = self.g;
+                let ok = past.iter().all(|&p| {
+                    g.damage_recipients(p).iter().all(|b| {
+                        let at = self.all.iter().position(|x| x == b).unwrap();
+                        g.objs[b.i()].damage as i128 + given[at] as i128 >= g.toughness(*b) as i128
+                    })
+                });
+                if ok && !self.firsts.contains(&n0) {
+                    self.firsts.push(n0);
+                }
+                return;
+            };
+            let next = self.todo.get(i + 1).map_or(0, |x| x.1);
+            if k == to.len() {
+                if left == 0 {
+                    self.go(i + 1, 0, next, n0, given, past);
+                } else if *over {
+                    past.push(*a);
+                    self.go(i + 1, 0, next, n0, given, past);
+                    past.pop();
+                }
+                return;
+            }
+            for n in 0..=left {
+                given[to[k]] += n as i64;
+                self.go(i, k + 1, left - n, if (i, k) == (0, 0) { n } else { n0 }, given, past);
+                given[to[k]] -= n as i64;
+            }
+        }
+    }
+    let mut t = Try { g, all: &all, todo: &todo, firsts: Vec::new() };
+    t.go(0, 0, left, 0, &mut given, &mut past);
+    let (lo, hi) = (*t.firsts.iter().min()?, *t.firsts.iter().max()?);
+    // (They are a range.)
+    (t.firsts.len() as u64 == hi - lo + 1).then_some((lo, hi)).or(Some((u64::MAX, 0)))
 }
 
 // ---- states one step apart ----------------------------------------------------
@@ -891,8 +1010,10 @@ impl Snap {
             next_stack_id: g.next_stack_id,
             may_skip: g.agenda.iter().any(|t| matches!(t, Task::MaySkipTurn { .. })),
             resolving_any: resolving(g),
-            declaring_attackers: g.agenda.iter().any(|t| matches!(t, Task::DeclareAttackers { .. })),
-            declaring_blockers: g.agenda.iter().any(|t| matches!(t, Task::DeclareBlockers { .. })),
+            // (The bands are announced with the attackers, 508.1e; piles may
+            // take the place of a declaration of blockers.)
+            declaring_attackers: g.agenda.iter().any(|t| matches!(t, Task::DeclareAttackers { .. } | Task::AlphaE(AeTask::Bands { .. }))),
+            declaring_blockers: g.agenda.iter().any(|t| matches!(t, Task::DeclareBlockers { .. } | Task::AlphaE(AeTask::Piles { .. }))),
             life: [g.players[0].life, g.players[1].life],
             cant_gain: [g.players[0].cant_gain_life, g.players[1].cant_gain_life],
             tokens,
@@ -1442,17 +1563,68 @@ fn attacks_made(g: &Game) -> Checked {
             return fail("508.1", format!("attacker {} is also blocking", describe(g, c)));
         }
     }
+    bands_made(g)
+}
+
+/// The band each attacking creature is in (`FactKind::Banded`), by number.
+fn bands(g: &Game) -> std::collections::BTreeMap<u32, Vec<CardIdx>> {
+    let mut out: std::collections::BTreeMap<u32, Vec<CardIdx>> = Default::default();
+    for x in g.facts.iter().filter(|x| x.kind == FactKind::Banded) {
+        out.entry(x.n).or_default().push(x.a.expect("a banded creature").idx);
+    }
+    out
+}
+
+/// The bands as announced (508.1e, 702.22c-d): two or more attackers, at most
+/// one of them without banding, attacking the same player or planeswalker, each
+/// in one band.
+fn bands_made(g: &Game) -> Checked {
+    let mut seen: Vec<CardIdx> = Vec::new();
+    for (n, cs) in bands(g) {
+        let names = || cs.iter().map(|&c| describe(g, c)).collect::<Vec<_>>().join(", ");
+        if cs.len() < 2 || cs.iter().any(|c| !g.objs[c.i()].attacking) {
+            return fail("702.22c", format!("band {n} of {} isn't of two or more attackers", names()));
+        }
+        if cs.iter().filter(|&&c| !g.has_kw(c, Kw::Banding)).count() > 1 {
+            return fail("702.22c", format!("a band with more than one creature without banding: {}", names()));
+        }
+        if cs.iter().any(|c| g.objs[c.i()].attacks != g.objs[cs[0].i()].attacks) {
+            return fail("702.22d", format!("a band attacking several players or planeswalkers: {}", names()));
+        }
+        for c in cs {
+            if seen.contains(&c) {
+                return fail("702.22c", format!("{} is in two bands", describe(g, c)));
+            }
+            seen.push(c);
+        }
+    }
     Ok(())
 }
 
 /// The blockers as declared (509.1a-b, 509.1h; 702.9b, 702.17b, 702.28b,
 /// 702.14c, 702.16f, 702.111b).
 fn blocks_made(g: &Game) -> Checked {
+    let bands = bands(g);
+    let band = |a: CardIdx| bands.values().find(|v| v.contains(&a)).cloned().unwrap_or_else(|| vec![a]);
     for &b in &g.battlefield {
         let o = &g.objs[b.i()];
-        let mine = g.blocked_by(b);
+        let all = g.blocked_by(b);
+        // 702.22h: what blocks one creature of a band blocks each. One
+        // declared block is enough for that: one of the band it can block
+        // (the engine doesn't say which it was).
+        let mut mine: Vec<CardIdx> = Vec::new();
+        for &a in &all {
+            let with = band(a);
+            if let Some(&x) = with.iter().find(|x| !all.contains(x)) {
+                return fail("702.22h", format!("{} blocks {} but not {} of the same band", describe(g, b), describe(g, a), describe(g, x)));
+            }
+            let a = with.iter().copied().find(|&x| may_block_pair(g, b, x).is_ok()).unwrap_or(a);
+            if !mine.contains(&a) {
+                mine.push(a);
+            }
+        }
         // 509.1b: one attacker, or as many more as its abilities say.
-        let most = 1 + g.abilities(b).ab.extra_blocks as usize;
+        let most = most_blocks(g, b);
         if mine.len() > most {
             return fail("509.1b", format!("{} blocks {} creatures but can block only {most}", describe(g, b), mine.len()));
         }
@@ -1477,12 +1649,14 @@ fn blocks_made(g: &Game) -> Checked {
         // 509.1b: menace (702.111b) and "can't be blocked except by n or
         // more creatures"; an Aura's "can't be blocked by more than one".
         let min = if g.has_kw(a, Kw::Menace) { 2 } else { 1 }.max(g.abilities(a).min_blockers as usize);
-        if n > 0 && n < min {
+        // (A creature in a band may have become blocked as another of it was.)
+        let alone = band(a).len() == 1;
+        if alone && n > 0 && n < min {
             return fail("509.1b, 702.111b", format!("{} is blocked by {n} creature(s) but can't be blocked except by {min} or more", describe(g, a)));
         }
         let r = g.obj_ref(a);
         let max_one = g.battlefield.iter().any(|&x| g.objs[x.i()].attached == Some(r) && g.abilities(x).attached_max_one_blocker);
-        if max_one && n > 1 {
+        if alone && max_one && n > 1 {
             return fail("509.1b", format!("{} can't be blocked by more than one creature but is blocked by {n}", describe(g, a)));
         }
         // 509.1h: blocked iff a blocker was declared for it.
@@ -1490,43 +1664,72 @@ fn blocks_made(g: &Game) -> Checked {
             return fail("509.1h", format!("{} has {n} blockers but is {}", describe(g, a), if g.objs[a.i()].blocked { "blocked" } else { "unblocked" }));
         }
     }
+    // (Piles are no declaration of blockers: nothing requires a block.)
+    if g.facts.iter().any(|x| x.kind == FactKind::PilesForBlocks) {
+        return Ok(());
+    }
     requirements_obeyed(g)
+}
+
+/// How many effects say `b` can block any number of creatures this turn and
+/// blocks each attacking creature if able.
+fn blocks_each(g: &Game, b: CardIdx) -> usize {
+    g.facts.iter().filter(|x| x.kind == FactKind::BlocksAll && x.a == Some(g.obj_ref(b))).map(|x| x.n as usize).sum()
+}
+
+/// 509.1b: how many attackers `b` can block.
+fn most_blocks(g: &Game, b: CardIdx) -> usize {
+    if blocks_each(g, b) > 0 {
+        usize::MAX
+    } else {
+        1 + g.abilities(b).ab.extra_blocks as usize
+    }
 }
 
 /// CR 509.1c: no declaration that disobeys no restriction obeys more
 /// requirements ("all creatures able to block enchanted creature do so",
-/// ENGINE.md 290.1) than the one made: every declaration is tried, when there
-/// are at most `TRIED` (a larger table's isn't checked here).
+/// ENGINE.md 290.1; "blocks each attacking creature if able", 290.5) than the
+/// one made: every declaration is tried, when there are at most `TRIED` (a
+/// larger table's isn't checked here). (Blocks made of other creatures of a band
+/// count too: with bands the check is weaker, never wrong.)
 fn requirements_obeyed(g: &Game) -> Checked {
     const TRIED: u64 = 20_000;
     let att: Vec<CardIdx> = g.battlefield.iter().copied().filter(|&a| g.objs[a.i()].attacking).collect();
     let on = |a: CardIdx| g.battlefield.iter().filter(|&&x| g.objs[x.i()].attached == Some(g.obj_ref(a)) && g.abilities(x).aa.lure).count();
     let asks: Vec<usize> = att.iter().map(|&a| on(a)).collect();
-    if asks.iter().all(|&n| n == 0) {
+    if asks.iter().all(|&n| n == 0) && g.battlefield.iter().all(|&b| blocks_each(g, b) == 0) {
         return Ok(());
     }
-    let made: usize = att.iter().zip(&asks).map(|(&a, w)| w * g.battlefield.iter().filter(|&&x| g.objs[x.i()].blocking == Some(a)).count()).sum();
-    // Whom each creature of the defending player may block.
-    let may: Vec<Vec<usize>> = g
-        .battlefield
-        .iter()
-        .filter(|&&b| g.objs[b.i()].controller != g.turn.active && g.is_creature(b) && may_block(g, b, g.objs[b.i()].tapped).is_ok())
-        .map(|&b| (0..att.len()).filter(|&k| may_block_pair(g, b, att[k]).is_ok()).collect())
-        .collect();
+    let made: usize = g.battlefield.iter().map(|&b| g.blocked_by(b).iter().map(|&a| on(a) + blocks_each(g, b)).sum::<usize>()).sum();
+    // The sets of attackers each creature of the defending player may block (as
+    // many as it can, 509.1b), each with what its own requirements ask.
+    let mut may: Vec<(Vec<Vec<usize>>, usize)> = Vec::new();
+    for &b in g.battlefield.iter().filter(|&&b| g.objs[b.i()].controller != g.turn.active && g.is_creature(b) && may_block(g, b, g.objs[b.i()].tapped).is_ok()) {
+        let whom: Vec<usize> = (0..att.len()).filter(|&k| may_block_pair(g, b, att[k]).is_ok()).collect();
+        if whom.len() > 12 {
+            return Ok(());
+        }
+        let sets = (0..1u32 << whom.len())
+            .filter(|m| m.count_ones() as usize <= most_blocks(g, b))
+            .map(|m| whom.iter().enumerate().filter(|(i, _)| m >> i & 1 == 1).map(|(_, &k)| k).collect())
+            .collect();
+        may.push((sets, blocks_each(g, b)));
+    }
     let mut all = 1u64;
     for m in &may {
-        all = all.saturating_mul(m.len() as u64 + 1);
+        all = all.saturating_mul(m.0.len() as u64);
     }
     if all > TRIED {
         return Ok(());
     }
     for code in 0..all {
-        let (mut c, mut n) = (code, vec![0usize; att.len()]);
-        for m in &may {
-            let k = (c % (m.len() as u64 + 1)) as usize;
-            c /= m.len() as u64 + 1;
-            if k > 0 {
-                n[m[k - 1]] += 1;
+        let (mut c, mut n, mut own) = (code, vec![0usize; att.len()], 0);
+        for (sets, w) in &may {
+            let set = &sets[(c % sets.len() as u64) as usize];
+            c /= sets.len() as u64;
+            own += w * set.len();
+            for &k in set {
+                n[k] += 1;
             }
         }
         let legal = att.iter().zip(&n).all(|(&a, &n)| {
@@ -1534,7 +1737,7 @@ fn requirements_obeyed(g: &Game) -> Checked {
             let one = g.battlefield.iter().any(|&x| g.objs[x.i()].attached == Some(g.obj_ref(a)) && g.abilities(x).attached_max_one_blocker);
             n == 0 || n >= min && !(one && n > 1)
         });
-        let obeys: usize = n.iter().zip(&asks).map(|(n, w)| n * w).sum();
+        let obeys: usize = own + n.iter().zip(&asks).map(|(n, w)| n * w).sum::<usize>();
         if legal && obeys > made {
             return fail("509.1c", format!("the blocks obey {made} requirement(s); a legal declaration obeys {obeys}"));
         }

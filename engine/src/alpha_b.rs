@@ -69,7 +69,8 @@ pub struct AbDb {
     /// "If this ability has been activated n or more times this turn"
     /// (`AbDef::counts_activations`).
     pub activated: bool,
-    /// "Can block an additional creature" (`AbDef::extra_blocks`).
+    /// "Can block an additional creature" (`AbDef::extra_blocks`), or lane E's
+    /// ways to block several (`AeDb::several_blocked`).
     pub also_blocks: bool,
     /// Some card's ability counts the cards above it in its graveyard
     /// (`Cond::CardsAboveSourceInGraveyard`): the owner orders the cards put
@@ -96,10 +97,19 @@ impl AbDb {
             FactKind::Fought => self.fought,
             FactKind::AlsoBlocks => self.also_blocks,
             FactKind::CreaturesDied => self.died,
+            // (Lane E's: `CardDb::records`.)
+            FactKind::Banded
+            | FactKind::BlocksAll
+            | FactKind::PilesForBlocks
+            | FactKind::BlockPile
+            | FactKind::SidePile
+            | FactKind::SideLabel
+            | FactKind::BlockedBy
+            | FactKind::AttackStep => false,
         }
     }
 
-    pub(crate) fn of(defs: &[crate::db::CardDef]) -> AbDb {
+    pub(crate) fn of(defs: &[crate::db::CardDef], ae: &crate::alpha_e::AeDb) -> AbDb {
         let layer4 = defs.iter().any(|d| d.ab.type_statics || d.ab.sets_land_type);
         let this_combat = defs.iter().any(|d| {
             crate::lower::graveyard_order::programs(d).iter().any(|ab| {
@@ -111,7 +121,8 @@ impl AbDb {
         // (A creature blocking several: "whenever this creature blocks" once,
         // "... blocks a creature" for each, 509.3a, 509.3d. The engine's
         // `Blocks` event is one per pair.)
-        if defs.iter().any(|d| d.ab.extra_blocks != 0) {
+        let also_blocks = ae.several_blocked() || defs.iter().any(|d| d.ab.extra_blocks != 0);
+        if also_blocks {
             for d in defs {
                 for t in d.triggers.iter().filter(|t| t.event == EventKind::Blocks) {
                     assert!(
@@ -135,7 +146,7 @@ impl AbDb {
             fought: pred(&|p| matches!(p, crate::db::TrigPred::If(c) if cond_has(c, &|c| matches!(c, crate::db::Cond::SourceFoughtThisCombat)))),
             died: op(&|x| matches!(x, AB::CountersPerCreatureDied { .. })),
             activated: defs.iter().any(|d| d.ab.counts_activations != 0),
-            also_blocks: defs.iter().any(|d| d.ab.extra_blocks != 0),
+            also_blocks,
             end_of_combat: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::EndOfCombat)),
             to_player: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::DealsDamageToPlayer)),
             graveyard_order: defs.iter().any(|d| !above_filters(d).is_empty()),
@@ -213,11 +224,47 @@ pub enum FactKind {
     AlsoBlocks,
     /// `n` creatures died this turn (CR 700.4).
     CreaturesDied,
+    // (Lane E's, ENGINE.md 290.5.)
+    /// Attacking creature `a` is in band `n` (CR 702.22c).
+    Banded,
+    /// `n` effects say creature `a` can block any number of creatures this
+    /// turn and blocks each attacking creature if able (CR 509.1b-c).
+    BlocksAll,
+    /// This turn the defending player divides creatures into piles instead of
+    /// declaring blockers (CR 509.1).
+    PilesForBlocks,
+    /// Creature `a` was put into pile `n` (while the piles are made).
+    BlockPile,
+    /// Creature `a` is in the left (`slot` 0) or right (1) pile of division
+    /// `n` this combat.
+    SidePile,
+    /// Attacking creature `a` can't be blocked this combat except by creatures
+    /// with flying and the creatures in the left (`slot` 0) or right (1) pile
+    /// of division `n`.
+    SideLabel,
+    /// Attacking creature `a` became blocked this combat by creature `b` only
+    /// (`n` 1), or by several or one that is gone (no `b`, `n` 2).
+    BlockedBy,
+    /// A declare attackers step has begun this turn (CR 506.8a, d).
+    AttackStep,
 }
 
 impl FactKind {
-    pub const ALL: [FactKind; 5] =
-        [FactKind::DealtDamage, FactKind::Activated, FactKind::Fought, FactKind::AlsoBlocks, FactKind::CreaturesDied];
+    pub const ALL: [FactKind; 13] = [
+        FactKind::DealtDamage,
+        FactKind::Activated,
+        FactKind::Fought,
+        FactKind::AlsoBlocks,
+        FactKind::CreaturesDied,
+        FactKind::Banded,
+        FactKind::BlocksAll,
+        FactKind::PilesForBlocks,
+        FactKind::BlockPile,
+        FactKind::SidePile,
+        FactKind::SideLabel,
+        FactKind::BlockedBy,
+        FactKind::AttackStep,
+    ];
 
     /// Its name in a described position (`az/build.rs`).
     pub fn name(self) -> &'static str {
@@ -227,12 +274,29 @@ impl FactKind {
             FactKind::Fought => "fought",
             FactKind::AlsoBlocks => "also_blocks",
             FactKind::CreaturesDied => "creatures_died",
+            FactKind::Banded => "banded",
+            FactKind::BlocksAll => "blocks_each_attacker",
+            FactKind::PilesForBlocks => "piles_for_blocks",
+            FactKind::BlockPile => "block_pile",
+            FactKind::SidePile => "side_pile",
+            FactKind::SideLabel => "side_label",
+            FactKind::BlockedBy => "blocked_by",
+            FactKind::AttackStep => "attack_step",
         }
     }
 
     /// It lasts for the combat phase (else for the turn).
     pub fn this_combat(self) -> bool {
-        matches!(self, FactKind::Fought | FactKind::AlsoBlocks)
+        matches!(
+            self,
+            FactKind::Fought
+                | FactKind::AlsoBlocks
+                | FactKind::Banded
+                | FactKind::BlockPile
+                | FactKind::SidePile
+                | FactKind::SideLabel
+                | FactKind::BlockedBy
+        )
     }
 }
 
@@ -326,6 +390,7 @@ impl Game {
         if self.facts.is_empty() {
             return;
         }
+        self.blocked_by_gone();
         let mut facts = std::mem::take(&mut self.facts);
         facts.retain(|x| x.kind == FactKind::Activated || [x.a, x.b].into_iter().flatten().all(|r| self.live(r)));
         self.facts = facts;
@@ -368,16 +433,10 @@ impl Game {
 
     /// How many attackers creature `c` can block (CR 509.1b).
     pub(crate) fn block_capacity(&self, c: CardIdx) -> usize {
-        1 + self.abilities(c).ab.extra_blocks as usize
-    }
-
-    /// Creature `c` blocks no attacker besides `Obj::blocking`'s any more (it
-    /// left combat).
-    pub(crate) fn drop_also_blocks(&mut self, c: CardIdx) {
-        if !self.facts.is_empty() {
-            let r = self.obj_ref(c);
-            self.facts.retain(|x| !(x.kind == FactKind::AlsoBlocks && x.a == Some(r)));
+        if self.blocks_each_attacker(c) > 0 {
+            return usize::MAX; // (any number)
         }
+        1 + self.abilities(c).ab.extra_blocks as usize
     }
 
     /// The additional mana the permanents on the battlefield make a tapped

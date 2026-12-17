@@ -128,7 +128,7 @@ def test_parse_creature_token_unknown_subtype_is_synthesized():
     assert (eff.token_printing.power, eff.token_printing.toughness) == (4, 4)
     assert eff.token_printing.color_indicator == frozenset({"R"})
     assert _parse_effect(
-        "create a 4/4 red Dragon creature token with banding"
+        "create a 4/4 red Dragon creature token with flanking"
     ) is None
 
 

@@ -316,6 +316,8 @@ fn filter_reads(f: &Filter) -> Reads {
         | Filter::Any
         | Filter::Token
         | Filter::Attacking
+        | Filter::ActivePlayers(_)
+        | Filter::HeldSinceTurnBegan
         | Filter::Blocking
         | Filter::Unblocked
         | Filter::DrewThisTurn(_)
@@ -855,6 +857,7 @@ impl Game {
             | Cond::LandsPlayedAtLeast(_)
             | Cond::DuringCombat
             | Cond::YourUpkeep
+            | Cond::InWindow(_)
             | Cond::SourceFoughtThisCombat
             | Cond::AttackedWithSubtype(_) => false,
         }
