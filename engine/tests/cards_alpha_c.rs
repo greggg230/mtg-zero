@@ -230,11 +230,12 @@ fn winter_orb_with_one_tapped_land_asks_nothing() {
     assert!(at_step(&g, Step::Upkeep) && !tapped(&g, isl));
 }
 
-// ruling: 7e8dacba (Winter Orb tapped as its controller's untap step begins:
-// all their lands untap)
-// ruling: 1ea865ce
 #[test]
 fn winter_orb_tapped_as_the_untap_step_begins_limits_nothing() {
+    // ruling: 7e8dacba
+    // (Winter Orb tapped as its controller's untap step begins: all their lands
+    // untap)
+    // ruling: 1ea865ce
     let mut g = scen().battlefield(0, &["Winter Orb", "Island", "Forest", "Swamp"]).at(Step::End, 1).start();
     tap_all(&mut g);
     to_turn_of(&mut g, 0);
@@ -273,9 +274,10 @@ fn winter_orb_and_smoke_together() {
     assert_eq!(v.map(|c| tapped(&g, c)), [false, true, true, false]);
 }
 
-// ruling: 0570e4ef (a land creature counts as a land and as a creature)
 #[test]
 fn a_land_creature_counts_for_winter_orb_and_smoke() {
+    // ruling: 0570e4ef
+    // (a land creature counts as a land and as a creature)
     let names = ["Forest", "Island", "Grizzly Bears"];
     let mut g = scen().battlefield(0, &["Smoke", "Winter Orb"]).battlefield(1, &names).start();
     let v = names.map(|n| bf(&g, 1, n));
@@ -316,10 +318,11 @@ fn meekstone_keeps_the_big_tapped_and_out_of_smokes_choice() {
 
 /// Stasis: "Players skip their untap steps." (CR 614.10.) "At the beginning of
 /// your upkeep, sacrifice this enchantment unless you pay {U}."
-// ruling: c988a167
-// ruling: f962b05c (no untap step at all)
 #[test]
 fn stasis_skips_untap_steps_and_costs_its_upkeep() {
+    // ruling: c988a167
+    // ruling: f962b05c
+    // (no untap step at all)
     let mut g = scen().battlefield(0, &["Stasis", "Island"]).battlefield(1, &["Forest", "Winter Orb", "Swamp"]).start();
     tap_all(&mut g);
     to_turn_of(&mut g, 1);
@@ -400,9 +403,10 @@ fn berserk_on_a_creature_that_doesnt_attack_destroys_nothing() {
     assert_eq!(g.power(giant), 3);
 }
 
-// ruling: 96abfaff (it's destroyed even if it's no longer a creature)
 #[test]
 fn berserk_destroys_the_attacker_even_if_no_longer_a_creature() {
+    // ruling: 96abfaff
+    // (it's destroyed even if it's no longer a creature)
     let mut g = scen().hand(0, &["Berserk"]).battlefield(0, &["Forest", "Hill Giant"]).start();
     let giant = bf(&g, 0, "Hill Giant");
     attack(&mut g, &[giant]);
@@ -429,9 +433,10 @@ fn copper_tablet_deals_one_each_upkeep() {
     assert_eq!(life(&g), [19, 19]);
 }
 
-// ruling: 72ab8d8a (the Swamps are counted as it resolves)
 #[test]
 fn karma_counts_that_players_swamps_on_resolution() {
+    // ruling: 72ab8d8a
+    // (the Swamps are counted as it resolves)
     let mut g = scen().battlefield(0, &["Karma", "Swamp"]).battlefield(1, &["Swamp", "Bayou", "Forest", "Underground Sea"]).start();
     to_turn_of(&mut g, 1);
     g.move_to(bf(&g, 1, "Swamp"), Zone::Graveyard);
@@ -442,10 +447,12 @@ fn karma_counts_that_players_swamps_on_resolution() {
     assert_eq!(life(&g), [19, 18]);
 }
 
-// ruling: 2ed05534 (one opponent, chosen as it enters)
-// ruling: f92ef9c3 (four or fewer cards: nothing)
 #[test]
 fn black_vise_hurts_the_chosen_player_past_four_cards() {
+    // ruling: 2ed05534
+    // (one opponent, chosen as it enters)
+    // ruling: f92ef9c3
+    // (four or fewer cards: nothing)
     for (n, lost) in [(3, 0), (4, 0), (5, 1), (7, 3)] {
         let mut g = scen().hand(0, &["Black Vise", "Forest", "Forest", "Forest", "Forest", "Forest"]).battlefield(0, &["Mountain"]).hand(1, &vec!["Forest"; n]).start();
         cast(&mut g, 0, "Black Vise", &[]);
@@ -466,9 +473,10 @@ fn black_vise_hurts_the_chosen_player_past_four_cards() {
 /// "At the beginning of each player's upkeep, this deals X damage to that
 /// player, where X is the number of untapped lands they controlled at the
 /// beginning of this turn."
-// ruling: a3da7102 (before the untap step)
 #[test]
 fn power_surge_counts_the_lands_untapped_as_the_turn_began() {
+    // ruling: a3da7102
+    // (before the untap step)
     let mut g = scen().battlefield(0, &["Power Surge", "Mountain"]).battlefield(1, &["Forest", "Forest", "Forest"]).start();
     let f = bf(&g, 1, "Forest");
     g.set_tapped(f, true);
@@ -485,10 +493,12 @@ fn power_surge_counts_the_lands_untapped_as_the_turn_began() {
 
 // ---- lands entering and leaving ---------------------------------------------
 
-// ruling: b7c27cd5 (whenever a land enters, played or not, any player's)
-// ruling: 32bc7e55 (its controller as the ability resolves)
 #[test]
 fn ankh_of_mishra_damages_the_lands_controller() {
+    // ruling: b7c27cd5
+    // (whenever a land enters, played or not, any player's)
+    // ruling: 32bc7e55
+    // (its controller as the ability resolves)
     let mut g = scen().hand(0, &["Forest"]).battlefield(0, &["Ankh of Mishra"]).start();
     let c = g.card(0, "Forest", Zone::Hand);
     let mut other = g.clone();
@@ -524,12 +534,14 @@ fn dingus_egg_damages_the_controller_of_a_land_put_into_a_graveyard() {
 
 // ---- Howling Mine -------------------------------------------------------------
 
-// ruling: e16725d0
-// ruling: beb472b4
-// ruling: 1d61b921 (tapped: it doesn't trigger; checked again as it resolves)
-// ruling: 7f013c83 (it left: whether it was tapped as it last existed)
 #[test]
 fn howling_mine_gives_each_player_an_extra_draw_while_untapped() {
+    // ruling: e16725d0
+    // ruling: beb472b4
+    // ruling: 1d61b921
+    // (tapped: it doesn't trigger; checked again as it resolves)
+    // ruling: 7f013c83
+    // (it left: whether it was tapped as it last existed)
     let build = || scen().battlefield(0, &["Howling Mine"]).start();
     let mut g = build();
     let mine = bf(&g, 0, "Howling Mine");
@@ -596,19 +608,21 @@ fn the_five_colour_artifacts() {
     }
 }
 
-// ruling: 7f30dd76 (one trigger for each creature that dies)
 #[test]
 fn soul_net_triggers_once_per_creature_that_dies() {
+    // ruling: 7f30dd76
+    // (one trigger for each creature that dies)
     let mut g = scen().hand(0, &["Wrath of God"]).battlefield(0, &["Soul Net", "Plains", "Plains", "Plains", "Plains", "Swamp", "Swamp", "Hill Giant"]).battlefield(1, &["Grizzly Bears"]).start();
     cast(&mut g, 0, "Wrath of God", &[]);
     resolve(&mut g, &[Choice::Yes, Choice::Yes]);
     assert_eq!(life(&g), [22, 20]);
 }
 
-// ruling: d0387496
-// ruling: 51ab03da (tapped for any reason)
 #[test]
 fn lifetap_gains_when_an_opponents_forest_becomes_tapped() {
+    // ruling: d0387496
+    // ruling: 51ab03da
+    // (tapped for any reason)
     let mut g = scen().battlefield(0, &["Lifetap", "Forest", "Icy Manipulator", "Island"]).hand(1, &["Grizzly Bears"]).battlefield(1, &["Forest", "Bayou"]).at(Step::Main1, 1).start();
     cast(&mut g, 1, "Grizzly Bears", &[]);
     resolve(&mut g, &[]);
@@ -645,12 +659,12 @@ fn deathgrip_and_lifeforce_counter_their_colours() {
 
 // ---- Gloom --------------------------------------------------------------------
 
-// ruling: 991466a5
-// ruling: a4059773
-// ruling: 2c0a8545
-// ruling: 091760cd
 #[test]
 fn gloom_taxes_white_spells_and_white_enchantments_abilities() {
+    // ruling: 991466a5
+    // ruling: a4059773
+    // ruling: 2c0a8545
+    // ruling: 091760cd
     let mut g = scen().hand(0, &["Savannah Lions", "Grizzly Bears"]).battlefield(0, &["Savannah"; 3]).battlefield(1, &["Gloom"]).start();
     assert!(!can_cast(&g, 0, "Savannah Lions") && can_cast(&g, 0, "Grizzly Bears"), "{}", opts(&g));
     g.move_to(bf(&g, 1, "Gloom"), Zone::Graveyard);
@@ -677,9 +691,9 @@ fn gloom_taxes_white_spells_and_white_enchantments_abilities() {
 
 // ---- mass destruction -----------------------------------------------------------
 
-// ruling: 8c29e6da
 #[test]
 fn nevinyrrals_disk_enters_tapped_and_destroys_itself_too() {
+    // ruling: 8c29e6da
     let mut g = scen().hand(0, &["Nevinyrral's Disk"]).battlefield(0, &["Plains", "Plains", "Plains", "Plains", "Hill Giant"]).battlefield(1, &["Karma", "Sol Ring", "Swamp", "Grizzly Bears"]).start();
     cast(&mut g, 0, "Nevinyrral's Disk", &[]);
     resolve(&mut g, &[]);
@@ -707,11 +721,11 @@ fn flashfires_and_tsunami_destroy_by_land_type() {
 
 // ---- Pestilence -------------------------------------------------------------------
 
-// ruling: 581e9315
-// ruling: cf444d7f
-// ruling: 99edd722
 #[test]
 fn pestilence_damages_everything_and_goes_with_no_creatures() {
+    // ruling: 581e9315
+    // ruling: cf444d7f
+    // ruling: 99edd722
     let mut g = scen().battlefield(0, &["Pestilence", "Swamp", "Swamp", "Swamp"]).battlefield(1, &["Grizzly Bears"]).start();
     let pest = bf(&g, 0, "Pestilence");
     activate(&mut g, pest, &[]);
@@ -738,10 +752,10 @@ fn pestilence_damages_everything_and_goes_with_no_creatures() {
 
 // ---- X and fixed damage ---------------------------------------------------------------
 
-// ruling: 53217e9b
-// ruling: dfab2126
 #[test]
 fn earthquake_and_hurricane_hit_players_and_their_creatures() {
+    // ruling: 53217e9b
+    // ruling: dfab2126
     let names = ["Scryb Sprites", "Grizzly Bears", "Hill Giant", "Serra Angel"];
     let mut g = scen().hand(0, &["Earthquake", "Hurricane"]).battlefield(0, &["Taiga"; 8]).battlefield(1, &names).start();
     cast(&mut g, 0, "Earthquake", &[x(2)]);
@@ -778,10 +792,12 @@ fn psionic_blast_without_its_target_does_nothing() {
     assert_eq!(life(&g), [20, 20]);
 }
 
-// ruling: 38f8f93b (exiled: "dies" abilities don't trigger)
-// ruling: 16195501 (even if no damage is dealt)
 #[test]
 fn disintegrate_exiles_and_stops_regeneration() {
+    // ruling: 38f8f93b
+    // (exiled: "dies" abilities don't trigger)
+    // ruling: 16195501
+    // (even if no damage is dealt)
     let mut g = scen().hand(0, &["Disintegrate"]).hand(1, &["Lightning Bolt"]).battlefield(0, &["Mountain"; 4]).battlefield(1, &["Hill Giant", "Soul Net", "Mountain", "Swamp"]).start();
     let giant = bf(&g, 1, "Hill Giant");
     let t = g.tgt(giant);
@@ -810,11 +826,11 @@ fn disintegrate_exiles_and_stops_regeneration() {
     assert_eq!(on_bf(&later, 1, "Hill Giant"), 1, "regenerated: {}", log(&later));
 }
 
-// ruling: 2b2533e2
-// ruling: 7c3e249f
-// ruling: 0f0c6ba6
 #[test]
 fn simulacrum_moves_this_turns_damage() {
+    // ruling: 2b2533e2
+    // ruling: 7c3e249f
+    // ruling: 0f0c6ba6
     let mut g = scen().hand(0, &["Simulacrum"]).hand(1, &["Lightning Bolt"]).battlefield(0, &["Swamp", "Swamp", "Craw Wurm"]).battlefield(1, &["Mountain", "Hill Giant"]).start();
     let wurm = bf(&g, 0, "Craw Wurm");
     g.pass();
@@ -842,10 +858,11 @@ fn simulacrum_moves_this_turns_damage() {
 
 // ---- Spell Blast, Mana Short, Sacrifice, removal ---------------------------------------
 
-// ruling: fdd47103 (the mana value of a spell with {X} includes its X)
-// ruling: 1cfe2d1b
 #[test]
 fn spell_blast_x_is_the_targets_mana_value() {
+    // ruling: fdd47103
+    // (the mana value of a spell with {X} includes its X)
+    // ruling: 1cfe2d1b
     let mut g = scen().hand(0, &["Earthquake"]).hand(1, &["Spell Blast"]).battlefield(0, &["Taiga"; 6]).battlefield(1, &["Island"; 6]).start();
     cast(&mut g, 0, "Earthquake", &[x(1)]);
     g.pass();
@@ -862,11 +879,11 @@ fn spell_blast_x_is_the_targets_mana_value() {
     assert!(!can_cast(&g, 1, "Spell Blast"), "{}", opts(&g));
 }
 
-// ruling: 4a5c2e6c
-// ruling: f4758f6b
-// ruling: af455af0
 #[test]
 fn mana_short_taps_the_lands_and_empties_the_pool() {
+    // ruling: 4a5c2e6c
+    // ruling: f4758f6b
+    // ruling: af455af0
     let mut g = scen().hand(0, &["Mana Short"]).battlefield(0, &["Island"; 3]).battlefield(1, &["Forest", "Forest", "Sol Ring"]).pool(1, [0, 0, 0, 0, 0, 2], 0).start();
     cast(&mut g, 0, "Mana Short", &[player(1)]);
     assert_eq!(pool(&g, 1), [0, 0, 0, 0, 0, 2]);
@@ -875,11 +892,11 @@ fn mana_short_taps_the_lands_and_empties_the_pool() {
     assert_eq!((untapped_of(&g, 1, "Forest"), untapped_of(&g, 1, "Sol Ring")), (0, 1));
 }
 
-// ruling: 7270052c
-// ruling: 9d9c0ce8
-// ruling: 3a110695
 #[test]
 fn sacrifice_adds_the_creatures_mana_value() {
+    // ruling: 7270052c
+    // ruling: 9d9c0ce8
+    // ruling: 3a110695
     let mut g = scen().hand(0, &["Sacrifice"]).battlefield(0, &["Swamp", "Craw Wurm", "Grizzly Bears"]).start();
     let wurm = bf(&g, 0, "Craw Wurm");
     cast(&mut g, 0, "Sacrifice", &[Choice::Card(wurm)]);
@@ -907,10 +924,11 @@ fn terror_and_tunnel_cant_be_regenerated() {
     assert_eq!(in_gy(&g, 1, "Wall of Stone"), 1);
 }
 
-// ruling: 383a7dd4 (tap or untap is chosen as it resolves)
-// ruling: 7952a9df
 #[test]
 fn twiddle_taps_or_untaps_on_resolution() {
+    // ruling: 383a7dd4
+    // (tap or untap is chosen as it resolves)
+    // ruling: 7952a9df
     let mut g = scen().hand(0, &["Twiddle"]).battlefield(0, &["Island"]).battlefield(1, &["Forest"]).start();
     let f = bf(&g, 1, "Forest");
     let t = g.tgt(f);
@@ -935,9 +953,10 @@ fn twiddle_taps_or_untaps_on_resolution() {
 
 // ---- Volcanic Eruption -----------------------------------------------------------------
 
-// ruling: 7af9d3e0 (X can be 0)
 #[test]
 fn volcanic_eruption_counts_the_mountains_put_into_a_graveyard() {
+    // ruling: 7af9d3e0
+    // (X can be 0)
     let g0 = scen().hand(0, &["Volcanic Eruption"]).battlefield(0, &["Island"; 5]).battlefield(1, &["Mountain", "Badlands", "Forest", "Hill Giant"]).start();
     let (m, v) = (bf(&g0, 1, "Mountain"), bf(&g0, 1, "Badlands"));
     let mut g = g0.clone();
@@ -1033,10 +1052,12 @@ fn floated_pools(g: &Game, c: CardIdx) -> Vec<[u8; 6]> {
 /// "Whenever a player taps a land for mana, that player adds one mana of any
 /// type that land produced": a triggered mana ability (CR 605.1b) that
 /// resolves at once, without the stack (605.4a), in payments too.
-// ruling: 5133122d (one type of those it produced)
-// ruling: a0202b9b (types, not colours: a colourless land's {C})
 #[test]
 fn mana_flare_adds_one_mana_of_a_type_the_land_produced() {
+    // ruling: 5133122d
+    // (one type of those it produced)
+    // ruling: a0202b9b
+    // (types, not colours: a colourless land's {C})
     let g = scen().battlefield(0, &["Mana Flare"]).battlefield(0, &["Forest", "Bayou", "Sol Ring"]).start();
     assert_eq!(floated_pools(&g, bf(&g, 0, "Forest")), [[0, 0, 0, 0, 2, 0]]);
     assert_eq!(floated_pools(&g, bf(&g, 0, "Bayou")), [[0, 0, 0, 0, 2, 0], [0, 0, 2, 0, 0, 0]], "two of the colour it made, not one of each");
@@ -1080,12 +1101,13 @@ fn mana_flare_needs_the_land_tapped_for_mana() {
     assert_eq!(pool(&g, 1), [0; 6]);
 }
 
-// ruling: a62b2fef
-// ruling: 7413cd68
-// ruling: 2709ef46
-// ruling: 1bb0ed49 (while casting: the triggers go on the stack above the spell)
 #[test]
 fn manabarbs_triggers_for_each_land_tapped_for_mana() {
+    // ruling: a62b2fef
+    // ruling: 7413cd68
+    // ruling: 2709ef46
+    // ruling: 1bb0ed49
+    // (while casting: the triggers go on the stack above the spell)
     let mut g = scen().hand(0, &["Grizzly Bears"]).battlefield(0, &["Forest", "Forest", "Sol Ring"]).battlefield(1, &["Manabarbs"]).start();
     cast(&mut g, 0, "Grizzly Bears", &[]);
     // The bears paid with the Sol Ring and a Forest, or both Forests.
@@ -1102,9 +1124,10 @@ fn manabarbs_triggers_for_each_land_tapped_for_mana() {
     assert_eq!(life(&g), [20 - n as i64, 20]);
 }
 
-// ruling: 15686a40 (floated first, the triggers are answered with that mana)
 #[test]
 fn manabarbs_triggers_can_be_answered_with_the_mana() {
+    // ruling: 15686a40
+    // (floated first, the triggers are answered with that mana)
     let mut g = scen().hand(0, &["Lightning Bolt"]).battlefield(0, &["Mountain"]).battlefield(1, &["Manabarbs"]).start();
     let m = bf(&g, 0, "Mountain");
     float(&mut g, Choice::Card(m), &[]);
@@ -1132,11 +1155,28 @@ fn manabarbs_ignores_other_tapping() {
     assert_eq!(life(&g), [20, 20]);
 }
 
+/// "Any time you could activate a mana ability": as a resolving effect asks for
+/// a payment too (CR 605.3a), here Power Sink's.
+#[test]
+fn channel_pays_while_an_effect_resolves() {
+    let mut g = scen().hand(0, &["Channel", "Grizzly Bears"]).hand(1, &["Power Sink"]).battlefield(0, &["Forest"; 4]).battlefield(1, &["Island"; 5]).start();
+    cast(&mut g, 0, "Channel", &[]);
+    resolve(&mut g, &[]);
+    cast(&mut g, 0, "Grizzly Bears", &[]);
+    let (life0, free) = (g.life(0), untapped_of(&g, 0, "Forest"));
+    g.pass();
+    cast(&mut g, 1, "Power Sink", &[x(3)]);
+    resolve(&mut g, &[Choice::Yes]);
+    assert_eq!(on_bf(&g, 0, "Grizzly Bears"), 1, "{}", log(&g));
+    assert_eq!(life0 - g.life(0) + (free - untapped_of(&g, 0, "Forest")) as i64, 3, "{}", log(&g));
+    assert!(g.life(0) < life0);
+}
+
 /// Channel's life payments: with priority, while a spell is cast, and as a
 /// resolving effect asks for mana; until end of turn.
-// ruling: bcdce91a
 #[test]
 fn channel_pays_life_for_colourless_mana() {
+    // ruling: bcdce91a
     let mut g = scen().hand(0, &["Channel", "Fireball"]).battlefield(0, &["Forest", "Forest", "Mountain"]).life(0, 5).start();
     assert!(!can_float(&g, x(0)));
     cast(&mut g, 0, "Channel", &[]);
@@ -1212,9 +1252,9 @@ fn sunglasses_of_urza_spend_white_as_red() {
 // ---- Drain Life, Fireball --------------------------------------------------------------------
 
 /// "Spend only black mana on X."
-// ruling: f5c456e4
 #[test]
 fn drain_life_takes_black_mana_for_x_and_caps_the_gain() {
+    // ruling: f5c456e4
     let mut g = scen().hand(0, &["Drain Life"]).battlefield(0, &["Swamp", "Swamp", "Swamp", "Mountain", "Mountain", "Mountain"]).battlefield(1, &["Hill Giant", "Grizzly Bears"]).start();
     let (giant, bears) = (bf(&g, 1, "Hill Giant"), bf(&g, 1, "Grizzly Bears"));
     let (tg, tb) = (g.tgt(giant), g.tgt(bears));
@@ -1246,10 +1286,10 @@ fn drain_life_takes_black_mana_for_x_and_caps_the_gain() {
 }
 
 /// {1} more for each target beyond the first.
-// ruling: df16c3be
-// ruling: 7ffd456f
 #[test]
 fn fireball_costs_more_for_each_target_beyond_the_first() {
+    // ruling: df16c3be
+    // ruling: 7ffd456f
     let names = ["Grizzly Bears", "Hill Giant", "Serra Angel"];
     let mut g = scen().hand(0, &["Fireball"]).battlefield(0, &["Mountain"; 8]).battlefield(1, &names).start();
     let cs = names.map(|n| bf(&g, 1, n));
@@ -1278,10 +1318,10 @@ fn fireball_costs_more_for_each_target_beyond_the_first() {
     assert!(!h.has_option(ts[2]), "{}", opts(&h));
 }
 
-// ruling: f58d690e
-// ruling: e6594e90
 #[test]
 fn fireball_with_more_targets_than_x_or_none() {
+    // ruling: f58d690e
+    // ruling: e6594e90
     let names = ["Grizzly Bears", "Hill Giant", "Serra Angel"];
     let mut g = scen().hand(0, &["Fireball"]).battlefield(0, &["Mountain"; 5]).battlefield(1, &names).start();
     let cs = names.map(|n| bf(&g, 1, n));
@@ -1333,11 +1373,11 @@ fn fireball_with_seventy_targets() {
 /// "Counter target spell unless its controller pays {X}. If that player
 /// doesn't, they tap all lands with mana abilities they control and lose all
 /// unspent mana."
-// ruling: 4d49188d
-// ruling: 960c3954
-// ruling: 32f14609
 #[test]
 fn power_sink_counters_taps_and_drains_unless_paid() {
+    // ruling: 4d49188d
+    // ruling: 960c3954
+    // ruling: 32f14609
     let g0 = scen().hand(0, &["Grizzly Bears"]).hand(1, &["Power Sink"]).battlefield(0, &["Forest"; 4]).battlefield(0, &["Sol Ring", "Manabarbs"]).battlefield(1, &["Island"; 4]).start();
     let mut g = g0.clone();
     cast(&mut g, 0, "Grizzly Bears", &[]);
@@ -1385,11 +1425,12 @@ fn power_sink_when_it_cant_be_paid() {
 
 /// "Target player activates a mana ability of each land they control. Then
 /// that player loses all unspent mana and you add the mana lost this way."
-// ruling: 728fd349 (the target player chooses the ability and its colours)
-// ruling: b07eb1f1
-// ruling: 85acd52e
 #[test]
 fn drain_power_takes_the_mana_of_the_targets_lands() {
+    // ruling: 728fd349
+    // (the target player chooses the ability and its colours)
+    // ruling: b07eb1f1
+    // ruling: 85acd52e
     let mut g = scen().hand(0, &["Drain Power"]).hand(1, &["Lightning Bolt"]).battlefield(0, &["Island", "Island"]).battlefield(1, &["Bayou", "Forest", "Mountain", "Sol Ring"]).pool(1, [0, 0, 0, 0, 0, 1], 0).start();
     let (bayou, forest) = (bf(&g, 1, "Bayou"), bf(&g, 1, "Forest"));
     cast(&mut g, 0, "Drain Power", &[player(1)]);
@@ -1425,9 +1466,9 @@ fn drain_power_takes_the_mana_of_the_targets_lands() {
 }
 
 /// You may target yourself, and Mana Flare sees the lands tapped for mana.
-// ruling: a88711e6
 #[test]
 fn drain_power_on_yourself_and_with_mana_flare() {
+    // ruling: a88711e6
     let mut g = scen().hand(0, &["Drain Power"]).battlefield(0, &["Island", "Mana Flare", "Mountain"]).start();
     let isl = bf(&g, 0, "Island");
     float(&mut g, Choice::Card(isl), &[]);
@@ -1460,11 +1501,13 @@ fn offered_names(g: &Game) -> (Vec<&str>, bool) {
 /// "If an effect causes you to discard a card, discard it, but you may put it
 /// on top of your library instead of into your graveyard", and "You have no
 /// maximum hand size."
-// ruling: 66bee779 (an opponent's effect too; the discard is forced)
-// ruling: a5d4b221
-// ruling: 9d583627 (it isn't revealed)
 #[test]
 fn library_of_leng_puts_a_discarded_card_on_top() {
+    // ruling: 66bee779
+    // (an opponent's effect too; the discard is forced)
+    // ruling: a5d4b221
+    // ruling: 9d583627
+    // (it isn't revealed)
     let mut g = scen().battlefield(0, &["Disrupting Scepter", "Swamp", "Swamp", "Swamp"]).battlefield(1, &["Library of Leng"]).hand(1, &["Grizzly Bears", "Hill Giant"]).start();
     let sc = bf(&g, 0, "Disrupting Scepter");
     activate(&mut g, sc, &[player(1)]);
@@ -1484,10 +1527,12 @@ fn library_of_leng_puts_a_discarded_card_on_top() {
     assert_eq!((in_gy(&h, 1, "Grizzly Bears"), hand_len(&h, 1)), (1, 1));
 }
 
-// ruling: 846e423b (each card on its own, in any order)
-// ruling: c4bf066b (randomly discarded cards are looked at first)
 #[test]
 fn library_of_leng_decides_for_each_of_several_cards() {
+    // ruling: 846e423b
+    // (each card on its own, in any order)
+    // ruling: c4bf066b
+    // (randomly discarded cards are looked at first)
     let hand = ["Grizzly Bears", "Hill Giant", "Sol Ring", "Craw Wurm"];
     let mut g = scen().hand(0, &["Mind Twist"]).battlefield(0, &["Swamp"; 5]).battlefield(1, &["Library of Leng"]).hand(1, &hand).start();
     cast(&mut g, 0, "Mind Twist", &[x(3), player(1)]);
@@ -1507,11 +1552,17 @@ fn library_of_leng_decides_for_each_of_several_cards() {
     assert_eq!((in_gy(&g, 1, &names[1]), g.player(1).graveyard.len(), hand_len(&g, 1)), (1, 1, 1));
 }
 
-// ruling: 1cc4525f (a cost isn't an effect)
-// ruling: 1ed33fd8 (a card milled isn't discarded: no card of the table mills;
-// the cleanup step's discard isn't an effect's either)
 #[test]
 fn library_of_leng_is_for_effects_and_lifts_the_hand_size() {
+    // ruling: 1ed33fd8
+    // (a card put into the graveyard from the library isn't discarded)
+    let mut g = scen().battlefield(0, &["Library of Leng"]).start();
+    let c = *g.player(0).library.last().unwrap();
+    g.move_to(c, Zone::Graveyard);
+    until_priority(&mut g, &[]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    // The cleanup step's discard isn't an effect's (CR 514.1), and there is
+    // none with the Library.
     // Nine cards: no discard in cleanup with the Library, one's own.
     let mut g = scen().battlefield(0, &["Library of Leng"]).hand(0, &["Craw Wurm"; 9]).at(Step::End, 0).start();
     pass_to(&mut g, |g| g.turn().active == 1);
@@ -1555,9 +1606,9 @@ fn balance_with_library_of_leng() {
 
 /// "Look at the top three cards of target player's library, then put them back
 /// in any order. You may have that player shuffle."
-// ruling: 7b46906b
 #[test]
 fn natural_selection_orders_the_targets_top_three() {
+    // ruling: 7b46906b
     for p in [0, 1] {
         let mut g = scen().hand(0, &["Natural Selection"]).battlefield(0, &["Forest"]).library(p, &["Grizzly Bears", "Hill Giant", "Sol Ring", "Island", "Forest", "Swamp"]).start();
         let before: Vec<CardIdx> = g.player(p).library.iter().rev().take(3).copied().collect();

@@ -1,0 +1,664 @@
+[
+ {
+  "name": "Ankh of Mishra",
+  "oracle_id": "63c1eda1-3e6f-4e9c-adf3-a43164df98bb",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It determines the land's controller at the time the ability resolves. If the land leaves the battlefield before the ability resolves, the land's last controller before it left is used."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This triggers on any land entering. This includes playing a land or putting a land onto the battlefield using a spell or ability."
+   }
+  ]
+ },
+ {
+  "name": "Berserk",
+  "oracle_id": "8b67d192-9a05-4a47-82ae-5fc4b7834d88",
+  "rulings": [
+   {
+    "date": "2026-03-20",
+    "source": "wotc",
+    "text": "If the target permanent stops being a creature before the next end step, it is still destroyed when the delayed trigger resolves."
+   }
+  ]
+ },
+ {
+  "name": "Black Vise",
+  "oracle_id": "de7839fb-7040-48ab-a6d4-d1952972943d",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You choose one opposing player as it enters and it only affects that one player. This choice is not changed even if Black Vise changes controllers. It becomes useless but stays on the battlefield if that player leaves the game."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "If the chosen player has four or fewer cards in their hand as Black Vise's ability resolves, the ability just won't do anything that turn."
+   }
+  ]
+ },
+ {
+  "name": "Channel",
+  "oracle_id": "d1b815d1-2848-40d4-a555-66822d1becbc",
+  "rulings": [
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "Once your life total is 0, you can't pay any more life, even if you've somehow not lost the game yet."
+   }
+  ]
+ },
+ {
+  "name": "Copper Tablet",
+  "oracle_id": "16d1023b-2162-4010-8bf4-218dbe7c99a0",
+  "rulings": []
+ },
+ {
+  "name": "Crystal Rod",
+  "oracle_id": "e68bc048-1009-46a5-97d6-ec77a18067da",
+  "rulings": []
+ },
+ {
+  "name": "Deathgrip",
+  "oracle_id": "20ae75a7-14ca-4366-af0a-3f3f02159f3f",
+  "rulings": []
+ },
+ {
+  "name": "Dingus Egg",
+  "oracle_id": "1973f1e9-aa14-49dc-bafe-be17b30ba288",
+  "rulings": []
+ },
+ {
+  "name": "Disintegrate",
+  "oracle_id": "92d6af2f-728e-4e41-87cb-5c90878a2f2f",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Disintegrated creatures do not go to the graveyard at all before being exiled. They do not trigger abilities which trigger due to a creature going to the graveyard."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The “can’t regenerate” is an effect of Disintegrate and not an effect of the damage. It works even if the damage is prevented or redirected. If redirected, the damage does not take this effect with it."
+   }
+  ]
+ },
+ {
+  "name": "Drain Life",
+  "oracle_id": "e75ba79f-4cc2-4ede-8641-559ab94e7e36",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Cost reducers can be used to reduce the X part of the mana cost."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You may gain up to the total toughness of the creature even if it was already damaged."
+   }
+  ]
+ },
+ {
+  "name": "Drain Power",
+  "oracle_id": "0669172d-396b-4f5a-9703-129c5c849b55",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If a land can draw a variable amount of mana, the target player (not the player of this spell) chooses how much to draw."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This card forces the target player to draw mana from lands if they are untapped, but that player can choose how to draw the mana if a land they control has multiple mana abilities, or mana abilities with choices."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Your opponent may use instants and abilities of permanents in response to this spell before you get the mana."
+   },
+   {
+    "date": "2013-04-15",
+    "source": "wotc",
+    "text": "A mana ability is an ability that (1) isn't a loyalty ability, (2) doesn't target, and (3) could add mana when it resolves."
+   }
+  ]
+ },
+ {
+  "name": "Earthquake",
+  "oracle_id": "9a40614b-50a3-422c-849e-53c8b7d3d204",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Whether or not a creature is without flying is only checked on resolution."
+   }
+  ]
+ },
+ {
+  "name": "Fireball",
+  "oracle_id": "aa7714b0-2bfb-458a-8ebf-37ec2c53383e",
+  "rulings": [
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "Fireball's damage is divided as Fireball resolves, not as it's cast, because there are no choices involved. The division involves only targets that are still legal as Fireball resolves."
+   },
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "For example, if X is 5 and you choose three target creatures, Fireball has a total cost of {7}{R} (even though its mana cost is just {5}{R} and its mana value is 6). If those creatures are all still legal targets as Fireball resolves, it deals 1 damage to each of them."
+   },
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "You can target more than X creatures. However, if the number of legal targets at the time Fireball resolves is greater than X, none of them will be dealt any damage."
+   },
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "You may cast Fireball with zero targets, regardless of the value chosen for X. If you do so, it will not be a targeted spell, and no damage will actually be dealt when it resolves."
+   }
+  ]
+ },
+ {
+  "name": "Flashfires",
+  "oracle_id": "c281f436-8c77-48f7-b31c-d40cd7f9ed6a",
+  "rulings": []
+ },
+ {
+  "name": "Gloom",
+  "oracle_id": "4d022f53-b1fb-4071-afcc-0af3214fe604",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The additional mana is paid at the same time the spell/ability is cast/activated."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The extra mana is not considered part of the activation cost. It is a separate cost."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The extra mana is part of the total cost, so cost reducers can be applied to this cost."
+   },
+   {
+    "date": "2016-06-08",
+    "source": "wotc",
+    "text": "Activated abilities contain a colon. They're generally written \"[Cost]: [Effect].\" Some keywords are activated abilities and will have colons in their reminder text."
+   }
+  ]
+ },
+ {
+  "name": "Howling Mine",
+  "oracle_id": "d26b27db-a567-4631-b4b6-7294222fbdd1",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If Howling Mine leaves the battlefield before it resolves, then the last known tap or untap state of the card is used for resolution."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It does not trigger at all if this is tapped at the start of the draw step, and it checks this again on resolution."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The additional draw is separate from any other draw during your draw step. It happens when the triggered ability resolves."
+   },
+   {
+    "date": "2013-04-15",
+    "source": "wotc",
+    "text": "The triggered ability is put onto the stack after you have already drawn your card for the turn."
+   }
+  ]
+ },
+ {
+  "name": "Hurricane",
+  "oracle_id": "9c021685-4017-49c7-9f58-2ae0243361a0",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Whether or not a creature has flying is only checked on resolution."
+   }
+  ]
+ },
+ {
+  "name": "Iron Star",
+  "oracle_id": "e9ec67e1-7064-44d4-a1ed-04b7893ffb15",
+  "rulings": []
+ },
+ {
+  "name": "Ivory Cup",
+  "oracle_id": "8e2017c3-057d-4e30-bd60-f486fddbc6ca",
+  "rulings": []
+ },
+ {
+  "name": "Karma",
+  "oracle_id": "fac4da47-f0b2-4b57-9703-e0ed100d3499",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Amount of damage is determined when the ability resolves and not when it is placed on the stack."
+   }
+  ]
+ },
+ {
+  "name": "Library of Leng",
+  "oracle_id": "867def48-4be8-4056-bcf1-d6b00450b9a3",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If more than one card is discarded due to a single effect, the Library allows you to decide whether or not to use it on each of the cards. You get to decide the order the cards are placed on the library if more than one goes there."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Since the card goes directly to the library, the card is not revealed unless the spell or ability requiring the discard specifically says it is."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The ability applies any time a spell or ability has you discard as part of its effect. It does not matter if you or your opponent control the spell or ability. The discard is forced because it is an effect."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The ability replaces the normal discard action with a discard action that puts the card on the library instead of the graveyard."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The discard triggers anything else that triggers on discards."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This effect has no effect on the cards being put into the graveyard from a library, because they are not \"discarded\"."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can look at a randomly discarded card before deciding where it goes."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can't use the Library of Leng ability to place a discarded card on top of your library when you discard a card as a cost, because costs aren't effects."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "If multiple effects modify your hand size, apply them in timestamp order. For example, if you put Null Profusion (an enchantment that says your maximum hand size is two) onto the battlefield and then put Library of Leng onto the battlefield, you'll have no maximum hand size. However, if those permanents entered in the opposite order, your maximum hand size would be two."
+   }
+  ]
+ },
+ {
+  "name": "Lifeforce",
+  "oracle_id": "07ae1fe5-5c3e-4d94-b809-8defd2ef44e3",
+  "rulings": []
+ },
+ {
+  "name": "Lifetap",
+  "oracle_id": "52ac09af-2aa7-4d80-be26-3e6a6efd5c23",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Gives one life for each and every Forest tapped."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "In multi-player games it affects all opponents."
+   }
+  ]
+ },
+ {
+  "name": "Mana Flare",
+  "oracle_id": "97159138-c34b-416e-b079-5c952383a243",
+  "rulings": [
+   {
+    "date": "2023-09-01",
+    "source": "wotc",
+    "text": "If you tap a land for more than one mana, you choose one type that was produced and add one mana of that type."
+   },
+   {
+    "date": "2023-09-01",
+    "source": "wotc",
+    "text": "Mana Flare doesn't care about any restrictions or riders your lands put on the mana they produce, such as those of Unclaimed Territory and Cavern of Souls. It just produces one mana of the appropriate type, with no restrictions or riders."
+   },
+   {
+    "date": "2023-09-01",
+    "source": "wotc",
+    "text": "The types of mana are white, blue, black, red, green, and colorless."
+   }
+  ]
+ },
+ {
+  "name": "Mana Short",
+  "oracle_id": "48207d1c-448a-4e1b-974a-642dfea75933",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you play Mana Short in response to a spell, it will have no effect on that spell since the mana has already been paid."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It even taps lands that do not produce mana."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Since this is an instant, your opponent may use instants in response to the casting of this spell. Note that such spells and abilities will be resolved before mana is removed by Mana Short. This makes it useless as a countermeasure for spells. To use it effectively, you need to use it during Upkeep and even then it will not prevent the use of instant spells and abilities."
+   }
+  ]
+ },
+ {
+  "name": "Manabarbs",
+  "oracle_id": "0f1afedd-c60f-454f-b84a-c8117aec0128",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This card has a triggered ability that causes a separate effect for 1 point of damage each time a land is tapped for mana."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "If any lands are tapped for mana while a player is casting a spell or activating an ability, Manabarbs’s ability will trigger that many times and wait. When the player finishes casting that spell or activating that ability, it’s put on the stack, then Manabarbs’s triggered abilities are put on the stack on top of it. The Manabarbs abilities will resolve first."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "On the other hand, a player can tap lands for mana, let the Manabarbs triggered abilities be put on the stack, and then respond to those abilities by casting an instant or activating an ability using that mana. In that case, the spell or ability will resolve first."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "The ability will trigger each time a land is tapped for mana. Each ability is separate."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "This ability is not a mana ability. It goes on the stack and can be responded to."
+   }
+  ]
+ },
+ {
+  "name": "Meekstone",
+  "oracle_id": "5ba73182-30a7-4bad-9cb6-c0feecc2db33",
+  "rulings": []
+ },
+ {
+  "name": "Natural Selection",
+  "oracle_id": "57f90b30-bcb0-447e-8788-5c5ded187207",
+  "rulings": [
+   {
+    "date": "2007-07-15",
+    "source": "wotc",
+    "text": "This is now targeted."
+   }
+  ]
+ },
+ {
+  "name": "Nevinyrral's Disk",
+  "oracle_id": "96230edf-568a-47dd-b877-9d92aa58fac8",
+  "rulings": [
+   {
+    "date": "2020-11-10",
+    "source": "wotc",
+    "text": "You don't sacrifice Nevinyrral's Disk to activate its ability. It's destroyed as part of the ability's resolution if it's still on the battlefield. If an effect gives Nevinyrral's Disk indestructible or regenerates it, it stays on the battlefield."
+   }
+  ]
+ },
+ {
+  "name": "Pestilence",
+  "oracle_id": "dafe63ef-f3d6-45e7-877a-573da92ba85e",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Each activation is considered a new damage effect. An activation can only be 1 point of damage."
+   },
+   {
+    "date": "2011-06-01",
+    "source": "wotc",
+    "text": "It will stay on the battlefield if there is a creature that is put into the graveyard during the end step. This is because this ability will not trigger at all if there is at least one creature on the battlefield as the end step begins."
+   },
+   {
+    "date": "2011-06-01",
+    "source": "wotc",
+    "text": "Note that \"until end of turn\" effects wear off after \"at the beginning of the end step\" triggered abilities, so an artifact that animates until end of turn can keep this on the battlefield."
+   }
+  ]
+ },
+ {
+  "name": "Power Sink",
+  "oracle_id": "39412e6d-2837-4729-abf9-e64a5ba87e40",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Does not increase the mana cost of the spell. It just requires a separate expenditure in order for it to succeed."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "When this spell resolves, you either pay X mana or let your lands become tapped. The lands that become tapped are not “tapped for mana”. If you choose to pay, you may pay the X mana using whatever mana abilities you want to use."
+   },
+   {
+    "date": "2010-03-01",
+    "source": "wotc",
+    "text": "Only lands that actually have mana abilities will get tapped. This includes basic lands and lands with mana abilities printed on them, as well as lands which have been granted a mana ability by some effect."
+   }
+  ]
+ },
+ {
+  "name": "Power Surge",
+  "oracle_id": "156b2228-f7b2-4816-b894-c4953a32c05f",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This card knows how many were untapped even if it was not on the battlefield at the beginning of the turn."
+   }
+  ]
+ },
+ {
+  "name": "Psionic Blast",
+  "oracle_id": "7f221ad6-7ec4-483d-a6b5-1456c95c1cad",
+  "rulings": []
+ },
+ {
+  "name": "Sacrifice",
+  "oracle_id": "068b3692-411b-44d4-a7e9-005262760cfc",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Sacrificing an animated land gives no mana since the converted mana cost was zero."
+   },
+   {
+    "date": "2013-04-15",
+    "source": "wotc",
+    "text": "Players can only respond once this spell has been cast and all its costs have been paid. No one can try to destroy the creature you sacrificed to prevent you from casting this spell."
+   },
+   {
+    "date": "2013-04-15",
+    "source": "wotc",
+    "text": "You must sacrifice exactly one creature to cast this spell; you cannot cast it without sacrificing a creature, and you cannot sacrifice additional creatures."
+   }
+  ]
+ },
+ {
+  "name": "Simulacrum",
+  "oracle_id": "20d69989-7250-40c7-a064-8ed78ccbe556",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This is not damage prevention or redirection. It actually is life gain and newly dealt damage."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can't use Simulacrum on Loss of Life, just damage."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "Simulacrum is the source of the damage. If an effect needs to know a characteristic of the damage's source, it will see the damage coming from Simulacrum."
+   }
+  ]
+ },
+ {
+  "name": "Smoke",
+  "oracle_id": "8aa97d25-cd51-4ceb-b7eb-af64f0914a8c",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Animated lands are affected by this spell. If on the battlefield with an effect that limits the number of land you untap, untapping an animated land will count as the one creature and the one land you can untap... thereby limiting you to one thing to be untapped."
+   }
+  ]
+ },
+ {
+  "name": "Soul Net",
+  "oracle_id": "6021c2d6-d098-4de2-9c7e-4c571f9238f6",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If animated so it is a creature, it can be triggered off its own destruction."
+   }
+  ]
+ },
+ {
+  "name": "Spell Blast",
+  "oracle_id": "04477339-7ed5-4770-9e5c-6e481ffcc858",
+  "rulings": [
+   {
+    "date": "2013-07-01",
+    "source": "wotc",
+    "text": "Alternative costs, additional costs, cost increases, and cost reductions don't affect a spell's mana value."
+   },
+   {
+    "date": "2013-07-01",
+    "source": "wotc",
+    "text": "If the target spell has {X} in its mana cost, include the value chosen for that X when determining the value of the {X} in Spell Blast's mana cost. For example, if you wish to counter Volcanic Geyser (a spell with mana cost {X}{R}{R}) whose X is 7, you'll need to choose 9 for Spell Blast's X and pay {9}{U}."
+   }
+  ]
+ },
+ {
+  "name": "Stasis",
+  "oracle_id": "a8cf1379-0195-4e11-b994-481ef1284245",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Does not prevent cards from being untapped outside the untap step."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Since there is no untap step, Phasing in/out won't happen."
+   }
+  ]
+ },
+ {
+  "name": "Stream of Life",
+  "oracle_id": "9eb2912d-2130-49f2-9529-b58fa5a97a15",
+  "rulings": []
+ },
+ {
+  "name": "Sunglasses of Urza",
+  "oracle_id": "eea64b1f-d6a9-4f72-8612-efab4b124b63",
+  "rulings": []
+ },
+ {
+  "name": "Terror",
+  "oracle_id": "b81f041d-98db-4408-9472-c483e4a502bc",
+  "rulings": []
+ },
+ {
+  "name": "Throne of Bone",
+  "oracle_id": "f73c7edf-ed2c-41e8-ac83-c83ddd543f14",
+  "rulings": []
+ },
+ {
+  "name": "Tsunami",
+  "oracle_id": "ef2b1565-7b02-4cab-9031-beb1701ee929",
+  "rulings": []
+ },
+ {
+  "name": "Tunnel",
+  "oracle_id": "80559618-9dd9-4987-b3bc-1a1b5537bbc5",
+  "rulings": []
+ },
+ {
+  "name": "Twiddle",
+  "oracle_id": "773ad2ef-5acc-49ea-8d85-056330e87039",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The decision whether or not to tap or untap is made on resolution. This is not a modal spell."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This is not a toggle effect. If you use Twiddle to tap a card and before it takes effect your opponent taps it, Twiddle will not automatically untap the card."
+   }
+  ]
+ },
+ {
+  "name": "Volcanic Eruption",
+  "oracle_id": "4c15889e-3172-413b-b805-a2b7ad05f636",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can be used with X equal to zero. This is useful if no Mountains are on the battlefield."
+   }
+  ]
+ },
+ {
+  "name": "Winter Orb",
+  "oracle_id": "1dcbd583-3388-4b34-a7cd-131648aa6abd",
+  "rulings": [
+   {
+    "date": "2016-06-08",
+    "source": "wotc",
+    "text": "All permanents untap during a player’s untap step at once. If Winter Orb is tapped as your untap step begins, your lands will all untap."
+   },
+   {
+    "date": "2016-06-08",
+    "source": "wotc",
+    "text": "You can’t tap Winter Orb just because you want to. Another ability, such as that of Glare of Subdual, must instruct or allow you to do so."
+   }
+  ]
+ },
+ {
+  "name": "Wooden Sphere",
+  "oracle_id": "0bd8917c-bec4-4603-bc3f-8e0c2afae56a",
+  "rulings": []
+ }
+]

@@ -1367,3 +1367,80 @@ d73b5f20	a	replacement	Torpor Orb leaves replacement effects: enters-with counte
 d1f1a438	a	triggers	Torpor Orb: the trigger event needn't say creature (an artifact creature, a land creature entering; CR 603.6a)
 cf1f1651	a	triggers	Torpor Orb stops a creature's own and other permanents' enters triggers (CR 603.6a)
 b2cc8d3a	a	triggers	triggered abilities use when, whenever or at (CR 603.1): Torpor Orb stops only an entering creature's
+32bc7e55	a	alpha	Ankh of Mishra: It determines the land's controller at the time the ability resolves
+b7c27cd5	a	alpha	Ankh of Mishra: This triggers on any land entering
+96abfaff	a	alpha	Berserk: If the target permanent stops being a creature before the next end step, it is still destr
+2ed05534	a	alpha	Black Vise: You choose one opposing player as it enters and it only affects that one player
+f92ef9c3	a	alpha	Black Vise: If the chosen player has four or fewer cards in their hand as Black Vise's ability resolve
+bcdce91a	a	alpha	Channel: Once your life total is 0, you can't pay any more life, even if you've somehow not lost th
+38f8f93b	a	alpha	Disintegrate: Disintegrated creatures do not go to the graveyard at all before being exiled
+16195501	a	alpha	Disintegrate: The “can’t regenerate” is an effect of Disintegrate and not an effect of the damage
+85991384	c	NR	no cost reducer in Alpha; a reduction takes X first (`cost_with`)
+f5c456e4	a	alpha	Drain Life: You may gain up to the total toughness of the creature even if it was already damaged.
+a88711e6	a	alpha	Drain Power: If a land can draw a variable amount of mana, the target player (not the player of this sp
+728fd349	a	alpha	Drain Power: This card forces the target player to draw mana from lands if they are untapped, but that 
+85acd52e	a	alpha	Drain Power: Your opponent may use instants and abilities of permanents in response to this spell befor
+b07eb1f1	a	alpha	Drain Power: A mana ability is an ability that (1) isn't a loyalty ability, (2) doesn't target, and (3)
+53217e9b	a	alpha	Earthquake: Whether or not a creature is without flying is only checked on resolution.
+7ffd456f	a	alpha	Fireball: Fireball's damage is divided as Fireball resolves, not as it's cast, because there are no 
+df16c3be	a	alpha	Fireball: For example, if X is 5 and you choose three target creatures, Fireball has a total cost of
+f58d690e	a	alpha	Fireball: You can target more than X creatures
+e6594e90	a	alpha	Fireball: You may cast Fireball with zero targets, regardless of the value chosen for X
+991466a5	a	alpha	Gloom: The additional mana is paid at the same time the spell/ability is cast/activated.
+a4059773	a	alpha	Gloom: The extra mana is not considered part of the activation cost
+2c0a8545	a	alpha	Gloom: The extra mana is part of the total cost, so cost reducers can be applied to this cost.
+091760cd	a	alpha	Gloom: Activated abilities contain a colon
+7f013c83	a	alpha	Howling Mine: If Howling Mine leaves the battlefield before it resolves, then the last known tap or unta
+1d61b921	a	alpha	Howling Mine: It does not trigger at all if this is tapped at the start of the draw step, and it checks 
+e16725d0	a	alpha	Howling Mine: The additional draw is separate from any other draw during your draw step
+beb472b4	a	alpha	Howling Mine: The triggered ability is put onto the stack after you have already drawn your card for the
+dfab2126	a	alpha	Hurricane: Whether or not a creature has flying is only checked on resolution.
+72ab8d8a	a	alpha	Karma: Amount of damage is determined when the ability resolves and not when it is placed on the 
+846e423b	a	alpha	Library of Leng: If more than one card is discarded due to a single effect, the Library allows you to decid
+9d583627	a	alpha	Library of Leng: Since the card goes directly to the library, the card is not revealed unless the spell or 
+66bee779	a	alpha	Library of Leng: The ability applies any time a spell or ability has you discard as part of its effect
+a5d4b221	a	alpha	Library of Leng: The ability replaces the normal discard action with a discard action that puts the card on
+c610c16a	c	NR	nothing in Alpha triggers on a discard; its event is made (`discard_on_top`)
+1ed33fd8	a	alpha	Library of Leng: This effect has no effect on the cards being put into the graveyard from a library, becaus
+c4bf066b	a	alpha	Library of Leng: You can look at a randomly discarded card before deciding where it goes.
+1cc4525f	c	NR	no cost of an Alpha card is a discard; costs discard without the question (`Game::discard`)
+03f6c7fa	c	NR	no other hand-size effect in Alpha
+d0387496	a	alpha	Lifetap: Gives one life for each and every Forest tapped.
+51ab03da	a	alpha	Lifetap: In multi-player games it affects all opponents.
+5133122d	a	alpha	Mana Flare: If you tap a land for more than one mana, you choose one type that was produced and add on
+a641df0a	c	NR	no land of Alpha restricts its mana; such a table is refused (`AcDb::check_flare`)
+a0202b9b	a	alpha	Mana Flare: The types of mana are white, blue, black, red, green, and colorless.
+4a5c2e6c	a	alpha	Mana Short: If you play Mana Short in response to a spell, it will have no effect on that spell since 
+f4758f6b	a	alpha	Mana Short: It even taps lands that do not produce mana.
+af455af0	a	alpha	Mana Short: Since this is an instant, your opponent may use instants in response to the casting of thi
+a62b2fef	a	alpha	Manabarbs: This card has a triggered ability that causes a separate effect for 1 point of damage each
+1bb0ed49	a	alpha	Manabarbs: If any lands are tapped for mana while a player is casting a spell or activating an abilit
+15686a40	a	alpha	Manabarbs: On the other hand, a player can tap lands for mana, let the Manabarbs triggered abilities 
+7413cd68	a	alpha	Manabarbs: The ability will trigger each time a land is tapped for mana
+2709ef46	a	alpha	Manabarbs: This ability is not a mana ability
+7b46906b	a	alpha	Natural Selection: This is now targeted.
+8c29e6da	a	alpha	Nevinyrral's Disk: You don't sacrifice Nevinyrral's Disk to activate its ability
+581e9315	a	alpha	Pestilence: Each activation is considered a new damage effect
+cf444d7f	a	alpha	Pestilence: It will stay on the battlefield if there is a creature that is put into the graveyard duri
+99edd722	a	alpha	Pestilence: Note that "until end of turn" effects wear off after "at the beginning of the end step" tr
+4d49188d	a	alpha	Power Sink: Does not increase the mana cost of the spell
+960c3954	a	alpha	Power Sink: When this spell resolves, you either pay X mana or let your lands become tapped
+32f14609	a	alpha	Power Sink: Only lands that actually have mana abilities will get tapped
+a3da7102	a	alpha	Power Surge: This card knows how many were untapped even if it was not on the battlefield at the beginn
+7270052c	a	alpha	Sacrifice: Sacrificing an animated land gives no mana since the converted mana cost was zero.
+9d9c0ce8	a	alpha	Sacrifice: Players can only respond once this spell has been cast and all its costs have been paid
+3a110695	a	alpha	Sacrifice: You must sacrifice exactly one creature to cast this spell; you cannot cast it without sac
+2b2533e2	a	alpha	Simulacrum: This is not damage prevention or redirection
+7c3e249f	a	alpha	Simulacrum: You can't use Simulacrum on Loss of Life, just damage.
+0f0c6ba6	a	alpha	Simulacrum: Simulacrum is the source of the damage
+0570e4ef	a	alpha	Smoke: Animated lands are affected by this spell
+7f30dd76	a	alpha	Soul Net: If animated so it is a creature, it can be triggered off its own destruction.
+fdd47103	a	alpha	Spell Blast: Alternative costs, additional costs, cost increases, and cost reductions don't affect a sp
+1cfe2d1b	a	alpha	Spell Blast: If the target spell has {X} in its mana cost, include the value chosen for that X when det
+c988a167	a	alpha	Stasis: Does not prevent cards from being untapped outside the untap step.
+f962b05c	a	alpha	Stasis: Since there is no untap step, Phasing in/out won't happen.
+383a7dd4	a	alpha	Twiddle: The decision whether or not to tap or untap is made on resolution
+7952a9df	a	alpha	Twiddle: This is not a toggle effect
+7af9d3e0	a	alpha	Volcanic Eruption: Can be used with X equal to zero
+7e8dacba	a	alpha	Winter Orb: All permanents untap during a player’s untap step at once
+1ea865ce	a	alpha	Winter Orb: You can’t tap Winter Orb just because you want to
