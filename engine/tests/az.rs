@@ -2222,6 +2222,185 @@ fn alpha_az(g: &engine::Game) -> MtgAz {
     a
 }
 
+/// The gate's positions of lane E's cards of Limited Edition Alpha (ENGINE.md 290.5): random play, the fights more
+/// often than a random player's, from boards of them - bands asked about and made, a creature that blocks each
+/// attacker, piles being made, a creature removed from combat, left and right piles, creatures made to attack.
+fn alpha_e_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step};
+    let db = CardDb::alpha();
+    let lands = ["Plateau", "Tropical Island", "Savannah", "Underground Sea", "Plains"];
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 4] = [
+        (
+            &["Benalish Hero", "Mesa Pegasus", "Gray Ogre", "War Mammoth", "Helm of Chatzuk"],
+            &["Timber Wolves", "Two-Headed Giant of Foriys", "Hill Giant", "Scryb Sprites", "Nettling Imp"],
+            &["Blaze of Glory", "False Orders"],
+            &["False Orders", "Siren's Call"],
+        ),
+        (
+            &["Raging River", "Timber Wolves", "Hill Giant", "Thicket Basilisk"],
+            &["Wall of Wood", "Gray Ogre", "Scryb Sprites", "Two-Headed Giant of Foriys", "Helm of Chatzuk"],
+            &["False Orders", "Blaze of Glory"],
+            &["Siren's Call", "Lightning Bolt"],
+        ),
+        (
+            &["Benalish Hero", "Gray Ogre", "Grizzly Bears", "Nettling Imp"],
+            &["Two-Headed Giant of Foriys", "Hill Giant", "Wall of Wood"],
+            &["Camouflage", "Camouflage"],
+            &["Siren's Call", "Camouflage"],
+        ),
+        (
+            &["Raging River", "Raging River", "Gray Ogre", "War Mammoth"],
+            &["Raging River", "Timber Wolves", "Hill Giant", "Nettling Imp"],
+            &["Blaze of Glory", "Blaze of Glory"],
+            &["False Orders", "Blaze of Glory"],
+        ),
+    ];
+    let mut out = Vec::new();
+    for (i, (a, b, ha, hb)) in boards.iter().enumerate() {
+        for k in 0..4u64 {
+            let mut g = Scenario::new(db)
+                .spec(|s| s.auto_single = false)
+                .library(0, &["Plains", "Swamp", "Gray Ogre", "Mountain", "Island", "Swamp"])
+                .library(1, &["Swamp", "Forest", "Hill Giant", "Mountain", "Island", "Swamp"])
+                .battlefield(0, &lands)
+                .battlefield(1, &lands)
+                .battlefield(0, a)
+                .battlefield(1, b)
+                .hand(0, ha)
+                .hand(1, hb)
+                .at(if k < 2 { Step::BeginCombat } else { Step::Main1 }, (k % 2) as u8)
+                .start();
+            let mut rng = Rng::new(2905 + 10 * i as u64 + k);
+            let mut kinds: Vec<(DecisionKind, Step)> = Vec::new();
+            for n in 0..110 {
+                if g.is_over() {
+                    break;
+                }
+                let d = g.pending_decision().expect("a decision");
+                let at = (d.kind, g.turn().step);
+                let fight = matches!(d.kind, DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers);
+                // (Once a kind and step, twice in combat's.)
+                let times = if (Step::DeclareAttackers..=Step::CombatDamage).contains(&at.1) { 2 } else { 1 };
+                if n % 40 == 39 || kinds.iter().filter(|&&x| x == at).count() < times {
+                    out.push(("alpha_e", alpha_az(&g)));
+                    kinds.push(at);
+                }
+                // (Spells of the fight when they can be cast.)
+                let cast: Vec<Choice> = d.options.iter().map(|o| o.choice).filter(|c| matches!(c, Choice::Cast(_))).collect();
+                let skip = (fight && d.options.len() > 1 && d.options[0].choice == Choice::Pass && rng.below(4) > 0) as u32;
+                let c = if !cast.is_empty() && rng.below(2) == 0 {
+                    cast[rng.below(cast.len() as u32) as usize]
+                } else {
+                    d.options[(skip + rng.below(d.options.len() as u32 - skip)) as usize].choice
+                };
+                g.choose(c);
+            }
+        }
+    }
+    for name in ["banded", "blocks_each_attacker", "piles_for_blocks", "block_pile", "side_pile", "side_label", "blocked_by", "attack_step"] {
+        assert!(out.iter().any(|(_, a)| a.g.facts_named(name) > 0), "a position with {name} ({} in all)", out.len());
+    }
+    out
+}
+
+/// What lane E's cards of Limited Edition Alpha add to the public state reaches both viewers' rows (ENGINE.md 290.5):
+/// the bands, the pile and the label of a creature, banding gained, the creature a question is about.
+#[test]
+fn the_alpha_e_facts_are_encoded() {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step, Zone};
+    let db = CardDb::alpha();
+    let scen = || Scenario::new(db).spec(|s| s.auto_single = false).library(0, &["Island"; 8]).library(1, &["Swamp"; 8]).at(Step::BeginCombat, 0);
+    let apart = |what: &str, a: &engine::Game, b: &engine::Game| {
+        for v in 0..2 {
+            assert_ne!(a.view_of(v as u8), b.view_of(v as u8), "{what}: P{v}'s views");
+            assert_ne!(enc(&alpha_az(a), v), enc(&alpha_az(b), v), "{what}: P{v}'s rows");
+        }
+    };
+    let till = |g: &mut engine::Game, k: DecisionKind| {
+        for _ in 0..50 {
+            if g.kind() == Some(k) {
+                return;
+            }
+            g.pass();
+        }
+        panic!("no {k:?}\n{}", g.log_lines().join("\n"));
+    };
+    // Three attackers: the bands; whom the question is about.
+    let mut g = scen().battlefield(0, &["Benalish Hero", "Timber Wolves", "Gray Ogre"]).battlefield(1, &["Hill Giant"]).start();
+    let who: Vec<_> = ["Benalish Hero", "Timber Wolves", "Gray Ogre"].iter().map(|n| g.card(0, n, Zone::Battlefield)).collect();
+    till(&mut g, DecisionKind::DeclareAttackers);
+    for &c in &who {
+        g.choose(Choice::Card(c));
+    }
+    if g.kind() == Some(DecisionKind::DeclareAttackers) {
+        g.pass();
+    }
+    assert_eq!((g.kind(), g.asked_blocker()), (Some(DecisionKind::ChoosePermanent), Some(who[1])));
+    let ways = |g: &engine::Game| -> Vec<engine::Game> {
+        g.offered()
+            .into_iter()
+            .map(|c| {
+                let mut h = g.clone();
+                h.choose(c);
+                h
+            })
+            .collect()
+    };
+    let second = ways(&g);
+    // (The player asked sees whom it is about; the other's view, as a block decision's, says nothing of it.)
+    assert_ne!(g.view_of(0), second[0].view_of(0));
+    assert_ne!(enc(&alpha_az(&g), 0), enc(&alpha_az(&second[0]), 0), "the question about the next attacker");
+    apart("a band of two", &second[0], &second[1]);
+    let mut ends: Vec<engine::Game> = second.iter().flat_map(ways).collect();
+    assert_eq!(ends.len(), 3 + 2, "the five ways to band three");
+    for i in 0..ends.len() {
+        for j in 0..i {
+            apart("bands", &ends[i], &ends[j]);
+        }
+    }
+    // Banding gained, against another keyword and against "can't block" (its second `Mod` float).
+    let g = ends.pop().unwrap();
+    let gains = |m: engine::db::Mod| {
+        let mut h = g.clone();
+        h.add_effect_until_eot(who[2], m, 0);
+        h
+    };
+    let kws = |v: &[engine::db::Kw]| {
+        let mut k = engine::db::KwSet::default();
+        for &x in v {
+            k.insert(x);
+        }
+        engine::db::Mod::Keywords(k)
+    };
+    use engine::db::Kw::{Banding, Flying};
+    let all = [gains(kws(&[Banding])), gains(kws(&[Flying])), gains(kws(&[Banding, Flying])), gains(engine::db::Mod::CantBlock), g.clone()];
+    for i in 0..all.len() {
+        for j in 0..i {
+            apart("banding gained", &all[i], &all[j]);
+        }
+    }
+    // Left and right: the piles, the labels, whom the question is about.
+    let mut g = scen().battlefield(0, &["Raging River", "Gray Ogre", "Hill Giant"]).battlefield(1, &["Hill Giant", "Wall of Wood"]).start();
+    let who: Vec<_> = ["Gray Ogre", "Hill Giant"].iter().map(|n| g.card(0, n, Zone::Battlefield)).collect();
+    till(&mut g, DecisionKind::DeclareAttackers);
+    for &c in &who {
+        g.choose(Choice::Card(c));
+    }
+    till(&mut g, DecisionKind::ChooseMode);
+    let mut level = vec![g];
+    for _ in 0..4 {
+        level = level.iter().flat_map(ways).collect();
+        for i in 0..level.len() {
+            for j in 0..i {
+                apart("left and right", &level[i], &level[j]);
+            }
+        }
+    }
+    assert_eq!(level.len(), 16);
+}
+
 /// The gate's positions of Alpha's Auras (ENGINE.md 290.1): a board of them - a set land type, a chosen one, a
 /// creature stolen, lured, feared, paralyzed, warded, an artifact animated, Instill Energy used, vitality counters -,
 /// Power Leak's "any amount", Kudzu's choice of a land, Earthbind's ability on the stack and gained, a lured block.
@@ -2469,6 +2648,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(alpha_a_positions());
     pos.extend(alpha_b_positions());
     pos.extend(alpha_c_positions());
+    pos.extend(alpha_e_positions());
     let ps = perturbations();
     let lim = limits();
     let known = known_gaps();
@@ -2736,6 +2916,7 @@ fn public_states_encode_apart() {
     pos.extend(alpha_a_positions());
     pos.extend(alpha_b_positions());
     pos.extend(alpha_c_positions());
+    pos.extend(alpha_e_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
     let known = known_gaps();
@@ -3877,7 +4058,7 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()) {
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()).chain(alpha_e_positions()) {
         for (k, p) in fixed.iter().enumerate() {
             // (Mana restricted by hand in the middle of a payment can make the payment impossible - its options are
             // those that still complete it, ENGINE.md 100.4.9 -: no state of a game, so not asked again. ENGINE.md

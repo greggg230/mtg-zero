@@ -2273,6 +2273,12 @@ pub fn perturbations() -> Vec<Perturbation> {
             let c = *slots(&a.g).first()?;
             let r = a.g.obj_ref(c);
             let to = a.g.objs[c.i()].controller;
+            // (Not on one whose control changed until end of turn by the other
+            // mechanism, `Mod::ControlFrom`, which no game has beside this one:
+            // both would say the same player until the same time. ENGINE.md 290.5.)
+            if a.g.effects.iter().any(|e| matches!(e.m, Mod::ControlFrom(_)) && e.on == crate::layers::Affected::Obj(r)) {
+                return None;
+            }
             // (Recorded control effects: a game with such a card, ENGINE.md
             // 100.5.1.)
             a.g.w6.seen |= crate::eoe_w6::SEEN_W6_CONTROL;
