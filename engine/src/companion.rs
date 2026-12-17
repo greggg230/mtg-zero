@@ -11,7 +11,7 @@ use crate::mana::ManaCost;
 use crate::pay::{Class, Keep, PayMana};
 
 /// The companion special action's cost (CR 116.2g, 702.139a).
-pub const COMPANION_COST: ManaCost = ManaCost { generic: 3, pips: [0; 6], hybrid: [0; 10], phyrexian: [0; 5] };
+pub const COMPANION_COST: ManaCost = ManaCost { generic: 3, pips: [0; 6], hybrid: [0; 10], phyrexian: [0; 5], as_though: [0; 5] };
 
 /// The revealed-companion decision (`Game::reveal_companion`) offers each
 /// candidate, a distinct companion definition, on a `LIBRARY` slot, so a

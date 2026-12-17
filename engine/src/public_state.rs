@@ -1292,6 +1292,16 @@ pub fn perturbations() -> Vec<Perturbation> {
             let o = a.g.obj_ref(other);
             mark(&mut a.g, c, crate::game::Mark::CounterPutWith(o))
         }),
+        p!("a word of a permanent's text is replaced by another", "Game.effects", |a, r| {
+            if !a.g.db.texts_any() {
+                return None;
+            }
+            let c = pick(&slots(&a.g), r)?;
+            let (lands, from, d) = (r.below(2) == 1, r.below(5) as u8, r.below(4) as u8 + 1);
+            let who = a.g.objs[c.i()].controller;
+            a.g.change_text(c, lands, from, (from + d) % 5, who);
+            Some(format!("{}: {} for {}", a.g.name(c), crate::text_change::word(lands, (from + d) % 5), crate::text_change::word(lands, from)))
+        }),
         p!(rare "a land has a basic land type while it has a counter", "Game.effects", |a, r| {
             let k = crate::db::Counter::Named(a.g.db.subtype_id("counter:mire")?);
             let c = pick(&slots(&a.g).into_iter().filter(|&c| a.g.is_type(c, types::LAND)).collect::<Vec<_>>(), r)?;
@@ -2873,7 +2883,7 @@ pub fn mark_variant(m: &crate::game::Mark) -> &'static str {
 /// have (ENGINE.md 142; the Fable review's B4: four had none): the variant, the perturbation that
 /// makes it. `mod_variant` is an exhaustive match, so a new variant is a compile error until it is
 /// here or in [`STATIC_ONLY_MODS`]; `tests/az.rs` checks the table.
-pub const MOD_PERTURBATIONS: [(&str, &str); 22] = [
+pub const MOD_PERTURBATIONS: [(&str, &str); 23] = [
     ("Types", "a permanent becomes an artifact too"),
     ("Colors", "a permanent's colour becomes another"),
     ("Keywords", "a creature gains flying"),
@@ -2899,6 +2909,7 @@ pub const MOD_PERTURBATIONS: [(&str, &str); 22] = [
     // damage to and by a creature is prevented this turn", ENGINE.md 270.1.)
     ("PreventCombatDamage", "combat damage is prevented this turn (a rules effect)"),
     ("MustAttackPlayer", "a creature attacks the other player this combat if able"),
+    ("TextWords", "a word of a permanent's text is replaced by another"),
 ];
 
 /// The `Mod` variants only a static ability has (ENGINE.md 142): the lowering builds them inside a
@@ -2944,6 +2955,7 @@ pub fn mod_variant(m: &Mod) -> &'static str {
         Mod::Goad => "Goad",
         Mod::ExileIfLeaves => "ExileIfLeaves",
         Mod::ControlFrom(_) => "ControlFrom",
+        Mod::TextWords { .. } => "TextWords",
         Mod::PreventCombatDamage => "PreventCombatDamage",
         Mod::MustAttackPlayer => "MustAttackPlayer",
         Mod::PowerPlusGreatestMv { .. } => "PowerPlusGreatestMv",
@@ -2981,6 +2993,7 @@ pub fn mod_samples() -> Vec<Mod> {
         Mod::Goad,
         Mod::ExileIfLeaves,
         Mod::ControlFrom(0),
+        Mod::TextWords { lands: false, from: 0, to: 1 },
         Mod::PreventCombatDamage,
         Mod::MustAttackPlayer,
         Mod::PowerPlusGreatestMv { types: 0 },

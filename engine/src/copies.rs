@@ -161,7 +161,8 @@ impl Game {
     pub fn own_def(&self, c: CardIdx) -> DefId {
         match self.copy_fx(c) {
             Some(x) => x.own,
-            None => self.objs[c.i()].def,
+            // (Its printed text, CR 612 is layer 3.)
+            None => self.db.printed(self.objs[c.i()].def),
         }
     }
 
@@ -204,7 +205,8 @@ impl Game {
         if let Some(x) = self.copy_fx(c) {
             return CopyVals { def: base(x.vals.def), exc: x.vals.exc, dfc: x.vals.dfc };
         }
-        CopyVals { def: base(self.objs[c.i()].def), exc: Except::default(), dfc: true }
+        // (The printed text: a text change isn't copied, CR 707.2, 613.2.)
+        CopyVals { def: base(self.db.printed(self.objs[c.i()].def)), exc: Except::default(), dfc: true }
     }
 
     /// The copiable values of permanent `r`: now, or as it last existed on
@@ -276,7 +278,7 @@ impl Game {
                 continue;
             }
             self.recolor_copies(x.obj);
-            let d = self.copy_fx(c).map_or(x.own, |y| y.vals.def);
+            let d = self.worded(c, self.copy_fx(c).map_or(x.own, |y| y.vals.def));
             if self.objs[c.i()].def != d {
                 self.set_face(c, d);
                 self.note(|g| format!("{} is no longer a copy of {}", g.db.def(x.own).name, g.db.def(x.vals.def).name));
@@ -460,7 +462,8 @@ impl Game {
         } else {
             self.lki_copy.iter().rev().find(|x| x.0 == r).map(|x| x.1.exc)
         };
-        Some((def, item, exc.unwrap_or_default()))
+        // (Not its changed text: CR 707.2, 612.)
+        Some((self.db.printed(def), item, exc.unwrap_or_default()))
     }
 
     /// The times the additional cost of the event's spell was paid.

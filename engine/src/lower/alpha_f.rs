@@ -71,6 +71,21 @@ pub(crate) fn lower_effect_alpha_f(l: &mut Lowerer, b: &mut Builder, e: &cats::E
             b.op(af(AF::BecomeCopyKeepingColor { tgt }));
             b.patch(may);
         }
+        // "Change the text of target spell or permanent by replacing all
+        // instances of one <color word / basic land type> with another." (CR
+        // 612; the table must hold the changed texts, `text_change::lower`.)
+        E::ChangeTextOfTargetSpellOrPermanent(nodes::ChangeTextOfTargetSpellOrPermanent { words }) => {
+            let lands = match words.as_str() {
+                "color" => false,
+                "basic_land_type" => true,
+                other => {
+                    l.unsupported(format!("ChangeTextOfTargetSpellOrPermanent.words({other})"));
+                    return true;
+                }
+            };
+            let tgt = spell_or_permanent(b);
+            b.op(af(AF::ChangeText { tgt, lands }));
+        }
         // "Put a <counter> counter on target non-<type> land. That land is a
         // <type> for as long as it has a <counter> counter on it." (CR
         // 305.7, 611.2b; `layer4.rs`.)

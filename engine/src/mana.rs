@@ -199,9 +199,24 @@ pub struct ManaCost {
     pub pips: [crate::num::Count; 6],
     pub hybrid: [crate::num::Count; 10],
     pub phyrexian: [crate::num::Count; 5],
+    /// Per colour, the other colours whose mana its payer may spend as though
+    /// it were that one (CR 609.4b; `Game::spend_as`): none but in a payment.
+    pub as_though: [ManaMask; 5],
 }
 
 impl ManaCost {
+    /// The types of mana that pay a `{t}` of this cost.
+    #[inline]
+    pub fn pip_types(&self, t: usize) -> ManaMask {
+        1 << t | self.as_though.get(t).copied().unwrap_or(0)
+    }
+
+    /// The colours of mana that pay a hybrid pip of pair `i`.
+    #[inline]
+    pub fn hybrid_types(&self, i: usize) -> ManaMask {
+        pair_mask(i) | self.as_though[PAIRS[i].0] | self.as_though[PAIRS[i].1]
+    }
+
     /// Every symbol (saturating: see the type).
     pub fn total(&self) -> u64 {
         let sum = |v: &[u64]| v.iter().fold(0u64, |a, &n| a.saturating_add(n));
@@ -235,6 +250,7 @@ impl ManaCost {
         }
         for i in 0..5 {
             c.phyrexian[i] = c.phyrexian[i].saturating_add(o.phyrexian[i]);
+            c.as_though[i] |= o.as_though[i];
         }
         c
     }
@@ -616,12 +632,12 @@ fn payable_ordered(cost: &ManaCost, allow: crate::db::Spend, extra: &[Tag], chos
     }
     for c in 0..6 {
         if cost.pips[c] > 0 {
-            needs.push((cost_need(1 << c, allow), units_count(cost.pips[c])));
+            needs.push((cost_need(cost.pip_types(c), allow), units_count(cost.pips[c])));
         }
     }
     for (i, &k) in cost.hybrid.iter().enumerate() {
         if k > 0 {
-            needs.push((cost_need(pair_mask(i), allow), units_count(k)));
+            needs.push((cost_need(cost.hybrid_types(i), allow), units_count(k)));
         }
     }
     debug_assert!(!cost.has_phyrexian());
@@ -661,10 +677,10 @@ fn payable_restricted(cost: &ManaCost, main: Tag, extra: &[Tag], chosen: &[Tag],
         add_need(e, false, 1);
     }
     for c in 0..6 {
-        add_need(main | (1 << c), false, units_count(cost.pips[c]));
+        add_need(main | cost.pip_types(c) as Tag, false, units_count(cost.pips[c]));
     }
     for (i, &k) in cost.hybrid.iter().enumerate() {
-        add_need(main | pair_mask(i) as Tag, false, units_count(k));
+        add_need(main | cost.hybrid_types(i) as Tag, false, units_count(k));
     }
     add_need(main, true, units_count(cost.generic));
     // Units by tag: (tag, chosen, count).

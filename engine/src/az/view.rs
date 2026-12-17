@@ -402,6 +402,11 @@ impl Game {
             (K::NameCard, Choice::Def(d)) => format!("Name {}", crate::sneak_show::face_name(self.db().def(d))),
             (K::ChooseMode, Choice::Number(n)) => format!("Mode {}", n + 1),
             (K::ChooseMode, Choice::Pass) => "No more modes".into(),
+            (K::ChooseColor, Choice::Number(n)) if self.choosing_words().is_some() => {
+                let lands = self.choosing_words() == Some(true);
+                let w = |k: u8| crate::text_change::word(lands, k);
+                format!("Replace {} with {}", w(n / 5), w(n % 5))
+            }
             (K::ChooseColor, Choice::Number(n)) => COLORS.get(n as usize).map_or(format!("Colour {n}"), |s| s.to_string()),
             (K::ChooseAltCost, Choice::Number(0)) => "Pay the mana cost".into(),
             (K::ChooseAltCost, Choice::Number(n)) => format!("Alternative cost {n}"),

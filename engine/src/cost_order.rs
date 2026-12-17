@@ -279,7 +279,7 @@ fn mod_change(m: &Mod) -> u8 {
         Mod::ExileIfDies | Mod::ExileIfLeaves => DEST,
         // (Losing all abilities loses static abilities too; a change of
         // control changes what "you control" reads.)
-        Mod::LoseAllAbilities | Mod::ControlFrom(_) => ALL,
+        Mod::LoseAllAbilities | Mod::ControlFrom(_) | Mod::TextWords { .. } => ALL,
         Mod::CantBlock
         | Mod::CantBeBlocked
         | Mod::MustAttack

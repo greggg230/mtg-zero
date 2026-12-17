@@ -31,6 +31,17 @@ pub struct Card {
     pub printing: cats::CardPrinting,
 }
 
+/// A card with its text changed (CR 612): each word of `words` replaced by the
+/// other in its rules text and type line, and the printing the parser reads
+/// then; `None` where it claims no such text.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardText {
+    pub name: String,
+    pub words: std::collections::BTreeMap<String, String>,
+    pub printing: Option<cats::CardPrinting>,
+}
+
 /// A whole IR document (one card pool).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +51,9 @@ pub struct Document {
     pub pool: String,
     pub schema_sha256: String,
     pub cards: Vec<Card>,
+    /// The cards' changed texts, in a pool with a text-changing card.
+    #[serde(default)]
+    pub texts: Vec<CardText>,
 }
 
 #[derive(Debug)]
@@ -82,6 +96,8 @@ pub fn load_document(json: &str) -> Result<Document, LoadError> {
         pool: String,
         schema_sha256: String,
         cards: Vec<serde_json::Value>,
+        #[serde(default)]
+        texts: Vec<serde_json::Value>,
     }
     let raw: Raw = serde_json::from_str(json).map_err(LoadError::Json)?;
     if raw.format != IR_FORMAT {
@@ -100,12 +116,18 @@ pub fn load_document(json: &str) -> Result<Document, LoadError> {
             serde_json::from_value(v).map_err(|error| LoadError::Card { name, error })?;
         cards.push(card);
     }
+    let mut texts = Vec::with_capacity(raw.texts.len());
+    for v in raw.texts {
+        let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("?").to_string();
+        texts.push(serde_json::from_value(v).map_err(|error| LoadError::Card { name, error })?);
+    }
     Ok(Document {
         format: raw.format,
         ir_version: raw.ir_version,
         pool: raw.pool,
         schema_sha256: raw.schema_sha256,
         cards,
+        texts,
     })
 }
 

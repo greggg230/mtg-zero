@@ -1274,6 +1274,10 @@ impl Describer<'_> {
             Mod::MustAttackPlayer => m.insert("must_attack_player".into(), json!(true)),
             Mod::Goad => m.insert("goad".into(), json!(true)),
             Mod::LoseAllAbilities => m.insert("lose_all_abilities".into(), json!(true)),
+            Mod::TextWords { lands, from, to } => {
+                let w = |k: u8| crate::text_change::word(*lands, k);
+                m.insert("text_words".into(), json!([w(*from), w(*to)]))
+            }
             other => return unsupported(format!("the effect {other:?}")),
         };
         Ok(Value::Object(m))
@@ -1652,7 +1656,8 @@ impl Builder<'_> {
 
     fn effect(&mut self, v: &Value) -> Result<(Effect, Option<u64>), String> {
         let o = obj(v, "an effect")?;
-        const MODS: [&str; 16] = [
+        const MODS: [&str; 17] = [
+            "text_words",
             "pt", "set_pt", "keywords", "types", "become_types", "colors", "cant_block", "cant_be_blocked", "must_attack", "exile_if_dies",
             "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "land_type", "on",
         ];
@@ -1718,6 +1723,15 @@ impl Builder<'_> {
             "must_attack_player" => Mod::MustAttackPlayer,
             "goad" => Mod::Goad,
             "lose_all_abilities" => Mod::LoseAllAbilities,
+            "text_words" => {
+                let bad = || "build: effect.text_words is two colour words or two basic land types".to_string();
+                let ws: Vec<&str> = o["text_words"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+                let [a, b] = ws[..] else { return Err(bad()) };
+                let find = |lands: bool, w: &str| (0..5u8).find(|&k| crate::text_change::word(lands, k) == w);
+                let lands = find(true, a).is_some();
+                let (Some(from), Some(to)) = (find(lands, a), find(lands, b)) else { return Err(bad()) };
+                Mod::TextWords { lands, from, to }
+            }
             "land_type" => {
                 let n = o["land_type"].as_str().ok_or("build: effect.land_type is a basic land type")?;
                 let known = crate::layer4::BASIC_LAND_TYPES.iter().any(|x| x.0 == n);

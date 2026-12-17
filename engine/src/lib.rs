@@ -62,6 +62,7 @@ pub mod doomsday_c;
 pub mod sneak_show;
 pub mod alpha_b;
 pub mod layer4;
+pub mod text_change;
 pub mod lands_c;
 pub mod alpha_a;
 pub mod alpha_c;

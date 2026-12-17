@@ -194,7 +194,8 @@ fn colour_sets(units: &[Tag], cost: &ManaCost, marked: &[Tag], fixed: u8, allow:
 /// yet is made by some unit: the slot it pays (a generic or a hybrid pip
 /// with that colour; a coloured pip of it needs it anyway) becomes a pip of
 /// that colour, each colour's in turn, and the rest is an exact payment
-/// (`payable_n`). A payment showing exactly `m` gives such a choice of slots
+/// (`payable_n`; a pip payable with another colour's mana, `as_though`, is a
+/// slot as a hybrid one is). A payment showing exactly `m` gives such a choice of slots
 /// (distinct colours, distinct units, distinct slots), and a payment of the
 /// changed cost pays the cost with exactly `m` shown.
 fn shows_exactly(m: u8, units: &[Tag], cost: &ManaCost, fixed: u8, allow: crate::doomsday_b::Allow) -> bool {
@@ -215,33 +216,47 @@ fn shows_exactly(m: u8, units: &[Tag], cost: &ManaCost, fixed: u8, allow: crate:
         }
         r.push(x);
     }
-    let need: SVec<usize, 5> = (0..5).filter(|&t| m & (1 << t) != 0 && f & (1 << t) == 0 && cost.pips[t] == 0).collect();
-    fn cover(i: usize, need: &[usize], cost: ManaCost, allow: crate::doomsday_b::Allow, r: &[Tag]) -> bool {
+    let need: SVec<usize, 5> = (0..5).filter(|&t| m & (1 << t) != 0 && f & (1 << t) == 0 && (cost.pips[t] == 0 || cost.as_though[t] != 0)).collect();
+    // (The slots whose payer is settled are needs of their own.)
+    fn cover(i: usize, need: &[usize], cost: ManaCost, allow: crate::doomsday_b::Allow, settled: &mut Vec<Tag>, r: &[Tag]) -> bool {
         if i == need.len() {
-            return payable_n(&cost, allow.bits, &[], r, &[]);
+            return payable_n(&cost, allow.bits, settled, r, &[]);
         }
         let t = need[i];
+        let mut with = |c: ManaCost| {
+            settled.push(crate::mana::cost_need(1 << t, allow.bits));
+            let ok = cover(i + 1, need, c, allow, settled, r);
+            settled.pop();
+            ok
+        };
         if cost.generic > 0 {
             let mut c = cost;
             c.generic -= 1;
-            c.pips[t] += 1;
-            if cover(i + 1, need, c, allow, r) {
+            if with(c) {
                 return true;
             }
         }
         for h in 0..cost.hybrid.len() {
-            if cost.hybrid[h] > 0 && crate::mana::pair_mask(h) & (1 << t) != 0 {
+            if cost.hybrid[h] > 0 && cost.hybrid_types(h) & (1 << t) != 0 {
                 let mut c = cost;
                 c.hybrid[h] -= 1;
-                c.pips[t] += 1;
-                if cover(i + 1, need, c, allow, r) {
+                if with(c) {
+                    return true;
+                }
+            }
+        }
+        for k in 0..5 {
+            if cost.pips[k] > 0 && cost.pip_types(k) & (1 << t) != 0 {
+                let mut c = cost;
+                c.pips[k] -= 1;
+                if with(c) {
                     return true;
                 }
             }
         }
         false
     }
-    cover(0, &need, *cost, allow, &r)
+    cover(0, &need, *cost, allow, &mut Vec::new(), &r)
 }
 
 fn one_member(src: Src) -> Members {
@@ -376,8 +391,8 @@ pub(crate) fn delve_source(cl: &Class) -> bool {
 /// (n needs of any type; the lowering checks), paying which is `allow`
 /// (`Game::ability_allow` of its source): (tag, how many; 0: none).
 fn need_of(cost: &ManaCost, allow: crate::doomsday_b::Allow) -> (Tag, u8) {
-    let pip = (0..6).find(|&t| cost.pips[t] > 0).map(|t| 1u8 << t);
-    let hyb = (0..10).find(|&i| cost.hybrid[i] > 0).map(crate::mana::pair_mask);
+    let pip = (0..6).find(|&t| cost.pips[t] > 0).map(|t| cost.pip_types(t));
+    let hyb = (0..10).find(|&i| cost.hybrid[i] > 0).map(|i| cost.hybrid_types(i));
     let generic = (cost.generic > 0).then_some(TYPES);
     // (One mana with "cost {n} more to activate", ENGINE.md 290.3: needs of two
     // kinds, which a class doesn't keep. Loud, never a cheaper ability.)

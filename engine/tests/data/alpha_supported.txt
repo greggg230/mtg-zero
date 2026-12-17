@@ -129,6 +129,7 @@ Llanowar Elves
 Lord of Atlantis
 Lord of the Pit
 Lure
+Magical Hack
 Mahamoti Djinn
 Mana Flare
 Mana Short
@@ -195,6 +196,7 @@ Shatter
 Shivan Dragon
 Simulacrum
 Sinkhole
+Sleight of Mind
 Smoke
 Sol Ring
 Soul Net

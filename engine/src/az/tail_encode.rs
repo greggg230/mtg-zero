@@ -1312,6 +1312,8 @@ fn kw_index(k: crate::db::Kw) -> usize {
 /// (ENGINE.md 290.2).
 pub fn mod_second_index(m: &crate::db::Mod) -> Option<usize> {
     match m {
+        // (`Colors`' and `Protection`'s: no other mod has both.)
+        crate::db::Mod::TextWords { .. } => Some(mod_index(&crate::db::Mod::Protection(Default::default()))),
         crate::db::Mod::LandType(_) => Some(mod_index(&crate::db::Mod::Types { add: 0, subtypes: Vec::new(), replace: false })),
         _ => None,
     }
@@ -1325,6 +1327,8 @@ pub fn mod_index(m: &crate::db::Mod) -> usize {
     match m {
         M::Types { .. } => 0,
         M::Colors(_) => 1,
+        // (With `Protection`'s too: `mod_second_index`.)
+        M::TextWords { .. } => 1,
         M::Keywords(_) => 2,
         M::Protection(_) => 3,
         M::SetPt(..) => 4,
@@ -1465,6 +1469,13 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
                 bits(&mut s[ef::COLORS..ef::COLORS + 6], *m as u64);
                 s[ef::COLORS_SET] = 1.0;
             }
+            // A word replaced by another (CR 612): the two words, and which
+            // kind they are (a colour word's `COLORS_SET`).
+            M::TextWords { lands, from, to } => {
+                s[ef::COLORS + *from as usize] = 1.0;
+                s[ef::PROT + *to as usize] = 1.0;
+                s[ef::COLORS_SET] = !*lands as u8 as f32;
+            }
             M::Keywords(set) => {
                 for kw in encode::KWS.iter().chain(encode::KWS_V7.iter()) {
                     s[ef::KWS + kw_index(*kw)] = set.has(*kw) as u8 as f32;
@@ -1531,6 +1542,73 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
         // worked out again when an earlier copy effect ends, CR 707.9c.)
         s[ef::REPLACE] = c.keeps_color as u8 as f32;
         until(cx, s, c.until);
+    }
+    write_kept_texts(cx, tail, &mut k);
+}
+
+/// Abilities with a changed text that live apart from their source (CR 612,
+/// 113.7a; ENGINE.md 290.6): on the stack, waiting, delayed, granted, resolving.
+/// Their tokens elsewhere name the card; which words were replaced as each
+/// began to exist is here, an `effects` token with no kind of `Mod` and no copy
+/// effect (no other token has neither): the card's code, whose ability it is
+/// (`LATENT`, one-hot: 0 a stack item, by reference; 1 a waiting trigger of the
+/// frame's player, 2 of the other's, 3 a delayed and 4 a temporary trigger, 5 a
+/// mark and 6 a resolving ability, by place (`POWER`)), and the word each word
+/// became (`SUBTYPES`: five one-hots of the colour words, five of the land
+/// types).
+fn write_kept_texts(cx: &Cx, tail: &mut TailBuf, k: &mut u32) {
+    let g = cx.g;
+    if g.db.texts_any() {
+        let mut put = |holder: usize, item: Option<u32>, place: usize, d: DefId| {
+            let Some(m) = g.db.words_changed(d) else { return };
+            let x = tail.token(seg::EFFECTS, *k);
+            *k += 1;
+            code(&mut x[..CODE], g.db, cx.ids, d);
+            let s = &mut x[CODE..];
+            s[ef::PRESENT] = 1.0;
+            s[ef::LATENT + holder] = 1.0;
+            if let Some(id) = item {
+                cx.write_item_ref(&mut s[ef::OBJ..ef::OBJ + rf::W], id);
+            }
+            num(&mut s[ef::POWER..ef::POWER + ef::NUM_W], place as i64);
+            for (i, &w) in m.colors.iter().chain(&m.lands).enumerate() {
+                s[ef::SUBTYPES + 5 * i + w as usize] = 1.0;
+            }
+        };
+        for it in &g.stack {
+            if let crate::game::StackKind::Ability { ability, .. } = it.kind {
+                put(0, Some(it.id), 0, ability.def);
+            }
+        }
+        for (h, p) in [(1, cx.me), (2, cx.op_)] {
+            for (i, t) in g.waiting.iter().filter(|t| t.controller == p).enumerate() {
+                put(h, None, i, t.source_def);
+            }
+        }
+        for (i, d) in g.delayed.iter().enumerate() {
+            put(3, None, i, d.source_def);
+        }
+        for (i, t) in g.temp_triggers.iter().enumerate() {
+            put(4, None, i, t.source_def);
+        }
+        for (i, (_, m)) in g.marks.iter().filter(|m| cx.live(m.0)).enumerate() {
+            match *m {
+                Mark::Granted { def, .. }
+                | Mark::LeaveTrigger { def, .. }
+                | Mark::GrantOnEnter { def, .. }
+                | Mark::Triggered { def, .. }
+                | Mark::AltGranted { def, .. } => put(5, None, i, def),
+                _ => {}
+            }
+        }
+        for (i, t) in g.agenda.iter().rev().enumerate() {
+            if let crate::flow::Task::Run(f) = t {
+                if matches!(f.ability.slot, crate::db::AbilitySlot::Spell) {
+                    continue;
+                }
+                put(6, None, i, f.ability.def);
+            }
+        }
     }
 }
 

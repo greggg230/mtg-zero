@@ -1942,6 +1942,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     // Leyline of the Void's replacement and dredge (ENGINE.md 124.3, 270.2).
     let (zone_exile, dredge) = super::lands_b::lower_zone_abilities(l, zone_abilities, ty);
     let mut def = CardDef {
+        text_of: None,
         sns,
         nonbasic_lands_are_mountains: *nonbasic_lands_are_mountains && ty & types::PERMANENT != 0,
         etb_counter_per_land_entered: *grants_etb_counter_per_land_entered_this_turn && ty & types::PERMANENT != 0,

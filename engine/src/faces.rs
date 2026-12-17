@@ -595,7 +595,10 @@ impl Game {
 
     /// Turn face `def` up on `c` (a permanent: the same object, CR 712.18),
     /// keeping the static-ability fast paths right.
+    /// The text-changing effects on it apply to the text it has then (CR
+    /// 612, 613.1c).
     pub(crate) fn set_face(&mut self, c: CardIdx, def: DefId) {
+        let def = self.worded(c, self.db.printed(def));
         let old = self.db.def(self.objs[c.i()].def);
         let new = self.db.def(def);
         if self.objs[c.i()].zone == Zone::Battlefield {

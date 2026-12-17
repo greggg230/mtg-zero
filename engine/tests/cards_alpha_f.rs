@@ -702,3 +702,453 @@ fn cyclopean_tomb_and_kormus_bell() {
     mark_land(&mut g, t, tundra);
     assert!(g.is_creature(tundra) && g.pt(tundra) == (1, 1) && g.colors_of(tundra) == B);
 }
+
+// ---- text changes (CR 612, 613.1c): Magical Hack and Sleight of Mind -------
+
+/// The words of a text change, by their first letters as W U B R G and P I S M
+/// F: `from` becomes `to`.
+fn words(from: char, to: char) -> Choice {
+    let k = |c: char| "WUBRG".find(c).or_else(|| "PISMF".find(c)).unwrap() as u8;
+    Choice::Number(5 * k(from) + k(to))
+}
+
+/// P0 has the spells in hand, all the mana they need and priority.
+fn texts(mine: &[&str], theirs: &[&str], hand: &[&str]) -> Game {
+    scen().battlefield(0, mine).battlefield(1, theirs).hand(0, hand).pool(0, RICH, 0).start()
+}
+
+/// P0 casts Magical Hack (land types) or Sleight of Mind at `on`, and only it resolves.
+fn change(g: &mut Game, on: CardIdx, from: char, to: char) {
+    let name = if "PISMF".contains(from) { "Magical Hack" } else { "Sleight of Mind" };
+    let t = g.tgt(on);
+    cast(g, 0, name, &[t]);
+    resolve_top(g, &[words(from, to)]);
+}
+
+fn is_type(g: &Game, c: CardIdx, t: &str) -> bool {
+    g.has_subtype(c, db().subtype_id(t).unwrap())
+}
+
+#[test]
+fn hack_and_sleight_choose_two_different_words_as_they_resolve() {
+    // ruling: 93586141
+    // ruling: 6ca8d88b
+    for name in ["Magical Hack", "Sleight of Mind"] {
+        let mut g = texts(&["Forest"], &[], &[name]);
+        let t = g.tgt(bf(&g, 0, "Forest"));
+        cast(&mut g, 0, name, &[t]);
+        assert!(at_priority(&g), "no word was asked for as it was cast");
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseColor));
+        let got = g.offered();
+        assert_eq!(got.len(), 20, "each word with each other one: {}", opts(&g));
+        assert!((0..5).all(|k| !got.contains(&Choice::Number(6 * k))), "never by itself");
+    }
+}
+
+#[test]
+fn a_hacked_land_taps_for_the_new_types_mana_and_keeps_its_name() {
+    // ruling: 66e58493
+    // ruling: 6bb1a554
+    let mut g = texts(&["Forest"], &[], &["Magical Hack"]);
+    let f = bf(&g, 0, "Forest");
+    change(&mut g, f, 'F', 'I');
+    assert!(is_type(&g, f, "Island") && !is_type(&g, f, "Forest"));
+    assert_eq!(g.name(f), "Forest");
+    assert_eq!(super::cards_alpha_c::floated_pools(&g, f), vec![[10, 10, 10, 10, 10, 10]], "{}", log(&g));
+}
+
+#[test]
+fn each_word_of_a_dual_land_is_replaced() {
+    let mut g = texts(&["Tundra"], &[], &["Magical Hack"; 3]);
+    let t = bf(&g, 0, "Tundra");
+    change(&mut g, t, 'P', 'I');
+    // "Land - Island Island": one type.
+    assert!(is_type(&g, t, "Island") && !is_type(&g, t, "Plains"));
+    // All instances of Island: the changed word and the printed one.
+    change(&mut g, t, 'I', 'S');
+    assert!(is_type(&g, t, "Swamp") && !is_type(&g, t, "Island") && !is_type(&g, t, "Plains"));
+    // A word the text no longer has.
+    change(&mut g, t, 'P', 'M');
+    assert!(is_type(&g, t, "Swamp") && !is_type(&g, t, "Mountain"));
+}
+
+#[test]
+fn hack_and_sleight_can_name_anything_with_or_without_the_words() {
+    // ruling: d8caf582
+    let mut g = texts(&["Grizzly Bears"], &["Sol Ring"], &["Magical Hack", "Sleight of Mind"]);
+    let (b, s) = (bf(&g, 0, "Grizzly Bears"), bf(&g, 1, "Sol Ring"));
+    change(&mut g, b, 'F', 'I');
+    change(&mut g, s, 'G', 'W');
+    assert_eq!((g.power(b), g.colors_of(b)), (2, G), "its colour is no word");
+}
+
+#[test]
+fn landwalk_changes() {
+    let mut g = texts(&["Bog Wraith"], &["Forest"], &["Magical Hack"]);
+    let w = bf(&g, 0, "Bog Wraith");
+    assert!(g.has_kw(w, Kw::Swampwalk));
+    change(&mut g, w, 'S', 'F');
+    assert!(!g.has_kw(w, Kw::Swampwalk) && g.has_kw(w, Kw::Forestwalk));
+}
+
+#[test]
+fn protection_changes_and_a_name_does_not() {
+    // ruling: e771836b
+    // ruling: 3bcc80f3
+    // ruling: 74d851f1
+    let mut g = texts(&["Black Knight"], &[], &["Sleight of Mind", "Sleight of Mind", "Terror", "Swords to Plowshares", "Lightning Bolt"]);
+    let k = bf(&g, 0, "Black Knight");
+    change(&mut g, k, 'B', 'R');
+    assert_eq!(g.name(k), "Black Knight");
+    assert_eq!(g.colors_of(k), B);
+    change(&mut g, k, 'W', 'R');
+    assert_eq!(g.name(k), "Black Knight");
+    let t = g.tgt(k);
+    announce(&mut g, 0, "Swords to Plowshares");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    assert!(g.has_option(t), "protection from red, not from white: {}", opts(&g));
+    g.choose(t);
+    until_priority(&mut g, &[]);
+    announce(&mut g, 0, "Lightning Bolt");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    assert!(!g.has_option(t), "{}", opts(&g));
+}
+
+#[test]
+fn a_nonblack_filter_changes() {
+    // Terror on the stack made "nonwhite": it has no such target any more, or
+    // the one it has is legal still.
+    // ruling: 67b62ef1
+    let mut g = texts(&[], &["Savannah Lions", "Grizzly Bears"], &["Terror", "Terror", "Sleight of Mind", "Sleight of Mind"]);
+    let (l, b) = (bf(&g, 1, "Savannah Lions"), bf(&g, 1, "Grizzly Bears"));
+    for c in [l, b] {
+        let t = g.tgt(c);
+        cast(&mut g, 0, "Terror", &[t]);
+        let terror = on_stack(&g, "Terror");
+        change(&mut g, terror, 'B', 'W');
+        resolve(&mut g, &[]);
+    }
+    assert_eq!(g.obj(l).zone, Zone::Battlefield, "an illegal target: white (CR 608.2b)\n{}", log(&g));
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+}
+
+#[test]
+fn a_changed_permanent_spell_keeps_the_change_on_the_battlefield() {
+    // ruling: 374f6dc8
+    let mut g = texts(&["Swamp"], &["Grizzly Bears"], &["Bad Moon", "Sleight of Mind"]);
+    cast(&mut g, 0, "Bad Moon", &[]);
+    let m = on_stack(&g, "Bad Moon");
+    change(&mut g, m, 'B', 'G');
+    resolve(&mut g, &[]);
+    let b = bf(&g, 1, "Grizzly Bears");
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3), "green creatures get +1/+1\n{}", log(&g));
+}
+
+#[test]
+fn the_text_of_a_static_ability_changes_what_it_affects_at_once() {
+    let mut g = texts(&["Crusade", "Savannah Lions"], &["Grizzly Bears"], &["Sleight of Mind", "Sleight of Mind"]);
+    let (c, l, b) = (bf(&g, 0, "Crusade"), bf(&g, 0, "Savannah Lions"), bf(&g, 1, "Grizzly Bears"));
+    assert_eq!((g.power(l), g.power(b)), (3, 2));
+    change(&mut g, c, 'W', 'G');
+    assert_eq!((g.power(l), g.power(b)), (2, 3));
+    // Each in timestamp order (CR 613.7): green is what it says now.
+    change(&mut g, c, 'G', 'W');
+    assert_eq!((g.power(l), g.power(b)), (3, 2));
+}
+
+#[test]
+fn only_printed_and_copied_text_changes() {
+    // ruling: 873bc15c
+    // Evil Presence makes the land a Swamp: that isn't its text. And Goblin
+    // King gives mountainwalk: the Goblin's text has none.
+    let mut g = texts(&["Mons's Goblin Raiders", "Goblin King"], &["Forest"], &["Evil Presence", "Magical Hack", "Magical Hack", "Magical Hack", "Magical Hack"]);
+    let f = bf(&g, 1, "Forest");
+    let t = g.tgt(f);
+    cast(&mut g, 0, "Evil Presence", &[t]);
+    resolve(&mut g, &[]);
+    change(&mut g, f, 'S', 'I');
+    assert!(is_type(&g, f, "Swamp") && !is_type(&g, f, "Island"), "{}", log(&g));
+    // Its printed Forest changed, unseen while it's a Swamp.
+    change(&mut g, f, 'F', 'P');
+    assert!(is_type(&g, f, "Swamp") && !is_type(&g, f, "Plains"));
+    g.move_to(bf(&g, 0, "Evil Presence"), Zone::Graveyard);
+    assert!(is_type(&g, f, "Plains") && !is_type(&g, f, "Swamp") && !is_type(&g, f, "Forest"));
+    let (r, k) = (bf(&g, 0, "Mons's Goblin Raiders"), bf(&g, 0, "Goblin King"));
+    change(&mut g, r, 'M', 'F');
+    assert!(g.has_kw(r, Kw::Mountainwalk) && !g.has_kw(r, Kw::Forestwalk));
+    change(&mut g, k, 'M', 'F');
+    assert!(!g.has_kw(r, Kw::Mountainwalk) && g.has_kw(r, Kw::Forestwalk));
+}
+
+#[test]
+fn evil_presence_hacked_changes_the_land_it_enchants() {
+    let mut g = texts(&[], &["Forest"], &["Evil Presence", "Magical Hack"]);
+    let f = bf(&g, 1, "Forest");
+    let t = g.tgt(f);
+    cast(&mut g, 0, "Evil Presence", &[t]);
+    resolve(&mut g, &[]);
+    let e = bf(&g, 0, "Evil Presence");
+    change(&mut g, e, 'S', 'P');
+    assert!(is_type(&g, f, "Plains") && !is_type(&g, f, "Swamp") && !is_type(&g, f, "Forest"));
+}
+
+#[test]
+fn a_changed_object_that_moves_has_its_printed_text_again() {
+    let mut g = texts(&["Bog Wraith"], &[], &["Magical Hack"]);
+    let w = bf(&g, 0, "Bog Wraith");
+    change(&mut g, w, 'S', 'F');
+    g.move_to(w, Zone::Hand);
+    g.move_to(w, Zone::Battlefield);
+    assert!(g.has_kw(w, Kw::Swampwalk) && !g.has_kw(w, Kw::Forestwalk), "a new object (CR 400.7)");
+}
+
+#[test]
+fn cr_707_2_a_copy_has_the_printed_text_and_a_changed_copy_changes_with_it() {
+    // ruling: 58f54843
+    let mut g = texts(&["Bog Wraith", "Shanodin Dryads"], &[], &["Magical Hack", "Magical Hack", "Vesuvan Doppelganger"]);
+    let (w, dry) = (bf(&g, 0, "Bog Wraith"), bf(&g, 0, "Shanodin Dryads"));
+    change(&mut g, w, 'S', 'F');
+    cast(&mut g, 0, "Vesuvan Doppelganger", &[]);
+    let d = on_stack(&g, "Vesuvan Doppelganger");
+    resolve(&mut g, &[Choice::Card(w)]);
+    assert!(g.has_kw(d, Kw::Swampwalk) && !g.has_kw(d, Kw::Forestwalk), "the copiable values are the printed ones\n{}", log(&g));
+    // The Doppelganger's own change reaches the text it has after it copies
+    // another creature.
+    change(&mut g, d, 'F', 'M');
+    assert!(g.has_kw(d, Kw::Swampwalk));
+    to_my_upkeep(&mut g);
+    let t = g.tgt(dry);
+    until_priority(&mut g, &[t]);
+    resolve(&mut g, &[Choice::Yes]);
+    assert_eq!(g.name(d), "Shanodin Dryads", "{}", log(&g));
+    assert!(g.has_kw(d, Kw::Mountainwalk) && !g.has_kw(d, Kw::Forestwalk), "{}", log(&g));
+    assert!(g.has_kw(dry, Kw::Forestwalk));
+}
+
+#[test]
+fn fork_does_not_copy_a_text_change() {
+    // ruling: 47de86df
+    let mut g = texts(&[], &["Black Knight", "Savannah Lions"], &["Terror", "Sleight of Mind", "Fork"]);
+    let (k, l) = (bf(&g, 1, "Black Knight"), bf(&g, 1, "Savannah Lions"));
+    let t = g.tgt(l);
+    cast(&mut g, 0, "Terror", &[t]);
+    let terror = on_stack(&g, "Terror");
+    change(&mut g, terror, 'B', 'W');
+    let t = g.tgt(terror);
+    cast(&mut g, 0, "Fork", &[t]);
+    // The copy destroys nonblack creatures: the Lions and never the Knight.
+    let offers_knight = std::cell::Cell::new(false);
+    for _ in 0..100 {
+        if at_priority(&g) && g.stack().iter().all(|s| !matches!(s.kind, engine::game::StackKind::Spell { card } if g.name(card) == "Fork")) {
+            break;
+        }
+        if g.kind() == Some(DecisionKind::Target) && g.has_option(g.tgt(k)) {
+            offers_knight.set(true);
+        }
+        let c = if at_priority(&g) { Choice::Pass } else { g.pending_decision().unwrap().options[0].choice };
+        g.choose(c);
+    }
+    assert!(!offers_knight.get(), "{}", log(&g));
+    resolve_top(&mut g, &[]);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard, "the copy says nonblack\n{}", log(&g));
+}
+
+#[test]
+fn an_ability_on_the_stack_keeps_the_text_it_had() {
+    // Northern Paladin: "{W}{W}, {T}: Destroy target black permanent." (CR 113.7a)
+    let mut g = texts(&["Northern Paladin"], &["Scathe Zombies", "Grizzly Bears"], &["Sleight of Mind"]);
+    let (p, z, b) = (bf(&g, 0, "Northern Paladin"), bf(&g, 1, "Scathe Zombies"), bf(&g, 1, "Grizzly Bears"));
+    let mut h = g.clone();
+    let t = g.tgt(z);
+    activate(&mut g, p, &[t]);
+    change(&mut g, p, 'B', 'G');
+    resolve(&mut g, &[]);
+    assert_eq!(g.obj(z).zone, Zone::Graveyard, "{}", log(&g));
+    // Changed before, it names green permanents.
+    change(&mut h, p, 'B', 'G');
+    let t = h.tgt(b);
+    activate(&mut h, p, &[t]);
+    resolve(&mut h, &[]);
+    assert_eq!(h.obj(b).zone, Zone::Graveyard, "{}", log(&h));
+}
+
+#[test]
+fn conversion_and_kormus_bell_read_their_changed_text() {
+    let mut g = texts(&["Conversion"], &["Forest", "Mountain"], &["Magical Hack", "Magical Hack"]);
+    let (c, f, m) = (bf(&g, 0, "Conversion"), bf(&g, 1, "Forest"), bf(&g, 1, "Mountain"));
+    assert!(is_type(&g, m, "Plains"));
+    change(&mut g, c, 'M', 'F');
+    assert!(is_type(&g, m, "Mountain") && is_type(&g, f, "Plains"), "All Forests are Plains\n{}", log(&g));
+    change(&mut g, c, 'P', 'S');
+    assert!(is_type(&g, f, "Swamp") && !is_type(&g, f, "Plains"));
+
+    let mut g = texts(&["Kormus Bell"], &["Forest", "Swamp"], &["Magical Hack", "Sleight of Mind"]);
+    let (k, f, s) = (bf(&g, 0, "Kormus Bell"), bf(&g, 1, "Forest"), bf(&g, 1, "Swamp"));
+    assert!(g.is_type(s, types::CREATURE) && g.colors_of(s) == B);
+    change(&mut g, k, 'S', 'F');
+    change(&mut g, k, 'B', 'U');
+    assert!(g.is_type(f, types::CREATURE) && g.colors_of(f) == U && !g.is_type(s, types::CREATURE), "{}", log(&g));
+}
+
+#[test]
+fn cr_613_1c_a_hacked_land_is_what_a_layer_four_effect_reads() {
+    // A Forest hacked into a Mountain: Conversion makes it a Plains.
+    let mut g = texts(&["Conversion"], &["Forest"], &["Magical Hack"]);
+    let f = bf(&g, 1, "Forest");
+    change(&mut g, f, 'F', 'M');
+    assert!(is_type(&g, f, "Plains") && !is_type(&g, f, "Mountain"), "{}", log(&g));
+}
+
+#[test]
+fn gaeas_liege_counts_and_makes_the_changed_type() {
+    let mut g = texts(&["Gaea's Liege", "Island", "Island", "Forest"], &["Mountain"], &["Magical Hack"]);
+    let (l, m) = (bf(&g, 0, "Gaea's Liege"), bf(&g, 1, "Mountain"));
+    assert_eq!(g.power(l), 1);
+    change(&mut g, l, 'F', 'I');
+    assert_eq!(g.power(l), 2);
+    let t = g.tgt(m);
+    activate(&mut g, l, &[t]);
+    resolve(&mut g, &[]);
+    assert!(is_type(&g, m, "Island") && !is_type(&g, m, "Forest"), "{}", log(&g));
+}
+
+#[test]
+fn a_ward_changed_protects_from_the_other_color_and_stays() {
+    let mut g = texts(&["Grizzly Bears"], &[], &["White Ward", "Sleight of Mind", "Purelace", "Lightning Bolt"]);
+    let b = bf(&g, 0, "Grizzly Bears");
+    let t = g.tgt(b);
+    cast(&mut g, 0, "White Ward", &[t]);
+    resolve(&mut g, &[]);
+    let w = bf(&g, 0, "White Ward");
+    change(&mut g, w, 'W', 'R');
+    resolve(&mut g, &[]);
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    announce(&mut g, 0, "Lightning Bolt");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    assert!(!g.has_option(g.tgt(b)), "{}", opts(&g));
+}
+
+#[test]
+fn a_lace_changed_makes_the_other_color() {
+    let mut g = texts(&["Grizzly Bears"], &[], &["Chaoslace", "Sleight of Mind"]);
+    let b = bf(&g, 0, "Grizzly Bears");
+    let t = g.tgt(b);
+    cast(&mut g, 0, "Chaoslace", &[t]);
+    let c = on_stack(&g, "Chaoslace");
+    change(&mut g, c, 'R', 'W');
+    resolve(&mut g, &[]);
+    assert_eq!(g.colors_of(b), W, "{}", log(&g));
+}
+
+#[test]
+fn gloom_changed_taxes_the_other_color() {
+    // "White spells cost {3} more to cast."
+    let mut g = scen().battlefield(0, &["Gloom"]).hand(0, &["Sleight of Mind", "Savannah Lions", "Grizzly Bears"]).pool(0, [1, 1, 0, 0, 1, 0], 0).start();
+    let gl = bf(&g, 0, "Gloom");
+    assert!(!super::cards_alpha_c::can_cast(&g, 0, "Savannah Lions") && super::cards_alpha_c::can_cast(&g, 0, "Grizzly Bears"));
+    change(&mut g, gl, 'W', 'G');
+    assert!(super::cards_alpha_c::can_cast(&g, 0, "Savannah Lions") && !super::cards_alpha_c::can_cast(&g, 0, "Grizzly Bears"), "{}", opts(&g));
+}
+
+#[test]
+fn a_mana_costs_symbols_are_no_words() {
+    let mut g = texts(&["Frozen Shade"], &[], &["Sleight of Mind"]);
+    let s = bf(&g, 0, "Frozen Shade");
+    change(&mut g, s, 'B', 'R');
+    activate(&mut g, s, &[]);
+    assert_eq!(super::cards_alpha_c::pool(&g, 0)[2], 9, "{{B}}, not {{R}}");
+}
+
+#[test]
+fn cyclopean_tomb_hacked_marks_another_type() {
+    // "put a mire counter on target non-Swamp land. That land is a Swamp ..."
+    let mut g = scen()
+        .battlefield(0, &["Cyclopean Tomb"])
+        .battlefield(1, &["Forest", "Swamp"])
+        .hand(0, &["Magical Hack"])
+        .pool(0, RICH, 0)
+        .at(Step::Upkeep, 0)
+        .start();
+    let t = bf(&g, 0, "Cyclopean Tomb");
+    change(&mut g, t, 'S', 'F');
+    let s = bf(&g, 1, "Swamp");
+    let f = g.tgt(bf(&g, 1, "Forest"));
+    assert!(g.has_option(Choice::Ability(t, engine::db::AbilitySlot::Activated(0))), "{}", opts(&g));
+    g.choose(Choice::Ability(t, engine::db::AbilitySlot::Activated(0)));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target) || at_priority(g));
+    if !at_priority(&g) {
+        assert!(!g.has_option(f), "{}", opts(&g));
+        g.choose(g.tgt(s));
+        until_priority(&mut g, &[]);
+    }
+    resolve(&mut g, &[]);
+    assert!(is_type(&g, s, "Forest") && !is_type(&g, s, "Swamp"), "{}", log(&g));
+}
+
+#[test]
+fn cr_609_4a_sunglasses_with_other_colors_each_apply() {
+    // "You may spend white mana as though it were red mana."
+    let start = || scen().battlefield(0, &["Sunglasses of Urza", "Sunglasses of Urza"]).hand(0, &["Sleight of Mind", "Sleight of Mind", "Lightning Bolt", "Savannah Lions"]).pool(0, [0, 2, 1, 0, 0, 0], 0).start();
+    let bolt = |g: &Game| super::cards_alpha_c::can_cast(g, 0, "Lightning Bolt");
+    let mut g = start();
+    let pair: Vec<CardIdx> = g.permanents_of(0).collect();
+    assert!(!bolt(&g));
+    // One says black as though red: the other still white as though red.
+    let mut h = g.clone();
+    change(&mut h, pair[0], 'W', 'B');
+    assert!(bolt(&h), "{}", opts(&h));
+    assert!(!super::cards_alpha_c::can_cast(&h, 0, "Savannah Lions"));
+    cast(&mut h, 0, "Lightning Bolt", &[player(1)]);
+    assert_eq!(super::cards_alpha_c::pool(&h, 0), [0, 1, 0, 0, 0, 0], "either pays; the pool is empty but for the blue\n{}", log(&h));
+    // One says white as though red; the other, by two changes, black as though
+    // white: the black mana is white for the first (609.4a).
+    change(&mut g, pair[1], 'R', 'W');
+    assert!(!bolt(&g));
+    change(&mut g, pair[1], 'W', 'B');
+    // ("black as though black": both its words were white by then.)
+    assert!(!bolt(&g) && !super::cards_alpha_c::can_cast(&g, 0, "Savannah Lions"), "{}", opts(&g));
+    let mut g = scen().battlefield(0, &["Sunglasses of Urza", "Sunglasses of Urza"]).hand(0, &["Sleight of Mind", "Sleight of Mind", "Lightning Bolt", "Savannah Lions"]).pool(0, [0, 2, 1, 0, 0, 0], 0).start();
+    let pair: Vec<CardIdx> = g.permanents_of(0).collect();
+    change(&mut g, pair[1], 'W', 'B');
+    change(&mut g, pair[1], 'R', 'W');
+    assert!(super::cards_alpha_c::can_cast(&g, 0, "Savannah Lions") && bolt(&g), "{}", opts(&g));
+}
+
+#[test]
+fn every_kind_of_word_a_spell_or_permanent_reads_changes() {
+    // Sea Serpent: "can't attack unless defending player controls an Island.
+    // When you control no Islands, sacrifice this creature."
+    let mut g = texts(&["Sea Serpent", "Island", "Forest"], &["Forest"], &["Magical Hack"]);
+    let s = bf(&g, 0, "Sea Serpent");
+    change(&mut g, s, 'I', 'F');
+    g.move_to(bf(&g, 0, "Island"), Zone::Graveyard);
+    resolve(&mut g, &[]);
+    assert_eq!(on_bf(&g, 0, "Sea Serpent"), 1, "a Forest is there\n{}", log(&g));
+    pass_to(&mut g, |g| g.kind() == Some(DecisionKind::DeclareAttackers) || g.turn().active == 1);
+    assert_eq!(g.turn().active, 0, "it may attack: the defending player controls a Forest\n{}", log(&g));
+    // Tsunami: "Destroy all Islands."
+    let mut g = texts(&["Island"], &["Plains"], &["Tsunami", "Magical Hack"]);
+    cast(&mut g, 0, "Tsunami", &[]);
+    let t = on_stack(&g, "Tsunami");
+    change(&mut g, t, 'I', 'P');
+    resolve(&mut g, &[]);
+    assert_eq!((on_bf(&g, 0, "Island"), on_bf(&g, 1, "Plains")), (1, 0));
+    // Iron Star: "Whenever a player casts a red spell, you may pay {1}. If you
+    // do, you gain 1 life."
+    let mut g = texts(&["Iron Star"], &[], &["Sleight of Mind", "Savannah Lions", "Lightning Bolt"]);
+    let i = bf(&g, 0, "Iron Star");
+    change(&mut g, i, 'R', 'W');
+    cast(&mut g, 0, "Savannah Lions", &[]);
+    assert_eq!(g.stack().len(), 2, "{}", log(&g));
+    resolve(&mut g, &[Choice::Yes]);
+    assert_eq!(life(&g)[0], 21);
+    cast(&mut g, 0, "Lightning Bolt", &[player(1)]);
+    assert_eq!(g.stack().len(), 1);
+    // Nightmare: "Nightmare's power and toughness are each equal to the number
+    // of Swamps you control."
+    let mut g = texts(&["Nightmare", "Swamp", "Forest", "Forest"], &[], &["Magical Hack"]);
+    let n = bf(&g, 0, "Nightmare");
+    assert_eq!(g.pt(n), (1, 1));
+    change(&mut g, n, 'S', 'F');
+    assert_eq!(g.pt(n), (2, 2));
+}

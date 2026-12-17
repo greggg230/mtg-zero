@@ -63,14 +63,16 @@ def export_ir(pool: str | Sequence[str], out: Path, name: str | None = None) -> 
     if name is not None and len(pools) > 1:
         raise ValueError("export-ir: --name names one pool's files")
     printings = {p: ir.pool_printings(p) for p in pools}
+    texts = {p: ir.changed_texts(p, printings[p]) for p in pools}
     schema = None
     if len(pools) > 1:
         both = [pr[n] for p in pools for pr in [printings[p]] for n in sorted(pr)]
+        both += [x for p in pools for _, _, x in texts[p] if x is not None]
         schema = ir.build_schema(both)
     out.mkdir(parents=True, exist_ok=True)
     docs = []
     for i, p in enumerate(pools):
-        doc, sch = ir.build_document(p, printings[p], schema)
+        doc, sch = ir.build_document(p, printings[p], schema, texts[p])
         stem = name or POOL_FILE_NAMES.get(p, p)
         ir_path = out / f"{stem}.ir.json"
         text = ir.dumps(doc)
@@ -110,6 +112,10 @@ def roundtrip(pools: Sequence[str]) -> list[str]:
         bad = sorted(n for n in printings if not ir.strict_equal(printings[n], back[n]))
         if bad:
             problems.append(f"{pool}: {len(bad)} printings differ after decode: {bad[:5]}")
+        dec = ir.Decoder(schema)
+        for (name, words, p), t in zip(ir.changed_texts(pool, printings), json.loads(text).get("texts", ()), strict=True):
+            if p is not None and not ir.strict_equal(p, dec.decode_printing(t["printing"])):
+                problems.append(f"{pool}: {name} with {words} differs after decode")
         again, _ = ir.build_document(pool, back, schema)
         if ir.dumps(again) != text:
             problems.append(f"{pool}: re-encoding the decoded printings is not a fixpoint")

@@ -250,6 +250,10 @@ pub enum Mod {
     /// end of turn (CR 613.1b); as the effect ends, control returns
     /// (`Game::end_turn_effects`; EoE lane D). No characteristic changes.
     ControlFrom(u8),
+    /// "Change the text of <it> by replacing all instances of one color word
+    /// [`lands`: basic land type] with another" (CR 612, 613.1c: layer 3;
+    /// `text_change.rs`): the words' indices. Only an effect's.
+    TextWords { lands: bool, from: u8, to: u8 },
     /// Combat damage that would be dealt to it and dealt by it is prevented
     /// (CR 615.1a): Maze of Ith's "prevent all combat damage that would be
     /// dealt to and dealt by that creature this turn" on one object
@@ -1925,6 +1929,9 @@ pub struct CardDef {
     /// definition, which is what the card is outside the battlefield and
     /// the stack (CR 712.8a, 715.4) and which gives its identity.
     pub front: Option<DefId>,
+    /// On the definition of a changed text (CR 612; `text_change.rs`): the
+    /// card's definition.
+    pub text_of: Option<DefId>,
     /// The mana value of a nonmodal back face: its front face's (CR 712.8e,
     /// 202.3b); it has no mana cost of its own.
     pub front_mv: Option<u8>,
@@ -2300,7 +2307,7 @@ impl CardDef {
     /// itself.
     #[inline]
     pub fn card_def(&self, me: DefId) -> DefId {
-        self.front.unwrap_or(me)
+        self.front.or(self.text_of).unwrap_or(me)
     }
     /// The face the card may be cast or played with instead of its front: a
     /// split card's right half (CR 709.3), a modal double-faced card's back
@@ -2332,9 +2339,9 @@ pub struct CardDb {
     /// Card definitions, then token definitions from `token_base` on.
     pub(crate) defs: Vec<CardDef>,
     token_base: DefId,
-    by_name: BTreeMap<String, DefId>,
-    unsupported: BTreeMap<String, Vec<String>>,
-    subtypes: Vec<String>,
+    pub(crate) by_name: BTreeMap<String, DefId>,
+    pub(crate) unsupported: BTreeMap<String, Vec<String>>,
+    pub(crate) subtypes: Vec<String>,
     /// The subtypes copy exceptions name, in order: bit k of a copy's
     /// `Except::subtypes` is the k-th (at most 64, `Lowerer::exc_subtype`).
     pub(crate) exc_subtypes: Vec<u16>,
@@ -2438,6 +2445,8 @@ pub struct CardDb {
     /// its definition, its trigger slot; `alpha_f::exc_trigger`, ENGINE.md
     /// 290.6).
     pub(crate) exc_trigger: Option<(DefId, u8)>,
+    /// The definitions of changed texts (CR 612; ENGINE.md 290.6).
+    pub(crate) texts: crate::text_change::TextDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2537,6 +2546,12 @@ impl CardDb {
     /// Lower every card; supported ones become definitions, the others are
     /// recorded with every feature that blocks them.
     pub fn from_cards(cards: &[card_ir::Card]) -> CardDb {
+        CardDb::from_cards_and_texts(cards, &[])
+    }
+
+    /// [`from_cards`](Self::from_cards) with the cards' changed texts (CR 612;
+    /// `text_change.rs`): without them a text-changing card is refused.
+    pub fn from_cards_and_texts(cards: &[card_ir::Card], texts: &[card_ir::CardText]) -> CardDb {
         let mut db = CardDb::default();
         let mut tokens: Vec<CardDef> = Vec::new();
         // The faces of each supported card (its back face, its Adventure).
@@ -2574,6 +2589,8 @@ impl CardDb {
                 }
             }
         }
+        let faced: Vec<DefId> = faces.iter().map(|f| f.0).collect();
+        let changed_texts = crate::text_change::lower(&mut db, texts, &mut tokens, &faced);
         db.equipment = db.subtype_id("Equipment");
         // (Placed with the faces, below: after every card and token.)
         db.finality = db.subtype_id("counter:finality").map(Counter::Named);
@@ -2665,6 +2682,9 @@ impl CardDb {
         // ("Except it has this ability": EoE W6; before the Mountain variants,
         // which then cover the made definitions too.)
         let kept = crate::eoe_w6::add_kept_ability_defs(&mut db.defs);
+        // (Before a land's abilities once its type is set, which then cover the
+        // changed texts too.)
+        db.add_changed_texts(changed_texts);
         crate::companion::check_table(&db);
         db.spend_kinds = crate::eoe_w2::spend_kinds(&db.defs);
         db.eldrazi = db.subtype_id("Eldrazi");
@@ -2773,7 +2793,7 @@ impl CardDb {
     }
 
     pub fn from_document(doc: &card_ir::Document) -> CardDb {
-        CardDb::from_cards(&doc.cards)
+        CardDb::from_cards_and_texts(&doc.cards, &doc.texts)
     }
 
     /// Make the database `'static` (it is shared by every game and clone).

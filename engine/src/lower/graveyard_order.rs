@@ -629,6 +629,7 @@ fn alpha_f(x: &crate::alpha_f::AF) -> Option<&Filter> {
     match x {
         E::BecomesColor { .. } => None,
         E::BecomeCopyKeepingColor { .. } => None,
+        E::ChangeText { .. } => None,
         E::PutCounterFromThis { .. } => None,
         E::RemoveCountersPutWithThis { .. } => None,
     }

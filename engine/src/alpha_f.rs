@@ -23,6 +23,12 @@ pub enum AF {
     /// doesn't copy its colour (it keeps its own, CR 707.9c) and it has "this
     /// ability" (707.9a: the table's `CardDb::exc_trigger`). No duration.
     BecomeCopyKeepingColor { tgt: u8 },
+    /// "Change the text of <each legal target of `tgt`, a spell or permanent>
+    /// by replacing all instances of one color word (`lands`: basic land type)
+    /// with another" (CR 612): the source's controller chooses both words as it
+    /// resolves, the second another than the first; no duration
+    /// (`text_change.rs`).
+    ChangeText { tgt: u8, lands: bool },
     /// Put a counter on each legal target of `tgt` (CR 122.6) and record that
     /// it was put there with the source (`Mark::CounterPutWith`).
     PutCounterFromThis { tgt: u8, counter: Counter },
@@ -36,14 +42,22 @@ impl AF {
     /// Does the op read its triggered ability's event?
     pub fn uses_event(&self) -> bool {
         match self {
-            AF::BecomesColor { .. } | AF::BecomeCopyKeepingColor { .. } | AF::PutCounterFromThis { .. } | AF::RemoveCountersPutWithThis { .. } => false,
+            AF::BecomesColor { .. }
+            | AF::ChangeText { .. }
+            | AF::BecomeCopyKeepingColor { .. }
+            | AF::PutCounterFromThis { .. }
+            | AF::RemoveCountersPutWithThis { .. } => false,
         }
     }
 
     /// The forward jump target of a control-flow op.
     pub fn jump_target(&mut self) -> Option<&mut u16> {
         match self {
-            AF::BecomesColor { .. } | AF::BecomeCopyKeepingColor { .. } | AF::PutCounterFromThis { .. } | AF::RemoveCountersPutWithThis { .. } => None,
+            AF::BecomesColor { .. }
+            | AF::ChangeText { .. }
+            | AF::BecomeCopyKeepingColor { .. }
+            | AF::PutCounterFromThis { .. }
+            | AF::RemoveCountersPutWithThis { .. } => None,
         }
     }
 }
@@ -82,6 +96,24 @@ impl Game {
                 self.day_night_any_time();
                 Flow::Next
             }
+            AF::ChangeText { tgt, lands } => match self.answer.take() {
+                Some(Choice::Number(n)) => {
+                    for c in self.spells_and_permanents(f, *tgt) {
+                        self.change_text(c, *lands, n / 5, n % 5, f.controller);
+                    }
+                    Flow::Next
+                }
+                Some(other) => unreachable!("two words, not {other:?}"),
+                None => {
+                    // (One answer: five times the word replaced and the other.)
+                    let opts = (0..25u8)
+                        .filter(|n| n / 5 != n % 5)
+                        .map(|n| Opt { action: crate::decision::act::NUMBER + n as u16, choice: Choice::Number(n) })
+                        .collect();
+                    self.ask(crate::flow::Task::Run(f.clone()), f.controller, DecisionKind::ChooseColor, opts);
+                    Flow::Suspend
+                }
+            },
             AF::PutCounterFromThis { tgt, counter } => {
                 for c in self.objs_on(f, &crate::program::On::Target(*tgt)) {
                     self.add_counters(c, *counter, 1);
