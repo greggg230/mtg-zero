@@ -99,6 +99,9 @@ pub(crate) enum Task {
     Resolve,
     Run(Frame),
     FinishResolve { id: u32 },
+    /// The effects controlling a player while stack item `item` resolves end
+    /// (CR 724.2; `command.rs`, ENGINE.md 290.6).
+    ControlEnds { item: u32 },
     // activated abilities (CR 602, 605)
     ActPay { id: u32 },
     /// (`early`: `Game::pay_costs`' picks once its taps, counter, crew and
@@ -336,7 +339,7 @@ impl Game {
             c.refresh_pending();
             assert_eq!(c.pending, self.pending, "a forced look at a top card changed the pending decision");
         }
-        if self.turn_controller.is_some() {
+        if self.any_control() {
             self.sync_controller_view(); // CR 722.3 (ENGINE.md 99.14)
         }
         self.canon_hand_knowledge();
@@ -558,6 +561,7 @@ impl Game {
             Task::Resolve => self.resolve_top(),
             Task::Run(f) => self.run_frame(f),
             Task::FinishResolve { id } => self.finish_resolve(id),
+            Task::ControlEnds { item } => self.control_ends(item),
             Task::ActPay { id } => self.act_pay(id),
             Task::PayCosts { id, picked, early, order: None } => self.pay_costs(id, picked, early),
             Task::PayCosts { id, picked, order: Some(o), .. } => self.pay_order(id, picked, o),

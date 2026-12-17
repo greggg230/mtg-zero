@@ -33,6 +33,10 @@ pub enum Until {
     WhileOnBattlefield(ObjRef),
     /// "Until end of combat" (CR 511.3: it ends as the combat phase does).
     EndOfCombat,
+    /// "For as long as it has a <counter> counter on it" (CR 611.2b;
+    /// Cyclopean Tomb): the affected object's; ends as the last one goes
+    /// (`Game::remove_counters`), never starts without one.
+    WhileCounter(Counter),
     /// The lowered form of "for as long as <the source> remains on the
     /// battlefield" (The Wondrous Wasp): an op makes it
     /// `WhileOnBattlefield(source)` as it resolves (`Game::until_for`); an
@@ -445,7 +449,9 @@ impl Game {
         // Painter's Servant (layer 5): every card, spell and permanent (not
         // an emblem) is the chosen colour too.
         let painted = if !self.marks.is_empty() && self.objs[c.i()].zone != Zone::Command { self.painted() } else { 0 };
-        if self.effects.is_empty() || self.objs[c.i()].zone != Zone::Battlefield {
+        // (A spell's colours change too: "target spell or permanent becomes
+        // red", CR 105.3, ENGINE.md 290.6.)
+        if self.effects.is_empty() || !matches!(self.objs[c.i()].zone, Zone::Battlefield | Zone::Stack) {
             return base | painted;
         }
         let r = self.obj_ref(c);
@@ -978,11 +984,23 @@ impl Game {
         self.counters[i].2 -= m;
         if self.counters[i].2 == 0 {
             self.counters.remove(i);
+            self.end_counter_effects(c, k);
         }
         if m > 0 {
             self.hist_counters(c, k, -(m as i64));
         }
         m
+    }
+
+    /// The last counter of kind `k` left `c`: the effects that last "for as
+    /// long as it has" one end (CR 611.2b).
+    fn end_counter_effects(&mut self, c: CardIdx, k: Counter) {
+        let on = Affected::Obj(self.obj_ref(c));
+        let n = self.effects.len();
+        self.effects.retain(|e| e.until != Until::WhileCounter(k) || e.on != on);
+        if self.effects.len() != n {
+            self.effects_changed();
+        }
     }
 
     // ---- maintenance --------------------------------------------------------
@@ -1005,6 +1023,14 @@ impl Game {
             // (Effects "for as long as" it remains on the battlefield end
             // as it leaves, CR 611.2b.)
             let left = from == Zone::Battlefield;
+            // (What changed a permanent spell's characteristics goes on
+            // applying to the permanent it becomes: CR 400.7a.)
+            if from == Zone::Stack && to == Zone::Battlefield {
+                let new = self.obj_ref(c);
+                for e in self.effects.iter_mut().filter(|e| e.on == Affected::Obj(old)) {
+                    e.on = Affected::Obj(new);
+                }
+            }
             self.effects.retain(|e| e.on != Affected::Obj(old) && !(left && e.until == Until::WhileOnBattlefield(old)));
             self.effects_changed();
         }

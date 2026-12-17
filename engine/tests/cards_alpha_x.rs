@@ -3,6 +3,7 @@
 
 use super::cards_alpha_c::*;
 use super::cards_alpha_e as band;
+use super::cards_alpha_f::{change, on_stack, is_type, resolve_top, texts, RICH};
 use engine::db::Counter;
 use engine::{CardIdx, Choice, DecisionKind, Game, Step, Zone};
 
@@ -405,4 +406,129 @@ fn sirens_call_destroys_what_island_sanctuary_stopped() {
     }
     to_turn_of(&mut g, 0);
     assert_eq!((on_bf(&g, 1, "Hill Giant"), on_bf(&g, 1, "Scryb Sprites"), life(&g)[0]), (0, 1, 19), "{}", log(&g));
+}
+
+// ---- colours and words (lane F) with the Circles, Sanctuary, Siren's Call -------
+
+/// A Circle's source is of its colour as the damage is dealt (CR 609.7b): a
+/// Lightning Bolt made white after Circle of Protection: Red chose it is dealt,
+/// and Circle of Protection: White is offered the white one, not the red.
+#[test]
+fn a_circle_reads_the_color_a_lace_gave_a_spell() {
+    for (circle, lace_first, want) in [
+        ("Circle of Protection: Red", false, 17),
+        ("Circle of Protection: White", true, 20),
+    ] {
+        let mut g = scen()
+            .hand(0, &["Lightning Bolt", "Purelace"])
+            .pool(0, RICH, 0)
+            .battlefield(1, &[circle, "Plains"])
+            .start();
+        let c = bf(&g, 1, circle);
+        cast(&mut g, 0, "Lightning Bolt", &[player(1)]);
+        let bolt = on_stack(&g, "Lightning Bolt");
+        let t = g.tgt(bolt);
+        if lace_first {
+            cast(&mut g, 0, "Purelace", &[t]);
+            resolve_top(&mut g, &[]);
+        }
+        if g.turn().priority == 0 {
+            g.pass();
+        }
+        activate(&mut g, c, &[]);
+        resolve_top(&mut g, &[t]);
+        if !lace_first {
+            if g.turn().priority == 1 {
+                g.pass();
+            }
+            assert!(!g.stack().is_empty(), "{}", log(&g));
+            cast(&mut g, 0, "Purelace", &[t]);
+        }
+        resolve(&mut g, &[]);
+        assert_eq!(life(&g)[1], want, "{circle}\n{}", log(&g));
+    }
+}
+
+/// Sleight of Mind on a Circle: it protects from the new colour.
+#[test]
+fn a_changed_circle_protects_from_the_other_color() {
+    let mut g = texts(&["Circle of Protection: Red", "Hill Giant", "Phantom Monster"], &[], &["Sleight of Mind"]);
+    let c = bf(&g, 0, "Circle of Protection: Red");
+    change(&mut g, c, 'R', 'U');
+    activate(&mut g, c, &[]);
+    pass_to(&mut g, |g| g.kind() == Some(DecisionKind::ChoosePermanent));
+    let (red, blue) = (g.tgt(bf(&g, 0, "Hill Giant")), g.tgt(bf(&g, 0, "Phantom Monster")));
+    assert!(g.has_option(blue) && !g.has_option(red), "{}", opts(&g));
+}
+
+/// Siren's Call says "creatures the active player controls": the active
+/// player's Fork makes a copy that is about the same creatures.
+#[test]
+fn the_active_players_copy_of_sirens_call_is_about_their_creatures() {
+    let mut g = scen()
+        .battlefield(0, &["Hill Giant", "Wall of Wood"])
+        .battlefield(1, &["Gray Ogre", "Island"])
+        .hand(0, &["Fork"])
+        .hand(1, &["Siren's Call"])
+        .pool(0, RICH, 0)
+        .battlefield(0, &["Mountain", "Mountain"])
+        .at(Step::Upkeep, 0)
+        .start();
+    let h = bf(&g, 0, "Hill Giant");
+    while g.turn().priority != 1 {
+        g.pass();
+    }
+    cast(&mut g, 1, "Siren's Call", &[]);
+    if g.turn().priority == 1 {
+        g.pass();
+    }
+    let t = g.tgt(on_stack(&g, "Siren's Call"));
+    cast(&mut g, 0, "Fork", &[t]);
+    resolve_top(&mut g, &[]);
+    // The copy only: the original waits.
+    resolve_top(&mut g, &[]);
+    assert_eq!(g.stack().len(), 1, "{}", log(&g));
+    g.set_tapped(h, true);
+    to_turn_of(&mut g, 1);
+    assert_eq!((on_bf(&g, 0, "Hill Giant"), on_bf(&g, 0, "Wall of Wood"), on_bf(&g, 1, "Gray Ogre")), (0, 1, 1), "{}", log(&g));
+}
+
+/// Island Sanctuary's words changed: who may attack is by the walk its text
+/// names (CR 612.1).
+#[test]
+fn a_hacked_island_sanctuary_lets_swampwalkers_attack() {
+    let mut g = scen()
+        .battlefield(0, &["Island Sanctuary"])
+        .hand(0, &["Magical Hack"])
+        .pool(0, RICH, 0)
+        .battlefield(1, &["Bog Wraith", "Grizzly Bears", "Lord of Atlantis", "Merfolk of the Pearl Trident"])
+        .start();
+    let s = bf(&g, 0, "Island Sanctuary");
+    change(&mut g, s, 'I', 'S');
+    to_turn_of(&mut g, 1);
+    to_turn_of(&mut g, 0);
+    pass_to(&mut g, |g| g.has_option(Choice::Card(s)));
+    g.choose(Choice::Card(s));
+    pass_to(&mut g, |g| g.kind() == Some(DecisionKind::DeclareAttackers) && g.turn().active == 1);
+    let can = ["Bog Wraith", "Grizzly Bears", "Merfolk of the Pearl Trident"].map(|n| g.has_option(Choice::Card(bf(&g, 1, n))));
+    assert_eq!(can, [true, false, false], "{}", opts(&g));
+}
+
+/// A hacked Conversion ("all Islands are Plains") and an Aura's land type.
+#[test]
+fn a_hacked_conversion_reads_types_with_an_aura() {
+    let mut g = texts(&["Conversion"], &["Forest", "Mountain"], &["Magical Hack", "Phantasmal Terrain"]);
+    let (c, f, m) = (bf(&g, 0, "Conversion"), bf(&g, 1, "Forest"), bf(&g, 1, "Mountain"));
+    change(&mut g, c, 'M', 'I');
+    assert!(is_type(&g, m, "Mountain"), "no Mountains any more in the text");
+    // The Forest becomes an Island by a later Aura, which Conversion depends on
+    // (CR 613.8a): it is a Plains.
+    let t = g.tgt(f);
+    cast(&mut g, 0, "Phantasmal Terrain", &[t]);
+    g.drive_until(|g| g.kind() != Some(DecisionKind::Priority));
+    let island = g.pending_decision().unwrap().options[1].choice;
+    g.choose(island);
+    resolve(&mut g, &[]);
+    let kinds: Vec<&str> = ["Plains", "Island", "Swamp", "Mountain", "Forest"].into_iter().filter(|t| is_type(&g, f, t)).collect();
+    assert_eq!(kinds, ["Plains"], "{}", log(&g));
 }

@@ -279,7 +279,7 @@ fn mod_change(m: &Mod) -> u8 {
         Mod::ExileIfDies | Mod::ExileIfLeaves => DEST,
         // (Losing all abilities loses static abilities too; a change of
         // control changes what "you control" reads.)
-        Mod::LoseAllAbilities | Mod::ControlFrom(_) => ALL,
+        Mod::LoseAllAbilities | Mod::ControlFrom(_) | Mod::TextWords { .. } => ALL,
         Mod::CantBlock
         | Mod::CantBeBlocked
         | Mod::MustAttack
@@ -768,6 +768,12 @@ impl Game {
         for e in &self.effects {
             if let crate::layers::Until::WhileOnBattlefield(r) = e.until {
                 if leaving(r.idx) {
+                    out.0 |= mod_change(&e.m);
+                }
+            }
+            // ("For as long as it has a <counter> counter", CR 611.2b.)
+            if let (crate::layers::Until::WhileCounter(_), crate::layers::Affected::Obj(r)) = (e.until, &e.on) {
+                if w.counters.contains(&r.idx) {
                     out.0 |= mod_change(&e.m);
                 }
             }

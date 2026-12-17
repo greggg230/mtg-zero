@@ -139,6 +139,9 @@ impl Game {
         let Some(pos) = self.item_index(id) else { return };
         let StackKind::Spell { card: spell } = self.stack[pos].kind else { return };
         let p = self.stack[pos].controller;
+        if self.commanded(p) {
+            return self.commanded_mana(id, p, card, again); // CR 724.7 (ENGINE.md 290.6)
+        }
         if !again && self.answer.is_none() && self.total_mana(spell, &self.stack[pos]).is_zero() {
             // (No step: in the search, whether the payment can be completed as it is - castability's question,
             // `feed_castable`, for a spell of no mana: an escape of X = 0.)
@@ -266,7 +269,7 @@ impl Game {
     }
 
     /// The total cost of spell `id` locked in (CR 601.2f), as its first mana ability is activated.
-    fn lock_cast_cost(&mut self, id: u32) {
+    pub(crate) fn lock_cast_cost(&mut self, id: u32) {
         if self.locked_cost(id).is_none() {
             let pos = self.item_index(id).expect("the spell being cast");
             let StackKind::Spell { card } = self.stack[pos].kind else { unreachable!("a spell") };
@@ -278,7 +281,7 @@ impl Game {
     /// Activate source `slot` of `c` in spell `id`'s 601.2g step: its total cost locked first (601.2f), the step asked
     /// again after the ability's choices and costs (no state-based actions, no triggered ability put on the stack: no
     /// player receives priority while a spell is cast, CR 601.2, 117.5).
-    fn cast_mana_run(&mut self, id: u32, p: PlayerId, c: CardIdx, slot: AbilitySlot, after: u32, sac: Option<CardIdx>) {
+    pub(crate) fn cast_mana_run(&mut self, id: u32, p: PlayerId, c: CardIdx, slot: AbilitySlot, after: u32, sac: Option<CardIdx>) {
         self.lock_cast_cost(id);
         // (In the payment search: an ability that removes its own permanent when the spell's cost sacrifices
         // permanents and, without this one, has too few - a dead end before any of the ability's own cost is chosen,
@@ -601,6 +604,9 @@ impl Game {
         let Some(pos) = self.item_index(id) else { return Vec::new() };
         let StackKind::Spell { card: spell } = self.stack[pos].kind else { return Vec::new() };
         let p = self.stack[pos].controller;
+        if self.commanded(p) {
+            return self.commanded_lands(p).into_iter().find(|(x, _)| *x == c).map(|(_, v)| v.into_iter().map(|s| s.0).collect()).unwrap_or_default();
+        }
         self.cast_mana_sources(id, p, spell, false).into_iter().find(|(x, _)| *x == c).map(|(_, v)| v).unwrap_or_default()
     }
 

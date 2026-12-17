@@ -318,7 +318,7 @@ impl Game {
         // same time is on the battlefield as its entry's events are matched,
         // `enters_together`.)
         let w6_doubling = ev.kind == EventKind::Enters && self.w6.seen & crate::eoe_w6::SEEN_W6_TRIGGERS != 0;
-        if obs.is_empty() && self.temp_triggers.is_empty() && !self.w3.granted {
+        if obs.is_empty() && self.temp_triggers.is_empty() && !self.w3.granted && self.db.exc_trigger.is_none() {
             return;
         }
         // ("That player" of an event with a spell or ability is its
@@ -420,8 +420,9 @@ impl Game {
         // Triggered abilities effects gave permanents ("<it> gains
         // '<triggered ability>'"; EoE W3, ENGINE.md 99.13): the permanent's
         // own (CR 113.7).
-        if self.w3.granted {
-            for (r, def, slot, controller) in self.granted_observers(&ev) {
+        // (And those a copy effect's exception gave it, CR 707.9a.)
+        if self.w3.granted || self.db.exc_trigger.is_some() {
+            for (r, def, slot, controller) in self.granted_observers(&ev).into_iter().chain(self.exception_observers()) {
                 let t = &self.db.def(def).triggers[slot as usize];
                 let o = Observer { r, def, controller, spell: false, gy: false };
                 if t.event != ev.kind || copied && !has_or_copy(&t.pred) {
@@ -901,10 +902,10 @@ impl Game {
             W::EndOfCombat => step == crate::game::Step::EndCombat,
             // (Checked only as a step begins: one created during its
             // controller's upkeep waits for their next one.)
-            W::YourNextUpkeep => step == crate::game::Step::Upkeep && ap == d.controller,
+            W::YourNextUpkeep | W::EachOfYourUpkeeps => step == crate::game::Step::Upkeep && ap == d.controller,
         };
-        let (now, later): (Vec<_>, Vec<_>) = self.delayed.iter().copied().partition(|d| fires(d));
-        self.delayed = later;
+        let now: Vec<_> = self.delayed.iter().copied().filter(|d| fires(d)).collect();
+        self.delayed.retain(|d| !fires(d) || d.when == W::EachOfYourUpkeeps);
         for d in now {
             self.waiting.push(PendingTrigger {
                 controller: d.controller,

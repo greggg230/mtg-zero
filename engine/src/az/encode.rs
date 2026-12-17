@@ -2723,7 +2723,7 @@ impl Game {
                 o[g6::PHASED_INDIRECT] = squash(self.w3.indirect.iter().filter(ctl).count() as f32 / 4.0);
             }
             o[g6::NEXT_TURN_CONTROLLED] = self.next_turn_controller(p).is_some_and(|q| q != p) as u8 as f32;
-            o[g6::CONTROLLED] = (t.active == p && self.turn_controller().is_some_and(|q| q != p)) as u8 as f32;
+            o[g6::CONTROLLED] = self.controlled_by(p).is_some() as u8 as f32;
             // ENGINE.md 100.5.1.
             o[g6::LANDS_ENTERED] = squash(self.lands_entered_this_turn(p) as f32 / 4.0);
             o[g6::TOKENS_CREATED] = (self.w6.tokens_turn[p as usize] == t.number as u16) as u8 as f32;

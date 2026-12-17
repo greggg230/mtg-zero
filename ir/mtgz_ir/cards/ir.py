@@ -47,7 +47,7 @@ import pkgutil
 import types
 import typing
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 
 IR_VERSION = 1
 IR_FORMAT = "mtg-bot-card-ir"
@@ -1084,12 +1084,41 @@ def pool_printings(pool: str) -> dict:
     return OracleParserCardSource(pool=pool).get_printings()
 
 
-def build_document(pool: str, printings: Mapping | None = None, schema: Schema | None = None) -> tuple[dict, Schema]:
-    """The IR document for ``pool`` and the schema it was encoded with."""
+def changed_texts(pool: str, printings: Mapping) -> list[tuple[str, dict[str, str], Any]]:
+    """The cards of ``pool`` with their words changed (CR 612;
+    ``cards/text_change.py``), when a card of the pool changes text: (card, its
+    word -> word function, the printing the parser reads then, or None where it
+    claims no such text - the consumer must then refuse the text changers)."""
+    from mtgz_ir.cards import text_change
+    from mtgz_ir.cards.parser.source import _load_scryfall_data, build_card_record
+    from mtgz_ir.effects.generic.alpha_f import ChangeTextOfTargetSpellOrPermanent
+
+    if not any(isinstance(p.spell_effect, ChangeTextOfTargetSpellOrPermanent) for p in printings.values()):
+        return []
+    records = {c["name"]: c for c in _load_scryfall_data(pool)}
+    found = []
+    for name in sorted(printings):
+        for words, changed in text_change.variants(records[name]):
+            built = build_card_record(changed)
+            # (A builder that takes the type line from the name would keep the
+            # printed types: loud, never an unchanged type line.)
+            if built is not None and built.type_line != changed["type_line"]:
+                raise ValueError(f"{name} with {words}: the parser reads {built.type_line!r}, not {changed['type_line']!r}")
+            found.append((name, words, built))
+    return found
+
+
+def build_document(
+    pool: str, printings: Mapping | None = None, schema: Schema | None = None, texts: Sequence | None = None,
+) -> tuple[dict, Schema]:
+    """The IR document for ``pool`` and the schema it was encoded with.
+    ``texts``: :func:`changed_texts`'s (worked out when not given)."""
     if printings is None:
         printings = pool_printings(pool)
+    if texts is None:
+        texts = changed_texts(pool, printings)
     if schema is None:
-        schema = build_schema(printings[n] for n in sorted(printings))
+        schema = build_schema([printings[n] for n in sorted(printings)] + [p for _, _, p in texts if p is not None])
     raw = _oracle_ids(pool)
     enc = Encoder(schema)
     cards = []
@@ -1110,6 +1139,11 @@ def build_document(pool: str, printings: Mapping | None = None, schema: Schema |
         "schema_sha256": schema.sha256(),
         "cards": cards,
     }
+    if texts:
+        doc["texts"] = [
+            {"name": name, "words": words, "printing": None if p is None else enc.encode_printing(p)}
+            for name, words, p in texts
+        ]
     return doc, schema
 
 

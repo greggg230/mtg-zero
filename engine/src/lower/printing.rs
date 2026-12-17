@@ -232,6 +232,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
             enters_as_copy_exiles_card,
             enters_as_copy_add_triggers,
             enters_as_copy_add_keywords,
+            enters_as_copy_keep_color,
             enters_as_copy_max_mv_mana_spent,
             rebound,
             room_halves,
@@ -367,7 +368,6 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         if miracle_cost.is_none() {
             l.deny("CardPrinting.miracle_cost_str(without miracle_cost)", miracle_cost_str);
         }
-        l.deny("CardPrinting.enters_as_copy_add_triggers", enters_as_copy_add_triggers);
         l.deny("CardPrinting.rebound", rebound);
         l.deny("CardPrinting.room_halves", room_halves);
         l.deny("CardPrinting.cast_from_top_of_library_kinds", cast_from_top_of_library_kinds);
@@ -1019,6 +1019,8 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
             add_subtypes: enters_as_copy_add_subtypes,
             exiles_card: *enters_as_copy_exiles_card,
             add_keywords: enters_as_copy_add_keywords,
+            keep_color: *enters_as_copy_keep_color,
+            add_triggers: enters_as_copy_add_triggers,
             max_mv_mana_spent: *enters_as_copy_max_mv_mana_spent,
         },
         ty,
@@ -1035,7 +1037,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         if let Some(k) = l.exc_subtype(cave) {
             exc.add_subtype(k);
         }
-        Some(Box::new(crate::db::EntersAsCopy { filter: Filter::Type(types::LAND), from_graveyard: true, exc, keep_name: false, exile_k: None, tapped: true }))
+        Some(Box::new(crate::db::EntersAsCopy { filter: Filter::Type(types::LAND), from_graveyard: true, exc, keep_name: false, exile_k: None, tapped: true, keep_color: false, gain_k: None }))
     } else {
         enters_as_copy
     };
@@ -1943,6 +1945,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     // Leyline of the Void's replacement and dredge (ENGINE.md 124.3, 270.2).
     let (zone_exile, dredge) = super::lands_b::lower_zone_abilities(l, zone_abilities, ty);
     let mut def = CardDef {
+        text_of: None,
         sns,
         nonbasic_lands_are_mountains: *nonbasic_lands_are_mountains && ty & types::PERMANENT != 0,
         etb_counter_per_land_entered: *grants_etb_counter_per_land_entered_this_turn && ty & types::PERMANENT != 0,
@@ -2210,6 +2213,8 @@ struct EnterCopyFields<'a> {
     add_subtypes: &'a [String],
     exiles_card: bool,
     add_keywords: &'a [cats::Keyword],
+    keep_color: bool,
+    add_triggers: &'a [cats::TriggeredAbility],
     /// "... with mana value less than or equal to the amount of mana spent to
     /// cast this creature" (Mockingbird).
     max_mv_mana_spent: bool,
@@ -2231,6 +2236,8 @@ fn lower_enters_as_copy(l: &mut Lowerer, x: EnterCopyFields, card_types: u16) ->
             l.unsupported("CardPrinting.enters_as_copy_add_keywords");
         }
         l.deny("CardPrinting.enters_as_copy_max_mv_mana_spent", &x.max_mv_mana_spent);
+        l.deny("CardPrinting.enters_as_copy_keep_color", &x.keep_color);
+        l.deny("CardPrinting.enters_as_copy_add_triggers", &x.add_triggers.to_vec());
         return None;
     }
     if card_types & types::PERMANENT == 0 {
@@ -2294,7 +2301,17 @@ fn lower_enters_as_copy(l: &mut Lowerer, x: EnterCopyFields, card_types: u16) ->
         }
         filter = Filter::And(Box::new(filter), Box::new(Filter::MvAtMostManaSpent));
     }
-    Some(Box::new(crate::db::EntersAsCopy { filter, from_graveyard, exc, keep_name: x.keep_name, exile_k, tapped: false }))
+    // "... and it has "<triggered ability>"" (CR 707.9a; ENGINE.md 290.6).
+    let gain_k = match x.add_triggers {
+        [] => None,
+        [t] => super::alpha_f::copy_exception_trigger(l, t, card_types),
+        _ => {
+            l.unsupported("CardPrinting.enters_as_copy_add_triggers(more than one)");
+            None
+        }
+    };
+    exc.trigs = gain_k.is_some() as u32;
+    Some(Box::new(crate::db::EntersAsCopy { filter, from_graveyard, exc, keep_name: x.keep_name, exile_k, tapped: false, keep_color: x.keep_color, gain_k }))
 }
 
 /// Replicate's triggered ability (CR 702.56a): "When you cast this spell,
@@ -2309,6 +2326,7 @@ fn replicate() -> TriggerDef {
         n: crate::program::Amount::EventSpellTimes,
         may: false,
         new_targets: true,
+        exc: crate::copies::Except::default(),
     }));
     TriggerDef {
         event: EventKind::IsCast,
@@ -2355,6 +2373,7 @@ fn storm() -> TriggerDef {
         n: crate::program::Amount::EventAmount,
         may: false,
         new_targets: true,
+        exc: crate::copies::Except::default(),
     }));
     TriggerDef { event: EventKind::IsCast, pred: TrigPred::IsSelf(Slot::Spell), ability: b.finish(), uses_event: true }
 }

@@ -271,6 +271,7 @@ fn mods_aim(mods: &[Mod]) -> Option<Aim> {
             | Mod::ExileIfLeaves
             | Mod::MustAttack
             | Mod::MustAttackPlayer
+            | Mod::TextWords { .. }
             | Mod::ControlFrom(_)
             | Mod::PreventCombatDamage => true,
             Mod::Protection(_)

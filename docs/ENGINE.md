@@ -51803,7 +51803,7 @@ Urza, Terror, Throne of Bone, Tsunami, Tunnel, Twiddle, Volcanic Eruption, Winte
 | Mana Flare | 605.1b, 605.4a, 106.12a | a triggered mana ability: each production of a land tapped for mana becomes itself and one more mana of each type it made, a choice each (`Game::flares`, `flared`), in `pay::productions`, so the payment search, the floating and the options all know it. One per Mana Flare, whoever controls it |
 | Manabarbs, "whenever a player taps a land for mana" | 106.12a, 603.3 | `EventKind::TappedForMana`, noted as a mana ability with {T} of a permanent is activated, in payments too; the triggers wait until the spell or ability is on the stack |
 | Channel | 605.3a, 119.4, 611.2 | `AcState::life_for_mana` until end of turn: a payment class of its own (1 life -> {C}, as many as there is life for), and an option wherever mana abilities may be activated: with priority, in a cast's 601.2g step, in a payment during a resolution |
-| Sunglasses of Urza | 609.4b | the red pips of a cost their controller pays are white-or-red hybrid pips (`Game::spend_as`) |
+| Sunglasses of Urza | 609.4b | white mana pays the red pips of a cost their controller pays (`Game::spend_as`; since 290.6 `ManaCost::as_though`) |
 | Gloom | 601.2f, 602.2b | spells by the spell tax there was; activated abilities by `Game::activation_tax`, mana abilities included |
 | Fireball | 601.2f, 601.2c, 608.2b | any number of targets (`db::ANY_NUMBER`; `LegalTargets` in place of a 64-bit mask); another target is offered only while the cost with it can be paid; divided as it resolves among those still legal |
 | Drain Life | 107.3, 601.2f | X is black pips of the total cost, which a cost reduction may take first (ruling 85991384); the life gained is the damage dealt, at most the target's life or toughness before |
@@ -51851,9 +51851,8 @@ of them, though it could still infer which three they are among.
 #### 290.3.6 Limits, each refused loudly as the table loads
 
 Alpha has none of these; a table with both halves doesn't load: Mana Flare with a mana ability that has {T} and costs life,
-a sacrifice or another permanent's tap, has {X}, or makes restricted mana (`AcDb::check_flare`); two colours spent as one
-third, a hybrid cost of the colour, or a mana ability that sacrifices another permanent, with Sunglasses of Urza
-(`check_spend_as`); Library of Leng with an instruction that goes on with the card it discarded (`Ext::LootMayCastFree`).
+a sacrifice or another permanent's tap, has {X}, or makes restricted mana (`AcDb::check_flare`); a mana ability that
+sacrifices another permanent, with Sunglasses of Urza (`check_spend_as`; its other two limits went with 290.6); Library of Leng with an instruction that goes on with the card it discarded (`Ext::LootMayCastFree`).
 
 #### 290.3.7 Results
 
@@ -52037,9 +52036,110 @@ copy its active player controls, but no test has one.
   ran in them: 2,749 declarations of blocks and 1,287 damage divisions in the 1,500 games.
 * **No card of Alpha adds a combat phase**, so the rulings about several are tested with one added by hand.
 
-### 290.7 The lanes together (wave 1: 290.1, 290.2, 290.3; branch `feat/alpha-cards`)
+### 290.6 Lane F: colour and text changes, copies, Cyclopean Tomb, Word of Command (12 cards; branch `alpha-f`)
 
-247 of the 286 wanted cards are supported (`alpha_supported.txt`; 112 as the pool was added, 41 + 45 + 49 of the lanes).
+Chaoslace, Copy Artifact, Cyclopean Tomb, Deathlace, Fork, Lifelace, Magical Hack, Purelace, Sleight of Mind, Thoughtlace,
+Vesuvan Doppelganger, Word of Command. All 12 are in `alpha_supported.txt` (247 -> 259). **Illusionary Mask is not
+supported**: 290.6.7 says what it needs. docs/shortcuts.md is unchanged, no encoding layout changed.
+
+#### 290.6.1 What was built
+
+| Part | Where |
+|---|---|
+| The IR | `ir/mtgz_ir/cards/parser/alpha_f.py`, `effects/generic/alpha_f.py`; `cards/text_change.py`: a card's text under every replacement of its words, parsed again (the card's `"texts"` in `alpha.ir.json`, only for a table with a text changer); no card of another pool changed |
+| Lowering | `lower/alpha_f.rs` (the `AF` ops), `lower/printing.rs` (copy exceptions: "it doesn't copy that creature's color", "it has '<a triggered ability>'") |
+| Rules | `alpha_f.rs` (the instructions), `text_change.rs` (layer 3), `command.rs` (controlling a player while something resolves, the play under a restriction), `copies.rs` (copies of spells with exceptions, `CopyFx::keeps_color`), `layers.rs` (effects on spells, `Until::WhileCounter`), `mana.rs` (`ManaCost::as_though`) |
+| Tests | `tests/cards_alpha_f.rs` (71), `tests/ir/test_alpha_f.py` (27), `tests/az.rs` (`alpha_f_positions`, `the_alpha_f_facts_are_encoded`) |
+
+#### 290.6.2 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| "Target spell or permanent becomes <color>" (the Laces) | 105.3, 613.1e, 400.7a | `AF::BecomesColor`, no duration; an effect on a permanent spell goes on applying to the permanent it becomes. What a countered or resolved spell's colour was is its last known information (608.2h) |
+| Fork | 707.10, 707.10c | the copy is red by an exception (a copy of the copy is red too); its controller may choose new targets; it is not cast and nothing is paid again; X, modes and the number of targets are the original's |
+| Copy Artifact | 707.2, 707.9 | `enters_as_copy` with "it's an enchantment in addition to its other types", copiable |
+| Vesuvan Doppelganger | 707.9a, 707.9c, 603.6 | the copy effect gives the ability (`Except::trigs`: one more each time it is given, so two Doppelgangers' abilities both trigger) and leaves the colour; what copies the Doppelganger copies both exceptions. A Doppelganger that lost its abilities has none of them |
+| "That land is a Swamp for as long as it has a mire counter on it" (Cyclopean Tomb) | 611.2b, 305.7 | a layer 4 effect `Until::WhileCounter`: it ends for good as the last counter leaves |
+| "At the beginning of each of your upkeeps for the rest of the game ..." | 603.7b, 603.7d | a delayed trigger that stays (`DelayedWhen::EachOfYourUpkeeps`); the lands that a counter was put on with this object are marks naming it (`Mark::CounterPutWith`), and its controller chooses one as it resolves |
+| Magical Hack, Sleight of Mind | 612.1-612.3, 613.1c, 613.2, 707.2 | an object whose words changed has a definition of its own, lowered from the card's changed text and type line: every ability a word is in changes, whatever reads it (a filter, protection, landwalk, a land's type and its mana, 305.6). The effects on an object in timestamp order are one function of its printed words (`WordMap`). Names, mana symbols and colours don't change. A copy has the printed text; a changed object that becomes a copy changes the words of what it copies. An ability on the stack keeps the text it had (113.7a) |
+| "You may spend white mana as though it were red mana" with other colours (a changed Sunglasses of Urza) | 609.4a-b | `ManaCost::as_though`, a mask for each colour of pip: several Sunglasses each apply to the printed pip, not to each other. It replaces 290.3's hybrid pips and carries costs that were refused there |
+| Word of Command | 724.1, 724.2, 724.3, 608.2g | `Control{of, by, item}`: the player is controlled until the item finishes resolving (`Task::ControlEnds`), then again while the spell they cast resolves. Their decisions are their controller's (`Game::decider_of`), who sees what they may look at, a library they search included |
+| "The player plays that card if able" | 724.7, 601.2, 608.2g | a cast in the middle of the resolution (a land: only on their turn with a land play left). Offered, and then forced, exactly when the cast can be finished under the restriction: the 601.2g step (`Task::CastMana`) activates mana abilities of lands they control one at a time, each only if its mana can still all be spent on the card (`Game::commanded_can_pay`); mana already in the pool, and the mana of a triggered mana ability, may be spent and need not be. X, the number of targets and additional costs are offered only where they can be paid |
+
+#### 290.6.3 Readings
+
+* **Two players who control each other** (a commanded Word of Command): each makes their own decisions. 724.1 has the
+  controller make the choices the controlled player is asked for; carried out once for each of them that returns to the
+  player it began with.
+* **Channel** works for a commanded player: "pay 1 life: add {C}" is no mana ability, and the restriction is about those.
+* **The card types' timing is ignored** for the card played (608.2g), as for every spell an effect has a player cast.
+  A land is played only on its player's own turn (305.3).
+* **"Choose a card"** is one decision with the whole hand as its options; a card that can't be played is chosen to no effect.
+
+#### 290.6.4 Outside the cards
+
+A copy of a spell and a spell whose colour changed are read as they last existed on the stack (608.2h) by what looks back at
+them; a copied spell's exceptions are kept by what copies it. No digest moves.
+
+Found, not changed (it moves the cube digest, random game 497): "any color among legendary creatures and planeswalkers you
+control" (Mox Amber, `Game::colors_among`) reads the printed colours, not the colours the permanents have (105.2, 613.1e): with
+Painter's Servant the colour it gives is missing. `colors_of` in its place is the fix.
+
+#### 290.6.5 Encoding
+
+No layout change. A colour or text effect is the effect token there was (the two words in its amount); a control and a
+commanded play take two free kinds of the tail's `delayed` segment, with the mana still to be spent by type. New
+perturbations: the counter marks, controls, owed mana, commanded spells, words, types kept by a counter, the repeating
+delayed trigger, the copies' two exceptions, a spell's colour. On layout v7 a known gap (142.8, the framed row: which of the
+viewer's own hand cards the controlled player knows) now appears by one change alone; no game of this table runs on v7.
+
+#### 290.6.6 Limits, each refused loudly as the table loads
+
+* With Word of Command (`command::check`): a land's mana ability other than "{T}: add one mana", mana with a restriction or a
+  rider, delve, convoke, improvise and the like, alternative and repeated costs, a cost that depends on the targets,
+  modes with costs, an additional cost of several parts, cards with two faces.
+* With Magical Hack or Sleight of Mind: a card whose changed text doesn't parse or lower.
+
+#### 290.6.7 Illusionary Mask: not built
+
+Its text parses (`MayCastCreatureCardForManaSpentOnXFaceDown`) and is refused by the lowering. It needs four things, none of which
+has an exact stand-in:
+
+1. **What the other player may believe** about a face-down creature cast with it: a creature card whose mana cost the recorded mana
+   could pay (its amount and types are public, ruling 9f2b0690). `determinize` must deal only such cards into those places,
+   as many as there are and for as long as they stay face down, in the right proportions with the clouds, the weighted
+   deals and the sampled decks. Today's exact conditioning (129.3, 147.5: `hidden_pick_ok`, `PickWant`) is for one pending
+   choice of a hand card; a deck's weight with k such places is no longer linear in its copies.
+2. **The order of replacement effects** (616.1). "Instead it's turned face up" and a prevention (a Ward's protection, 702.16e;
+   Healing Salve; the Circles) can apply to one event, and the creature's controller chooses: prevented first, it stays
+   face down. `Game::deal_damage` can't ask. A way that keeps every caller: run the task on a copy of the state, and where an
+   order is missing go back, ask, and run it again with the answer.
+3. **Which mana was spent on {X}**: its types chosen where the payment or a tax (Gloom on a white enchantment that is a
+   copy of the Mask) leaves a choice, kept with the ability, the spell and the permanent, and encoded.
+4. **A face-down spell**: the object turned face down before it is put on the stack (708.4), its card hidden there and revealed if it
+   goes anywhere but the battlefield (708.9). Turning up goes before a creature's combat damage is assigned (every
+   attacker's, then every blocker's), dealt to it or by it, and before it becomes tapped, costs included.
+
+The rest is there: face-down permanents and looking at them (section 31), and one place each for tapping and for damage.
+
+#### 290.6.8 Results
+
+* **Tests**: `cards_alpha_f` 71, `test_alpha_f.py` 27 (`tests/ir` 2,911), the full engine and card_ir suites green (`cards_suite`
+  1,971, debug too; `rules_suite` 511; `rulings_suite` 397; `az` 63). Every ruling of the 12 cards is tagged on a test or
+  classed in `triage.tsv` (eight need cards or zones this table doesn't have); `tools/rulings_doc.py`: none untested.
+* **Digests**, all equal: cube b6021c57c36dc795, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
+  b7669c0704ab168b, driver 836b241287e47c5b, the pairs bc9f2c62f6ee4376, 05c705f22222ebc8, 8c07a986e9a0298e.
+* **Fuzz** (`--pool alpha`, focus the 12 cards): 1,500 games clean, 258 of the 259 supported cards used in every shard (never
+  Righteousness), all 12 among them; 150 games each with `--belief 2` (4,790 belief worlds), `--chance 10` and `--hidden`,
+  all clean. Not run with `--history`.
+* **The gates' positions**: 2 to 6 of every kind of decision of a commanded play. One combination is left out of the
+  hidden-information test: a player given protection from everything by hand while the Word of Command that must target them
+  is being cast.
+
+### 290.7 The lanes together (290.1-290.6; branch `feat/alpha-cards`)
+
+285 of the 286 wanted cards are supported (`alpha_supported.txt`; 112 as the pool was added, 41 + 45 + 49 + 16 + 10 + 12 of
+the lanes); Illusionary Mask isn't (290.6.7).
 Where two lanes wrote to the same rule, there is one mechanism:
 
 * **Land types.** An Aura's "enchanted land is a Swamp" (lane a) is one of the effects `layer4.rs` (lane b) applies, at the
@@ -52053,5 +52153,15 @@ Where two lanes wrote to the same rule, there is one mechanism:
 * **"n damage to any target and m to you"**: one node and one op (lane c's) for Psionic Blast and Orcish Artillery.
 * The hidden-information test leaves out one change made by hand, mana restricted in the middle of a payment, at the
   payment steps of lanes b's and c's positions; lane b's wider filter of its positions is gone.
+* **Combat damage**: who divides it, and how much a trampler must give, is lane e's (`damage_chooser`, `trample_amounts`); what
+  prevents or redirects it as it is dealt is lane d's (`settle_damage`). A division looks at no prevention (510.1c).
+* **A spell's colour as a source of damage** is the one it has (290.6), so a Circle of Protection sees a Lace (290.4.6).
+* **Tokens of the `delayed` segment** (both kind floats set), by `SLOT`: a fact (kind + 1) / 8, below 2 (asserted), lane d's
+  2 + kind / 32, lane f's controls 3 and owed mana 3 + 1 / 32.
+
+The Alpha fuzz's random players (`alpha_priority`): an even pick among a board's actions taps every land for mana in the
+player's own upkeep, so hardly anything was cast on the other player's turn and Righteousness never in 2,000 games. They make
+mana for no spell one time in eight as often, and cast a spell they can cast half the time in a combat phase. The usage check is
+as it was; the other pools' games are the same.
 
 Tests: `tests/cards_alpha_x.rs`.

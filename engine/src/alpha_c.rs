@@ -207,28 +207,16 @@ impl AcDb {
 
 impl AcDb {
     /// A table with a "spend <colour> mana as though it were <colour> mana"
-    /// ability writes it as a hybrid pip (`Game::spend_as`): at most one colour
-    /// counts as another, no cost has a hybrid pip of the colour with a third
-    /// one, and no mana ability may remove another permanent (the one with the
-    /// ability, between the payment's options and its end). Another table
-    /// doesn't load: loud, never a wrong payment.
+    /// ability has no mana ability that may remove another permanent (the one
+    /// with the ability, between the payment's options and its end). Another
+    /// table doesn't load: loud, never a wrong payment.
     fn check_spend_as(defs: &[crate::db::CardDef]) {
-        let mut all: Vec<(u8, u8)> = defs.iter().flat_map(|d| d.ac.spend_as.iter().copied()).collect();
-        all.sort_unstable();
-        all.dedup();
-        for &(s, t) in &all {
-            assert!(all.iter().filter(|x| x.1 == t).count() == 1, "two colours spent as though another one: not built (ENGINE.md 290.3)");
-            for d in defs {
-                for c in std::iter::once(&d.cost).chain(d.activated.iter().map(|a| &a.cost.mana)) {
-                    let bad = (0..10).any(|i| c.hybrid[i] > 0 && crate::mana::pair_mask(i) & (1 << t) != 0 && crate::mana::pair_mask(i) & (1 << s) == 0);
-                    assert!(!bad, "a hybrid cost of {} with mana spent as though another colour: not built (ENGINE.md 290.3)", d.name);
-                }
-                assert!(
-                    !d.activated.iter().any(|a| a.mana().is_some() && a.cost.sacrifice.is_some()),
-                    "{}'s mana ability sacrifices another permanent, with mana spent as though another colour: not built (ENGINE.md 290.3)",
-                    d.name
-                );
-            }
+        for d in defs {
+            assert!(
+                !d.activated.iter().any(|a| a.mana().is_some() && a.cost.sacrifice.is_some()),
+                "{}'s mana ability sacrifices another permanent, with mana spent as though another colour: not built (ENGINE.md 290.3)",
+                d.name
+            );
         }
     }
 }
@@ -802,17 +790,30 @@ impl Game {
     }
 
     /// `cost` as `p` may pay it with "you may spend <colour> mana as though it
-    /// were <colour> mana": each of its pips of the second colour either
-    /// colour's (`AcDb::check_spend_as`).
+    /// were <colour> mana" (CR 609.4b): which other colours' mana pays each
+    /// colour's symbols (`ManaCost::as_though`). Several such effects all apply
+    /// (609.4a: "if one 'as though' effect satisfies the requirements for
+    /// another, then both will apply"): black as though white and white as
+    /// though red let black mana pay a red symbol.
     pub(crate) fn spend_as(&self, p: PlayerId, cost: &crate::mana::ManaCost) -> crate::mana::ManaCost {
         let mut c = *cost;
         if self.db.ac.spend_as {
+            // (What counts as each colour, itself too; closed under chains.)
+            let mut as_though = [1u8, 2, 4, 8, 16];
             for x in self.permanents_of(p) {
                 for &(s, t) in &self.abilities(x).ac.spend_as {
-                    let n = std::mem::take(&mut c.pips[t as usize]);
-                    let i = crate::mana::pair_index(s as usize, t as usize).expect("two colours");
-                    c.hybrid[i] = c.hybrid[i].saturating_add(n);
+                    as_though[t as usize] |= 1 << s;
                 }
+            }
+            for mid in 0..5 {
+                for t in 0..5 {
+                    if as_though[t] >> mid & 1 != 0 {
+                        as_though[t] |= as_though[mid];
+                    }
+                }
+            }
+            for t in 0..5 {
+                c.as_though[t] = as_though[t] & !(1 << t);
             }
         }
         c
@@ -1064,6 +1065,10 @@ impl Game {
             .collect();
         v.sort_unstable();
         v.dedup();
+        if self.commanded(p) {
+            let pays = self.commanded_x(pos);
+            v.retain(|x| pays.contains(x));
+        }
         let mut g = self.clone();
         v.retain(|&x| {
             g.stack[pos].x = x as u32;

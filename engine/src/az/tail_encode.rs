@@ -178,7 +178,8 @@ pub mod lk {
     /// `Mark::Triggered`: the granted trigger of B's card triggered `N` times this turn for A,
     /// granted by object `B` (Nadu's "only twice each turn").
     pub const K_TRIGGERED: usize = 4;
-    /// `Mark::Reanimated`: Aura A put creature B onto the battlefield.
+    /// `Mark::Reanimated`: Aura A put creature B onto the battlefield. (With `K_EXILED_WITH`:
+    /// `Mark::CounterPutWith`, object B put a counter onto land A; ENGINE.md 290.6.)
     pub const K_REANIMATED: usize = 5;
     /// `Mark::ExiledToPay`: spell A's delve exiled card B (CR 607.2q).
     pub const K_EXILED_TO_PAY: usize = 6;
@@ -1181,6 +1182,12 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
             W::YourNextTurnEndStep => 4,
             W::EndOfCombat => 5,
             W::YourNextUpkeep => 6,
+            // ("Your next main phase" and "your next upkeep" together: no
+            // other moment has two, ENGINE.md 290.6.)
+            W::EachOfYourUpkeeps => {
+                s[dl::WHEN + 3] = 1.0;
+                6
+            }
         };
         s[dl::WHEN + w] = 1.0;
         s[if d.controller == cx.me { dl::MINE } else { dl::THEIRS }] = 1.0;
@@ -1219,6 +1226,8 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
         s[dl::KIND_DELAYED] = 1.0;
         s[dl::KIND_TEMP] = 1.0;
         s[dl::THIS_TURN] = !f.kind.this_combat() as u8 as f32;
+        // (Below the 2 the damage facts begin at.)
+        const { assert!(crate::alpha_b::FactKind::ALL.len() < 16) };
         s[dl::SLOT] = (f.kind as u8 as f32 + 1.0) / 8.0;
         if let Some(r) = f.a {
             cx.write_ref(&mut s[dl::SOURCE..dl::SOURCE + rf::W], r);
@@ -1226,7 +1235,39 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
         let e = crate::triggers::EvCtx { obj: f.b, amount: f.n as u64 | (f.slot as u64) << 32, ..Default::default() };
         cx.write_ev(&mut s[dl::EV..dl::EV + ev::W], &e);
     }
-    write_damage_facts(cx, tail, k);
+    k = write_damage_facts(cx, tail, k);
+    // Players controlled while something resolves, and the mana a player playing a card chosen for
+    // them must spend on it (`Game::af`, ENGINE.md 290.6): as facts, at a `SLOT` past the
+    // damage facts' (3 + kind / 32) - 0: the player (`MINE`, `THEIRS`) and the resolving object; 1: the
+    // playing player, `THIS_TURN` once their mana abilities are activated, and the types' amounts.
+    let mut put = |kind: f32, p: crate::ids::PlayerId, item: Option<u32>, flag: bool, amount: u64| {
+        let x = tail.token(seg::DELAYED, k);
+        k += 1;
+        let s = &mut x[CODE..];
+        s[dl::PRESENT] = 1.0;
+        s[dl::KIND_DELAYED] = 1.0;
+        s[dl::KIND_TEMP] = 1.0;
+        s[dl::THIS_TURN] = flag as u8 as f32;
+        s[dl::SLOT] = kind;
+        s[if p == cx.me { dl::MINE } else { dl::THEIRS }] = 1.0;
+        let obj = item.and_then(|id| g.item_index(id)).map(|i| g.item_source(&g.stack[i]));
+        if let Some(r) = obj {
+            cx.write_ref(&mut s[dl::SOURCE..dl::SOURCE + rf::W], r);
+        }
+        let e = crate::triggers::EvCtx { amount, ..Default::default() };
+        cx.write_ev(&mut s[dl::EV..dl::EV + ev::W], &e);
+    };
+    for c in &g.af.controls {
+        put(3.0, c.of, Some(c.item), false, 0);
+    }
+    if let Some(x) = &g.af.play {
+        put(3.0 + 1.0 / 32.0, x.p, None, x.paying, 0);
+        for t in 0..6 {
+            if x.owed[t] > 0 {
+                put(3.0 + 1.0 / 32.0, x.p, None, x.paying, x.owed[t] as u64 | (t as u64 + 1) << 32);
+            }
+        }
+    }
     write_links(cx, list, tail);
     write_exile_offered(cx, tail);
     write_library_known(cx, tail);
@@ -1246,7 +1287,8 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
 /// player or object, the amount (and the count of like ones, or a permission's cost, in the high
 /// half of its digits) as the event's, the colour in `WHEN`, and, for a pending choice, the option's
 /// number, the places in the event being settled, and the flags in the floats a fact leaves 0.
-fn write_damage_facts(cx: &Cx, tail: &mut TailBuf, mut k: u32) {
+/// The next free token.
+fn write_damage_facts(cx: &Cx, tail: &mut TailBuf, mut k: u32) -> u32 {
     use crate::alpha_d::AdKind as K;
     use crate::ids::Target;
     let g = cx.g;
@@ -1295,6 +1337,7 @@ fn write_damage_facts(cx: &Cx, tail: &mut TailBuf, mut k: u32) {
         v[ev::ITEM_POS] = place(t.index);
         v[ev::ITEM_ON_STACK] = place(t.index2);
     }
+    k
 }
 
 /// The `face_down` segment (`fd::*`): every card exiled face down, in their canonical order for the
@@ -1364,6 +1407,8 @@ fn kw_index(k: crate::db::Kw) -> usize {
 /// float (290.5).
 pub fn mod_second_index(m: &crate::db::Mod) -> Option<usize> {
     match m {
+        // (`Colors`' and `Protection`'s: no other mod has both.)
+        crate::db::Mod::TextWords { .. } => Some(mod_index(&crate::db::Mod::Protection(Default::default()))),
         crate::db::Mod::LandType(_) => Some(mod_index(&crate::db::Mod::Types { add: 0, subtypes: Vec::new(), replace: false })),
         crate::db::Mod::Keywords(k) if k.has(crate::db::Kw::Banding) => Some(mod_index(&crate::db::Mod::CantBlock)),
         _ => None,
@@ -1378,6 +1423,8 @@ pub fn mod_index(m: &crate::db::Mod) -> usize {
     match m {
         M::Types { .. } => 0,
         M::Colors(_) => 1,
+        // (With `Protection`'s too: `mod_second_index`.)
+        M::TextWords { .. } => 1,
         M::Keywords(_) => 2,
         M::Protection(_) => 3,
         M::SetPt(..) => 4,
@@ -1452,6 +1499,15 @@ fn until(cx: &Cx, s: &mut [f32], u: crate::layers::Until) {
             0
         }
         U::Forever => 1,
+        // (No duration and "until your next turn" together, and the counter's
+        // name where a copy exception's is, ENGINE.md 290.6. The lowering
+        // makes it with named counters only.)
+        U::WhileCounter(k) => {
+            let crate::db::Counter::Named(id) = k else { unreachable!("a duration while it has a {k:?} counter (lower/alpha_f.rs refuses it)") };
+            s[ef::UNTIL + 2] = 1.0;
+            bits(&mut s[ef::EXC_NAME_DIGITS..ef::EXC_NAME_DIGITS + 32], name_id(cx.g.db.subtype_name(id)) as u64);
+            1
+        }
         U::YourNextTurn => 2,
         U::WhileOnBattlefield(r) => {
             cx.write_ref(&mut s[ef::UNTIL_OBJ..ef::UNTIL_OBJ + rf::W], r);
@@ -1508,6 +1564,13 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
             M::Colors(m) => {
                 bits(&mut s[ef::COLORS..ef::COLORS + 6], *m as u64);
                 s[ef::COLORS_SET] = 1.0;
+            }
+            // A word replaced by another (CR 612): the two words, and which
+            // kind they are (a colour word's `COLORS_SET`).
+            M::TextWords { lands, from, to } => {
+                s[ef::COLORS + *from as usize] = 1.0;
+                s[ef::PROT + *to as usize] = 1.0;
+                s[ef::COLORS_SET] = !*lands as u8 as f32;
             }
             M::Keywords(set) => {
                 for kw in encode::KWS.iter().chain(encode::KWS_V7.iter()) {
@@ -1571,7 +1634,77 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
         let s = &mut x[CODE..];
         s[ef::PRESENT] = 1.0;
         copy_vals(g, cx.ids, s, &c.vals);
+        // ("Except it doesn't copy that creature's color": its colours are
+        // worked out again when an earlier copy effect ends, CR 707.9c.)
+        s[ef::REPLACE] = c.keeps_color as u8 as f32;
         until(cx, s, c.until);
+    }
+    write_kept_texts(cx, tail, &mut k);
+}
+
+/// Abilities with a changed text that live apart from their source (CR 612,
+/// 113.7a; ENGINE.md 290.6): on the stack, waiting, delayed, granted, resolving.
+/// Their tokens elsewhere name the card; which words were replaced as each
+/// began to exist is here, an `effects` token with no kind of `Mod` and no copy
+/// effect (no other token has neither): the card's code, whose ability it is
+/// (`LATENT`, one-hot: 0 a stack item, by reference; 1 a waiting trigger of the
+/// frame's player, 2 of the other's, 3 a delayed and 4 a temporary trigger, 5 a
+/// mark and 6 a resolving ability, by place (`POWER`)), and the word each word
+/// became (`SUBTYPES`: five one-hots of the colour words, five of the land
+/// types).
+fn write_kept_texts(cx: &Cx, tail: &mut TailBuf, k: &mut u32) {
+    let g = cx.g;
+    if g.db.texts_any() {
+        let mut put = |holder: usize, item: Option<u32>, place: usize, d: DefId| {
+            let Some(m) = g.db.words_changed(d) else { return };
+            let x = tail.token(seg::EFFECTS, *k);
+            *k += 1;
+            code(&mut x[..CODE], g.db, cx.ids, d);
+            let s = &mut x[CODE..];
+            s[ef::PRESENT] = 1.0;
+            s[ef::LATENT + holder] = 1.0;
+            if let Some(id) = item {
+                cx.write_item_ref(&mut s[ef::OBJ..ef::OBJ + rf::W], id);
+            }
+            num(&mut s[ef::POWER..ef::POWER + ef::NUM_W], place as i64);
+            for (i, &w) in m.colors.iter().chain(&m.lands).enumerate() {
+                s[ef::SUBTYPES + 5 * i + w as usize] = 1.0;
+            }
+        };
+        for it in &g.stack {
+            if let crate::game::StackKind::Ability { ability, .. } = it.kind {
+                put(0, Some(it.id), 0, ability.def);
+            }
+        }
+        for (h, p) in [(1, cx.me), (2, cx.op_)] {
+            for (i, t) in g.waiting.iter().filter(|t| t.controller == p).enumerate() {
+                put(h, None, i, t.source_def);
+            }
+        }
+        for (i, d) in g.delayed.iter().enumerate() {
+            put(3, None, i, d.source_def);
+        }
+        for (i, t) in g.temp_triggers.iter().enumerate() {
+            put(4, None, i, t.source_def);
+        }
+        for (i, (_, m)) in g.marks.iter().filter(|m| cx.live(m.0)).enumerate() {
+            match *m {
+                Mark::Granted { def, .. }
+                | Mark::LeaveTrigger { def, .. }
+                | Mark::GrantOnEnter { def, .. }
+                | Mark::Triggered { def, .. }
+                | Mark::AltGranted { def, .. } => put(5, None, i, def),
+                _ => {}
+            }
+        }
+        for (i, t) in g.agenda.iter().rev().enumerate() {
+            if let crate::flow::Task::Run(f) = t {
+                if matches!(f.ability.slot, crate::db::AbilitySlot::Spell) {
+                    continue;
+                }
+                put(6, None, i, f.ability.def);
+            }
+        }
     }
 }
 
@@ -1604,6 +1737,13 @@ pub(crate) fn copy_vals(g: &Game, ids: &[u16], s: &mut [f32], vals: &crate::copi
     }
     s[ef::EXC_NO_COST] = e.no_cost as u8 as f32;
     bits(&mut s[ef::EXC_SUPERS..ef::EXC_SUPERS + 8], e.supers as u64);
+    // (How many instances of the ability its exceptions gave it, CR 707.9a: 32
+    // binary digits over the fields only a `Mod` has - protection's qualities,
+    // then the sacrifice mana's and the latent abilities' -, which no copy
+    // effect's token uses; ENGINE.md 290.6.)
+    const { assert!(ef::PROT_N == 19 && ef::LATENT == ef::SAC_MASK + 6 && ef::LATENT_N == 8) };
+    bits(&mut s[ef::PROT..ef::PROT + 19], (e.trigs & 0x7_ffff) as u64);
+    bits(&mut s[ef::SAC_MASK..ef::SAC_MASK + 13], (e.trigs >> 19) as u64);
 }
 
 /// The `counters` segment (`ct::*`; ENGINE.md 142.7).
@@ -1787,6 +1927,8 @@ fn write_links(cx: &Cx, list: &[Option<CardIdx>], tail: &mut TailBuf) {
             Mark::Triggered { def, slot, src, .. } => (lk::K_TRIGGERED, Some(def), Some(slot), Some(src)),
             Mark::Reanimated(x) => (lk::K_REANIMATED, None, None, Some(x)),
             Mark::ExiledToPay(x) => (lk::K_EXILED_TO_PAY, None, None, Some(x)),
+            // (And `K_EXILED_WITH`, below: no other kind has two.)
+            Mark::CounterPutWith(x) => (lk::K_REANIMATED, None, None, Some(x)),
             Mark::DelvePromised => (lk::K_DELVE_PROMISED, None, None, Some(o)),
             _ => continue,
         };
@@ -1815,6 +1957,7 @@ fn write_links(cx: &Cx, list: &[Option<CardIdx>], tail: &mut TailBuf) {
                 st[lk::ACTIVE] = g.loss_ts(o.idx).is_none_or(|l| ts > l) as u8 as f32;
             }
             Mark::LeaveTrigger { exile, .. } => st[lk::EXILE] = exile as u8 as f32,
+            Mark::CounterPutWith(_) => st[lk::KIND + lk::K_EXILED_WITH] = 1.0,
             Mark::Triggered { turn, n, .. } => {
                 st[lk::N] = n as f32 / 2.0;
                 st[lk::CURRENT_TURN] = (turn == g.turn.number as u16) as u8 as f32;

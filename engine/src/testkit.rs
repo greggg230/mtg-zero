@@ -827,6 +827,7 @@ impl Game {
                 crate::layers::Until::YourNextTurn => 2,
                 crate::layers::Until::EndOfCombat => 5,
                 crate::layers::Until::WhileOnBattlefield(r) => 3000 + live_place(r),
+                crate::layers::Until::WhileCounter(k) => h64(&(k, "while it has a counter")),
                 crate::layers::Until::WhileSource => unreachable!("a lowered duration"),
             };
             v.extend([canon.map_or(e.ts as u64, |k| k.rank(e.ts)), e.controller as u64, until]);
@@ -855,6 +856,7 @@ impl Game {
             let what = match m {
                 crate::game::Mark::ExiledToPay(x) => 1_000_000 + live_place(x),
                 crate::game::Mark::Reanimated(x) => 2_000_000 + live_place(x),
+                crate::game::Mark::CounterPutWith(x) => h64(&(self.put_with_key(x, live_place(x)), "put with")),
                 crate::game::Mark::Triggered { def, slot, turn, n, src } => h64(&(def, slot, turn, n, live_place(src))),
                 // (Its timestamp by its rank: the loop hash.)
                 crate::game::Mark::Granted { def, slot, this_turn, ts } if canon.is_some() => {
@@ -897,6 +899,13 @@ impl Game {
         // Controlling another player (public, CR 722; ENGINE.md 99.14).
         v.extend(self.next_turn_controller.iter().map(|q| q.map_or(9, |q| q as u64)));
         v.push(self.turn_controller.map_or(9, |q| q as u64));
+        // (And while something resolves, ENGINE.md 290.6: only when held.)
+        for c in &self.af.controls {
+            v.extend([u64::MAX - 72, c.of as u64, c.by as u64, self.stack_pos(c.item)]);
+        }
+        if let Some(x) = &self.af.play {
+            v.extend([u64::MAX - 73, x.p as u64, x.paying as u64, u64::from_le_bytes([x.owed[0], x.owed[1], x.owed[2], x.owed[3], x.owed[4], x.owed[5], 0, 0])]);
+        }
         for &(r, k) in &self.done_once {
             v.extend([live_place(r), k as u64]);
         }
@@ -1168,6 +1177,9 @@ impl Game {
         }
         if !self.ad.is_default() {
             self.ad.hash(&mut h);
+        }
+        if self.af != Default::default() {
+            self.af.hash(&mut h);
         }
         self.face_down.hash(&mut h);
         self.face_down_ids.hash(&mut h);

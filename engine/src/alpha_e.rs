@@ -127,7 +127,7 @@ impl AeDb {
             FactKind::SidePile | FactKind::SideLabel => self.side_piles,
             FactKind::BlockedBy => self.blocked_by,
             FactKind::AttackStep => self.attack_step,
-            FactKind::DealtDamage | FactKind::Activated | FactKind::Fought | FactKind::AlsoBlocks | FactKind::CreaturesDied => false,
+            FactKind::DealtDamage | FactKind::Activated | FactKind::Fought | FactKind::AlsoBlocks | FactKind::CreaturesDied | FactKind::Commanded => false,
         }
     }
 

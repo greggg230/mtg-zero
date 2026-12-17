@@ -188,7 +188,7 @@ pub(crate) fn lower_effect_copies(l: &mut Lowerer, b: &mut Builder, e: &cats::Ef
             let offer = b.op(Op::OfferPay { who, cost, if_paid: 0 });
             let declined = b.op(Op::Jump { to: 0 });
             b.patch(offer);
-            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::This, who, n: Amount::Fixed(1), may: true, new_targets: true }));
+            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::This, who, n: Amount::Fixed(1), may: true, new_targets: true, exc: Except::default() }));
             b.patch(declined);
         }
         // "That player may copy this spell and may choose a new target for
@@ -205,7 +205,7 @@ pub(crate) fn lower_effect_copies(l: &mut Lowerer, b: &mut Builder, e: &cats::Ef
                 return true;
             };
             let who = Who::TargetPlayer(t as u8);
-            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::This, who, n: Amount::Fixed(1), may: true, new_targets: true }));
+            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::This, who, n: Amount::Fixed(1), may: true, new_targets: true, exc: Except::default() }));
         }
         // "Copy target instant or sorcery spell you control. You may choose
         // new targets for the copy." (Lutri; no target specification in the
@@ -213,12 +213,12 @@ pub(crate) fn lower_effect_copies(l: &mut Lowerer, b: &mut Builder, e: &cats::Ef
         E::CopyTargetInstantOrSorcerySpellYouControl(nodes::CopyTargetInstantOrSorcerySpellYouControl {}) => {
             let f = Filter::Spell(Box::new(and(Filter::Type(types::INSTANT | types::SORCERY), Filter::Controller(true))));
             let t = b.target(f, 1, 1);
-            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::Target(t), who: Who::You, n: Amount::Fixed(1), may: false, new_targets: true }));
+            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::Target(t), who: Who::You, n: Amount::Fixed(1), may: false, new_targets: true, exc: Except::default() }));
         }
         // "When you cast this spell, ... copy this spell" (the event's
         // spell; no new targets: the text doesn't allow them, CR 707.10).
         E::CopyThisSpell(nodes::CopyThisSpell {}) => {
-            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::EventSpell, who: Who::You, n: Amount::Fixed(1), may: false, new_targets: false }));
+            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::EventSpell, who: Who::You, n: Amount::Fixed(1), may: false, new_targets: false, exc: Except::default() }));
         }
         // "This creature becomes prepared" (CR 722.3a; the card's prepare
         // spell is checked by `lower_printing`).

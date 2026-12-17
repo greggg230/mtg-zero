@@ -348,7 +348,7 @@ impl Game {
     /// asking and the one recorded at the answer agree.
     pub(crate) fn loop_hash(&self, p: PlayerId, frame: Option<&Frame>) -> u64 {
         let viewer = self.decider_of(p);
-        if self.seen & crate::game::SEEN_TOP != 0 || self.turn_controller.is_some() {
+        if self.seen & crate::game::SEEN_TOP != 0 || self.any_control() {
             let mut g = self.clone();
             if g.seen & crate::game::SEEN_TOP != 0 && g.outcome.is_none() {
                 let _ = g.look_tops();
@@ -392,7 +392,7 @@ impl Game {
     }
 
     /// A stack item by its position (99: none).
-    fn stack_pos(&self, id: u32) -> u64 {
+    pub(crate) fn stack_pos(&self, id: u32) -> u64 {
         self.stack.iter().position(|x| x.id == id).map_or(99, |i| i as u64)
     }
 
@@ -501,6 +501,7 @@ impl Game {
             Until::YourNextTurn => 2,
             Until::WhileSource => 4,
             Until::EndOfCombat => 5,
+            Until::WhileCounter(k) => crate::testkit::h64(&(*k, "while it has a counter")),
             Until::WhileOnBattlefield(r) => 3000 + self.view_live_place(viewer, *r),
         }
     }
@@ -567,8 +568,8 @@ impl Game {
         v.push(u64::MAX - 22);
         // Copy effects (CR 707, 613.2): in their timestamp order.
         for x in &self.copies {
-            let crate::copies::CopyFx { obj, ts, until, vals, own } = x;
-            v.extend([self.view_live_place(k.viewer, *obj), k.rank(*ts), self.until_canon(k.viewer, until), h64(vals), *own as u64]);
+            let crate::copies::CopyFx { obj, ts, until, vals, own, keeps_color } = x;
+            v.extend([self.view_live_place(k.viewer, *obj), k.rank(*ts), self.until_canon(k.viewer, until), h64(vals), *own as u64, *keeps_color as u64]);
         }
         v.push(u64::MAX - 23);
         let mut ctl = self.w6.control.clone();

@@ -17,17 +17,17 @@ earlier test that checks the same point (an Oracle or rules test naming it; ENGI
 
 | | rulings (card, ruling) | distinct texts |
 |---|---:|---:|
-| fetched | 1976 | 1567 |
-| class a | 1594 | 1286 |
+| fetched | 2040 | 1623 |
+| class a | 1650 | 1334 |
 | class b | 195 | 147 |
-| class c | 187 | 134 |
-| a, tested (passing) | 1594 | 1286 |
+| class c | 195 | 142 |
+| a, tested (passing) | 1650 | 1334 |
 | a, tested by a rulings test (`rulings_*`, `interactions_*`) | 955 | 781 |
-| a, tested only by an earlier test (Oracle or rules) | 639 | 505 |
+| a, tested only by an earlier test (Oracle or rules) | 695 | 553 |
 | a, deferred | 0 | 0 |
 | a, untested | 0 | 0 |
 
-Class a by area (distinct texts): mana 193/193, triggers 172/172, stack 147/147, zones 138/138, other 125/125, copies 108/108, alpha 98/98, combat 78/78, dfc 70/70, replacement 70/70, protection 27/27, facedown 13/13, layers 12/12, walkers 9/9, types 4/4, targets 4/4, auras 4/4, abilities 4/4, tested 3/3, destroy 2/2, removal 1/1, continuous 1/1, control 1/1, damage 1/1, costs 1/1 (tested/all).
+Class a by area (distinct texts): mana 193/193, triggers 172/172, stack 147/147, alpha 146/146, zones 138/138, other 125/125, copies 108/108, combat 78/78, dfc 70/70, replacement 70/70, protection 27/27, facedown 13/13, layers 12/12, walkers 9/9, types 4/4, targets 4/4, auras 4/4, abilities 4/4, tested 3/3, destroy 2/2, removal 1/1, continuous 1/1, control 1/1, damage 1/1, costs 1/1 (tested/all).
 
 ## Per card
 
@@ -3950,7 +3950,23 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `0d69f78d` | a | layers | Conversion is continuous: a Mountain is a Plains as it enters, never tapped for red (CR 611.3c) | `cards_alpha_b::conversion_makes_mountains_plains` |
-| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays`; `cards_alpha_f::cyclopean_tomb_makes_a_land_a_swamp_while_it_has_the_counter` |
+
+### Copy Artifact (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `bf88fc04` | a | alpha | Copy Artifact: The artifact to copy is chosen at the time this card enters. If there is no valid artifact to choose | `cards_alpha_f::copy_artifact_chooses_as_it_enters_or_is_a_plain_enchantment` |
+| `1982c919` | a | alpha | Copy Artifact: The copy is both an artifact and an enchantment, so it is an artifact-enchantment (perhaps even an a | `cards_alpha_f::copy_artifact_is_a_colorless_artifact_enchantment` |
+| `0fa46a7b` | a | alpha | Copy Artifact: The copy of the artifact is not still blue. It copies the color of the thing it is copying. | `cards_alpha_f::copy_artifact_is_a_colorless_artifact_enchantment` |
+
+### Cyclopean Tomb (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays`; `cards_alpha_f::cyclopean_tomb_makes_a_land_a_swamp_while_it_has_the_counter` |
+| `9014a932` | a | alpha | Cyclopean Tomb: The delayed triggered ability created when Cyclopean Tomb is put into a graveyard from the battlefie | `cards_alpha_f::cyclopean_tomb_unmarks_one_land_each_upkeep_for_the_rest_of_the_game` |
+| `853f6a05` | a | alpha | Cyclopean Tomb: The land remains a Swamp as long as it has a mire counter on it. This effect is not tied to the Tomb | `cards_alpha_f::cyclopean_tomb_makes_a_land_a_swamp_while_it_has_the_counter` |
 
 ### Disintegrate (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4030,13 +4046,33 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `58da25a5` | a | alpha | Forcefield: This can’t be used to prevent damage caused by a blocked creature with Trample ability. | `cards_alpha_d::forcefield_doesnt_stop_a_blocked_tramplers_damage` |
 
+### Fork (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `24ac3e85` | a | alpha | Fork: For spells that can have a variable number of targets, the controller of the copy must use the same  | `cards_alpha_f::a_forked_copy_keeps_the_number_of_targets` |
+| `3678988b` | a | alpha | Fork: Fork does not let you make non-targeting choices about the spell. | `cards_alpha_f::fork_copies_choices_and_offers_no_new_one_but_targets` |
+| `47de86df` | a | alpha | Fork: Fork will not copy changes made by modifying effects to the spell prior to the use of Fork, such as  | `cards_alpha_f::fork_does_not_copy_a_text_change` |
+| `03d01362` | a | alpha | Fork: Forking a spell with an X in the cost requires you to use the same X value. | `cards_alpha_f::fork_copies_x_and_pays_no_cost_again` |
+| `b025e059` | c | NR | Fork: no spell of the set asks its controller for a cost as it resolves (Power Sink names who pays) | not reachable with the cube's cards |
+| `07e20650` | a | alpha | Fork: If the spell being copied targets a spell on the stack, it is possible to target Fork itself since F | `cards_alpha_f::a_forked_counterspell_may_target_fork_itself_which_is_then_gone` |
+| `b5bedc89` | c | NR | Fork: buyback: no such card in the set | not reachable with the cube's cards |
+| `f8fb0e52` | a | alpha | Fork: It does copy the mana symbols in the mana cost for the card it is copying, but it uses its own color | `cards_alpha_f::fork_copies_the_spell_in_red_with_its_mana_cost_and_goes_to_the_graveyard` |
+| `51e91549` | a | alpha | Fork: The Fork card goes to the graveyard when it resolves and leaves the copy on the stack. There is no c | `cards_alpha_f::fork_copies_the_spell_in_red_with_its_mana_cost_and_goes_to_the_graveyard` |
+| `a8665810` | a | alpha | Fork: The copy that is placed on the stack is not considered to have been "cast". | `cards_alpha_f::a_forked_copy_is_not_cast` |
+| `b19aee99` | a | alpha | Fork: When a spell with additional costs is copied, you don't have to pay those costs again. | `cards_alpha_f::fork_copies_x_and_pays_no_cost_again` |
+| `f315fdc2` | a | alpha | Fork: You need not (and may not) pay any additional mana or other costs (like sacrifices) to use the spell | `cards_alpha_f::fork_copies_x_and_pays_no_cost_again` |
+| `4cbe9cfa` | c | NR | Fork: splice: no such card in the set | not reachable with the cube's cards |
+| `39e1af59` | a | alpha | Fork: The copy will have the same mana cost as the original spell, but will be red rather than whatever co | `cards_alpha_f::fork_copies_the_spell_in_red_with_its_mana_cost_and_goes_to_the_graveyard` |
+| `d7878480` | c | NR | Fork: kicker: no such card in the set | not reachable with the cube's cards |
+
 ### Gaea's Liege (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `8e212775` | a | combat | Gaea's Liege isn't attacking yet while attackers are declared (CR 508.1k) | `cards_alpha_b::gaeas_liege_counts_forests` |
 | `73d265c0` | a | layers | Gaea's Liege: the land's old land types go, {T}: Add {G} comes, basic or not stays (CR 305.7) | `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
-| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays`; `cards_alpha_f::cyclopean_tomb_makes_a_land_a_swamp_while_it_has_the_counter` |
 
 ### Gauntlet of Might (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4212,6 +4248,20 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `da0bc9b1` | a | combat | Lure: what can't block doesn't (no block here has a cost) | `cards_alpha_a::lure_leaves_creatures_that_cant_block_cr509_1b` |
 | `7d7ced39` | a | combat | Lure gives no ability to block | `cards_alpha_a::lure_gives_no_ability_to_block_cr702_9b` |
 
+### Magical Hack (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `66e58493` | a | alpha | Magical Hack: Alters all occurrences of the chosen word in the text box and the type line of the given card. | `cards_alpha_f::a_hacked_land_taps_for_the_new_types_mana_and_keeps_its_name` |
+| `d8caf582` | a | alpha | Magical Hack: Can target a card with no appropriate words on it, or even one with no words at all. | `cards_alpha_f::hack_and_sleight_can_name_anything_with_or_without_the_words` |
+| `67b62ef1` | a | alpha | Magical Hack: Changing the text of a spell will not allow you to change the targets of the spell because the targe | `cards_alpha_f::a_nonblack_filter_changes` |
+| `374f6dc8` | a | alpha | Magical Hack: If you change the text of a spell which is to become a permanent, the permanent will retain the text | `cards_alpha_f::a_changed_permanent_spell_keeps_the_change_on_the_battlefield` |
+| `6bb1a554` | a | alpha | Magical Hack: It can be used to change a land’s type from one basic land type to another. For example, Forest can  | `cards_alpha_f::a_hacked_land_taps_for_the_new_types_mana_and_keeps_its_name` |
+| `6ca8d88b` | a | alpha | Magical Hack: It can’t change a word to the same word. It must be a different word. | `cards_alpha_f::hack_and_sleight_choose_two_different_words_as_they_resolve` |
+| `873bc15c` | a | alpha | Magical Hack: It only changes what is printed on the card (or set on a token when it was created or set by a copy  | `cards_alpha_f::only_printed_and_copied_text_changes` |
+| `74d851f1` | a | alpha | Magical Hack: You can’t change proper nouns (i.e. card names) such as “Island Fish Jasconius”. | `cards_alpha_f::protection_changes_and_a_name_does_not` |
+| `93586141` | a | alpha | Magical Hack: You choose the words to change on resolution. | `cards_alpha_f::hack_and_sleight_choose_two_different_words_as_they_resolve` |
+
 ### Mana Flare (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -4325,7 +4375,7 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
-| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays`; `cards_alpha_f::cyclopean_tomb_makes_a_land_a_swamp_while_it_has_the_counter` |
 
 ### Power Sink (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4414,6 +4464,21 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `5b63610a` | a | triggers | Siren's Call destroys a creature that was tapped | `cards_alpha_e::sirens_call` |
 | `7848fa2e` | a | combat | Siren's Call: not after the first combat phase of the turn had its declare attackers step (CR 506.8a, d) | `cards_alpha_e::cr_506_8_before_attackers_are_declared` |
 
+### Sleight of Mind (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `66e58493` | a | alpha | Magical Hack: Alters all occurrences of the chosen word in the text box and the type line of the given card. | `cards_alpha_f::a_hacked_land_taps_for_the_new_types_mana_and_keeps_its_name` |
+| `d8caf582` | a | alpha | Magical Hack: Can target a card with no appropriate words on it, or even one with no words at all. | `cards_alpha_f::hack_and_sleight_can_name_anything_with_or_without_the_words` |
+| `e771836b` | a | alpha | Sleight of Mind: Can target a card with no color words on it. | `cards_alpha_f::protection_changes_and_a_name_does_not` |
+| `04b180a6` | a | alpha | Sleight of Mind: Can’t change a color word to the same color word. It must be a different word. | `cards_alpha_f::is_type` |
+| `67b62ef1` | a | alpha | Magical Hack: Changing the text of a spell will not allow you to change the targets of the spell because the targe | `cards_alpha_f::a_nonblack_filter_changes` |
+| `374f6dc8` | a | alpha | Magical Hack: If you change the text of a spell which is to become a permanent, the permanent will retain the text | `cards_alpha_f::a_changed_permanent_spell_keeps_the_change_on_the_battlefield` |
+| `6ca8d88b` | a | alpha | Magical Hack: It can’t change a word to the same word. It must be a different word. | `cards_alpha_f::hack_and_sleight_choose_two_different_words_as_they_resolve` |
+| `873bc15c` | a | alpha | Magical Hack: It only changes what is printed on the card (or set on a token when it was created or set by a copy  | `cards_alpha_f::only_printed_and_copied_text_changes` |
+| `3bcc80f3` | a | alpha | Sleight of Mind: You can’t Sleight proper nouns (i.e. card names). This means that you can’t affect a “Black Vise”. | `cards_alpha_f::protection_changes_and_a_name_does_not` |
+| `93586141` | a | alpha | Magical Hack: You choose the words to change on resolution. | `cards_alpha_f::hack_and_sleight_choose_two_different_words_as_they_resolve` |
+
 ### Smoke (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -4478,6 +4543,23 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `383a7dd4` | a | alpha | Twiddle: The decision whether or not to tap or untap is made on resolution | `cards_alpha_c::twiddle_taps_or_untaps_on_resolution` |
 | `7952a9df` | a | alpha | Twiddle: This is not a toggle effect | `cards_alpha_c::twiddle_taps_or_untaps_on_resolution` |
 
+### Vesuvan Doppelganger (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `fcbfbb18` | a | alpha | Vesuvan Doppelganger: Can switch to the same creature it is currently a copy of. | `cards_alpha_f::doppelganger_copying_a_doppelganger_gains_another_instance` |
+| `9b63225b` | a | alpha | Vesuvan Doppelganger: Damage is not removed when it changes forms. | `cards_alpha_f::doppelganger_switches_in_its_controllers_upkeep` |
+| `58f54843` | a | alpha | Vesuvan Doppelganger: When changing forms, any text changes that exist on the Doppelganger are applied to the new text, if | `cards_alpha_f::cr_707_2_a_copy_has_the_printed_text_and_a_changed_copy_changes_with_it` |
+| `d45d5db8` | a | alpha | Vesuvan Doppelganger: When it takes on the characteristics of the other card, it is no longer of creature type Shapeshifte | `cards_alpha_f::doppelganger_copies_all_but_the_color` |
+| `d8fdfc6a` | a | alpha | Vesuvan Doppelganger: When the Doppelganger switches creatures, the creature it used to be is not considered to have left  | `cards_alpha_f::doppelganger_switches_in_its_controllers_upkeep` |
+| `cfb6e504` | c | NR | Vesuvan Doppelganger: flip cards: none in the set | not reachable with the cube's cards |
+| `0402ec0d` | a | alpha | Vesuvan Doppelganger: Although Vesuvan Doppelganger's triggered ability is targeted, its "as this creature enters" ability | `cards_alpha_f::doppelganger_copies_all_but_the_color` |
+| `7fb3abb5` | a | alpha | Vesuvan Doppelganger: If another creature copies Vesuvan Doppelganger, the new creature will become a copy of whatever Ves | `cards_alpha_f::a_copy_of_the_doppelganger_copies_its_color_and_its_ability` |
+| `dbef2fc4` | c | NR | Vesuvan Doppelganger: no face-down permanent in the table (Illusionary Mask, ENGINE.md 290.6.7) | not reachable with the cube's cards |
+| `a58a1261` | a | alpha | Vesuvan Doppelganger: Vesuvan Doppelganger copies the mana cost of the creature it's copying but doesn't copy its color. | `cards_alpha_f::doppelganger_copies_all_but_the_color` |
+| `c27fd976` | a | alpha | Vesuvan Doppelganger: Vesuvan Doppelganger's triggered ability may cause it to become a copy of itself. A Vesuvan Doppelga | `cards_alpha_f::doppelganger_copying_a_doppelganger_gains_another_instance` |
+| `2be73e3d` | a | alpha | Vesuvan Doppelganger: When Vesuvan Doppelganger's triggered ability triggers, you must choose a target for it. You determi | `cards_alpha_f::doppelganger_switches_in_its_controllers_upkeep` |
+
 ### Veteran Bodyguard (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -4505,6 +4587,23 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `7e8dacba` | a | alpha | Winter Orb: All permanents untap during a player’s untap step at once | `cards_alpha_c::winter_orb_tapped_as_the_untap_step_begins_limits_nothing` |
 | `1ea865ce` | a | alpha | Winter Orb: You can’t tap Winter Orb just because you want to | `cards_alpha_c::winter_orb_tapped_as_the_untap_step_begins_limits_nothing` |
 
-## Cards without rulings (254)
+### Word of Command (Limited Edition Alpha: ENGINE.md 290)
 
-Mother of Runes, Cathar Commando, Spectacular Spider-Man, Agent Bishop, Man in Black, Loran of the Third Path, Sage of the Skies, Sanguine Evangelist, Serra Paragon, Exorcise, Wrath of God, Mox Pearl, Staff of the Storyteller, The Mind Stone, Parallax Wave, The Wondrous Wasp, Ancestral Recall, Spell Pierce, Stern Scolding, Counterspell, Mana Leak, We Say Thee Nay!, Force of Negation, Boomerang Basics, Preordain, Stock Up, Upheaval, Mox Sapphire, Aether Spellbomb, Sewer-veillance Cam, Cryogen Relic, Concealing Curtains // Revealing Eye, Black Widow, Super Spy, Sunset Saboteur, Super Shredder, Dark Ritual, Entomb, Bitter Triumph, Cabal Ritual, Sheoldred's Edict, Snuff Out, Duress, Imperial Seal, Mind Twist, Chain of Smog, Exhume, Hymn to Tourach, Mox Jet, Orcish Lumberjack, Batroc the Leaper, Ravenous Robots, "Name Sticker" Goblin, Thor, God of Thunder, Lightning Bolt, Abrade, Sear, Mine Collapse, Flame Slash, Wheel of Fortune, Mox Ruby, Pyrite Spellbomb, Legion Extruder, Goblin Bombardment, Avacyn's Pilgrim, Birds of Paradise, Elvish Mystic, Haywire Mite, Llanowar Elves, Sylvan Safekeeper, Bejeweled Warg, Guerrilla Gorilla, Sylvan Caryatid, Formidable Speaker, Mole Man, Moloid Master, Surrak, Elusive Hunter, Ulvenwald Oddity // Ulvenwald Behemoth, Titania, Protector of Argoth, Force of Vigor, Malevolent Rumble, Mox Emerald, Black Lotus, Lotus Petal, Mishra's Bauble, Urza's Bauble, Zuran Orb, Chromatic Star, Currency Converter, Ghost Vacuum, Mana Vault, Retrofitter Foundry, Skateboard, Skullclamp, Sol Ring, Soul-Guide Lantern, Voltaic Key, Grim Monolith, Mind Stone, Reckoner Bankbuster, Talisman of Conviction, The Fantasticar, Kaldra Compleat, Portal to Phyrexia, Talisman of Dominance, Talisman of Creativity, No More Lies, Spider-Woman, Stunning Savior, Talisman of Progress, Baleful Strix, Psychic Frog, Talisman of Indulgence, Wolverine, Fierce Fighter, Jennifer Walters // The Sensational She-Hulk, Knight of Autumn, Okoye, Mighty and Adored, Torsten, Founder of Benalia, Cloak and Dagger, Entwined, Vindicate, Talisman of Curiosity, Relic of Sauron, Meticulous Archive, Sunken Ruins, Undercity Sewers, Blazemire Verge, Raucous Theater, Commercial District, Thornspire Verge, Horizon Canopy, Lush Portico, Bleachbone Verge, Shadowy Backstreet, Fiery Islet, Thundering Falls, Nurturing Peatland, Underground Mortuary, Elegant Parlor, Sunbaked Canyon, Hedge Maze, Waterlogged Grove, Spara's Headquarters, Raffine's Tower, Xander's Lounge, Ziatora's Proving Ground, Jetmir's Garden, Savai Triome, Ketria Triome, Indatha Triome, Raugrin Triome, Zagoth Triome, Ancient Tomb, Arid Mesa, Bloodstained Mire, Flooded Strand, Gaea's Cradle, Karakas, Mana Confluence, Marsh Flats, Misty Rainforest, Multiversal Passage, Polluted Delta, Prismatic Vista, Scalding Tarn, Strip Mine, Tolarian Academy, Verdant Catacombs, Wasteland, Windswept Heath, Wooded Foothills, Plains, Island, Swamp, Mountain, Forest, Prismari Charm (legacy, constructed play: ENGINE.md 54), Flow State (legacy, constructed play: ENGINE.md 54), Street Wraith (legacy, constructed play: ENGINE.md 54), Brotherhood's End (legacy, constructed play: ENGINE.md 54), Meltdown (legacy, constructed play: ENGINE.md 54), Price of Progress (legacy, constructed play: ENGINE.md 54), Massacre (legacy, constructed play: ENGINE.md 54), Stitcher's Supplier (legacy, constructed play: ENGINE.md 54), Dark Matter Manipulator (legacy, constructed play: ENGINE.md 54), Moonshadow (legacy, constructed play: ENGINE.md 54), Bojuka Bog (legacy, constructed play: ENGINE.md 54), The Tabernacle at Pendrell Vale (legacy, constructed play: ENGINE.md 54), Choke (legacy, constructed play: ENGINE.md 54), Bad Moon (Limited Edition Alpha: ENGINE.md 290), Black Ward (Limited Edition Alpha: ENGINE.md 290), Blessing (Limited Edition Alpha: ENGINE.md 290), Blue Ward (Limited Edition Alpha: ENGINE.md 290), Burrowing (Limited Edition Alpha: ENGINE.md 290), Camouflage (Limited Edition Alpha: ENGINE.md 290), Castle (Limited Edition Alpha: ENGINE.md 290), Conservator (Limited Edition Alpha: ENGINE.md 290), Copper Tablet (Limited Edition Alpha: ENGINE.md 290), Creature Bond (Limited Edition Alpha: ENGINE.md 290), Crusade (Limited Edition Alpha: ENGINE.md 290), Crystal Rod (Limited Edition Alpha: ENGINE.md 290), Cursed Land (Limited Edition Alpha: ENGINE.md 290), Death Ward (Limited Edition Alpha: ENGINE.md 290), Deathgrip (Limited Edition Alpha: ENGINE.md 290), Demonic Hordes (Limited Edition Alpha: ENGINE.md 290), Dingus Egg (Limited Edition Alpha: ENGINE.md 290), Drudge Skeletons (Limited Edition Alpha: ENGINE.md 290), Farmstead (Limited Edition Alpha: ENGINE.md 290), Fear (Limited Edition Alpha: ENGINE.md 290), Feedback (Limited Edition Alpha: ENGINE.md 290), Flashfires (Limited Edition Alpha: ENGINE.md 290), Flight (Limited Edition Alpha: ENGINE.md 290), Force of Nature (Limited Edition Alpha: ENGINE.md 290), Green Ward (Limited Edition Alpha: ENGINE.md 290), Guardian Angel (Limited Edition Alpha: ENGINE.md 290), Healing Salve (Limited Edition Alpha: ENGINE.md 290), Holy Armor (Limited Edition Alpha: ENGINE.md 290), Holy Strength (Limited Edition Alpha: ENGINE.md 290), Invisibility (Limited Edition Alpha: ENGINE.md 290), Iron Star (Limited Edition Alpha: ENGINE.md 290), Ironclaw Orcs (Limited Edition Alpha: ENGINE.md 290), Ivory Cup (Limited Edition Alpha: ENGINE.md 290), Jade Monolith (Limited Edition Alpha: ENGINE.md 290), Lance (Limited Edition Alpha: ENGINE.md 290), Lifeforce (Limited Edition Alpha: ENGINE.md 290), Living Wall (Limited Edition Alpha: ENGINE.md 290), Lord of Atlantis (Limited Edition Alpha: ENGINE.md 290), Meekstone (Limited Edition Alpha: ENGINE.md 290), Orcish Oriflamme (Limited Edition Alpha: ENGINE.md 290), Phantasmal Forces (Limited Edition Alpha: ENGINE.md 290), Pirate Ship (Limited Edition Alpha: ENGINE.md 290), Plague Rats (Limited Edition Alpha: ENGINE.md 290), Power Leak (Limited Edition Alpha: ENGINE.md 290), Psionic Blast (Limited Edition Alpha: ENGINE.md 290), Red Ward (Limited Edition Alpha: ENGINE.md 290), Regeneration (Limited Edition Alpha: ENGINE.md 290), Samite Healer (Limited Edition Alpha: ENGINE.md 290), Sea Serpent (Limited Edition Alpha: ENGINE.md 290), Sedge Troll (Limited Edition Alpha: ENGINE.md 290), Stream of Life (Limited Edition Alpha: ENGINE.md 290), Sunglasses of Urza (Limited Edition Alpha: ENGINE.md 290), Terror (Limited Edition Alpha: ENGINE.md 290), The Hive (Limited Edition Alpha: ENGINE.md 290), Throne of Bone (Limited Edition Alpha: ENGINE.md 290), Tsunami (Limited Edition Alpha: ENGINE.md 290), Tunnel (Limited Edition Alpha: ENGINE.md 290), Two-Headed Giant of Foriys (Limited Edition Alpha: ENGINE.md 290), Unholy Strength (Limited Edition Alpha: ENGINE.md 290), Uthden Troll (Limited Edition Alpha: ENGINE.md 290), Wall of Bone (Limited Edition Alpha: ENGINE.md 290), Wall of Brambles (Limited Edition Alpha: ENGINE.md 290), Wanderlust (Limited Edition Alpha: ENGINE.md 290), Warp Artifact (Limited Edition Alpha: ENGINE.md 290), Weakness (Limited Edition Alpha: ENGINE.md 290), Web (Limited Edition Alpha: ENGINE.md 290), White Ward (Limited Edition Alpha: ENGINE.md 290), Will-o'-the-Wisp (Limited Edition Alpha: ENGINE.md 290), Wooden Sphere (Limited Edition Alpha: ENGINE.md 290), Zombie Master (Limited Edition Alpha: ENGINE.md 290)
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `7d121d4d` | a | alpha | Word of Command: To "play a card" is to either cast a spell or to put a land onto the battlefield using the main phas | `cards_alpha_f::run_order` |
+| `ab53cd70` | a | alpha | Word of Command: You do get to choose which lands get tapped. You can make them choose an optional mana generating ab | `cards_alpha_f::run_order` |
+| `bfca2021` | a | alpha | Word of Command: During the resolution of this spell, that player plays the chosen card. | `cards_alpha_f::run_order` |
+| `0b7e1148` | c | NR | Word of Command: a way to cast that costs no mana (pitch spells): no such card in the set | not reachable with the cube's cards |
+| `e473ede9` | a | alpha | Word of Command: Since this spell is an instant, your opponent gets a chance to respond to it as normal. Once this sp | `cards_alpha_f::word_of_command_makes_the_opponent_cast_a_chosen_card_with_chosen_lands` |
+| `5f754b97` | a | alpha | Word of Command: Word of Command can't be used to force a player to play a card that isn't in their hand. | `cards_alpha_f::word_of_command_makes_the_opponent_cast_a_chosen_card_with_chosen_lands` |
+| `c2020692` | a | alpha | Word of Command: You control the player while this spell is resolving, which means you get to see anything they can s | `cards_alpha_f::a_creature_or_sorcery_is_cast_during_the_resolution` |
+| `dd5739bd` | a | alpha | Word of Command: You may Command your opponent to play a land (if they have not already done so this turn). | `cards_alpha_f::the_commanded_spell_can_be_countered_by_its_own_controller` |
+| `e00907e6` | a | alpha | Word of Command: You must order your opponent to play the chosen card if it is possible to do so. | `cards_alpha_f::run_order` |
+| `d53d7a2b` | a | alpha | Word of Command: Your opponent can't counter the Word of Command after letting you look at their hand, but they can a | `cards_alpha_f::word_of_command_names_only_cards_of_the_hand_and_the_command_can_be_answered` |
+| `8fd0efc9` | c | NR | Word of Command: no effect of the set chooses a card from outside the game | not reachable with the cube's cards |
+| `2a2c7d76` | a | alpha | Word of Command: While controlling another player, you can see all cards in the game that player can see. This includ | `cards_alpha_f::the_controller_sees_the_library_the_commanded_spell_searches` |
+
+## Cards without rulings (259)
+
+Mother of Runes, Cathar Commando, Spectacular Spider-Man, Agent Bishop, Man in Black, Loran of the Third Path, Sage of the Skies, Sanguine Evangelist, Serra Paragon, Exorcise, Wrath of God, Mox Pearl, Staff of the Storyteller, The Mind Stone, Parallax Wave, The Wondrous Wasp, Ancestral Recall, Spell Pierce, Stern Scolding, Counterspell, Mana Leak, We Say Thee Nay!, Force of Negation, Boomerang Basics, Preordain, Stock Up, Upheaval, Mox Sapphire, Aether Spellbomb, Sewer-veillance Cam, Cryogen Relic, Concealing Curtains // Revealing Eye, Black Widow, Super Spy, Sunset Saboteur, Super Shredder, Dark Ritual, Entomb, Bitter Triumph, Cabal Ritual, Sheoldred's Edict, Snuff Out, Duress, Imperial Seal, Mind Twist, Chain of Smog, Exhume, Hymn to Tourach, Mox Jet, Orcish Lumberjack, Batroc the Leaper, Ravenous Robots, "Name Sticker" Goblin, Thor, God of Thunder, Lightning Bolt, Abrade, Sear, Mine Collapse, Flame Slash, Wheel of Fortune, Mox Ruby, Pyrite Spellbomb, Legion Extruder, Goblin Bombardment, Avacyn's Pilgrim, Birds of Paradise, Elvish Mystic, Haywire Mite, Llanowar Elves, Sylvan Safekeeper, Bejeweled Warg, Guerrilla Gorilla, Sylvan Caryatid, Formidable Speaker, Mole Man, Moloid Master, Surrak, Elusive Hunter, Ulvenwald Oddity // Ulvenwald Behemoth, Titania, Protector of Argoth, Force of Vigor, Malevolent Rumble, Mox Emerald, Black Lotus, Lotus Petal, Mishra's Bauble, Urza's Bauble, Zuran Orb, Chromatic Star, Currency Converter, Ghost Vacuum, Mana Vault, Retrofitter Foundry, Skateboard, Skullclamp, Sol Ring, Soul-Guide Lantern, Voltaic Key, Grim Monolith, Mind Stone, Reckoner Bankbuster, Talisman of Conviction, The Fantasticar, Kaldra Compleat, Portal to Phyrexia, Talisman of Dominance, Talisman of Creativity, No More Lies, Spider-Woman, Stunning Savior, Talisman of Progress, Baleful Strix, Psychic Frog, Talisman of Indulgence, Wolverine, Fierce Fighter, Jennifer Walters // The Sensational She-Hulk, Knight of Autumn, Okoye, Mighty and Adored, Torsten, Founder of Benalia, Cloak and Dagger, Entwined, Vindicate, Talisman of Curiosity, Relic of Sauron, Meticulous Archive, Sunken Ruins, Undercity Sewers, Blazemire Verge, Raucous Theater, Commercial District, Thornspire Verge, Horizon Canopy, Lush Portico, Bleachbone Verge, Shadowy Backstreet, Fiery Islet, Thundering Falls, Nurturing Peatland, Underground Mortuary, Elegant Parlor, Sunbaked Canyon, Hedge Maze, Waterlogged Grove, Spara's Headquarters, Raffine's Tower, Xander's Lounge, Ziatora's Proving Ground, Jetmir's Garden, Savai Triome, Ketria Triome, Indatha Triome, Raugrin Triome, Zagoth Triome, Ancient Tomb, Arid Mesa, Bloodstained Mire, Flooded Strand, Gaea's Cradle, Karakas, Mana Confluence, Marsh Flats, Misty Rainforest, Multiversal Passage, Polluted Delta, Prismatic Vista, Scalding Tarn, Strip Mine, Tolarian Academy, Verdant Catacombs, Wasteland, Windswept Heath, Wooded Foothills, Plains, Island, Swamp, Mountain, Forest, Prismari Charm (legacy, constructed play: ENGINE.md 54), Flow State (legacy, constructed play: ENGINE.md 54), Street Wraith (legacy, constructed play: ENGINE.md 54), Brotherhood's End (legacy, constructed play: ENGINE.md 54), Meltdown (legacy, constructed play: ENGINE.md 54), Price of Progress (legacy, constructed play: ENGINE.md 54), Massacre (legacy, constructed play: ENGINE.md 54), Stitcher's Supplier (legacy, constructed play: ENGINE.md 54), Dark Matter Manipulator (legacy, constructed play: ENGINE.md 54), Moonshadow (legacy, constructed play: ENGINE.md 54), Bojuka Bog (legacy, constructed play: ENGINE.md 54), The Tabernacle at Pendrell Vale (legacy, constructed play: ENGINE.md 54), Choke (legacy, constructed play: ENGINE.md 54), Bad Moon (Limited Edition Alpha: ENGINE.md 290), Black Ward (Limited Edition Alpha: ENGINE.md 290), Blessing (Limited Edition Alpha: ENGINE.md 290), Blue Ward (Limited Edition Alpha: ENGINE.md 290), Burrowing (Limited Edition Alpha: ENGINE.md 290), Camouflage (Limited Edition Alpha: ENGINE.md 290), Castle (Limited Edition Alpha: ENGINE.md 290), Chaoslace (Limited Edition Alpha: ENGINE.md 290), Conservator (Limited Edition Alpha: ENGINE.md 290), Copper Tablet (Limited Edition Alpha: ENGINE.md 290), Creature Bond (Limited Edition Alpha: ENGINE.md 290), Crusade (Limited Edition Alpha: ENGINE.md 290), Crystal Rod (Limited Edition Alpha: ENGINE.md 290), Cursed Land (Limited Edition Alpha: ENGINE.md 290), Death Ward (Limited Edition Alpha: ENGINE.md 290), Deathgrip (Limited Edition Alpha: ENGINE.md 290), Deathlace (Limited Edition Alpha: ENGINE.md 290), Demonic Hordes (Limited Edition Alpha: ENGINE.md 290), Dingus Egg (Limited Edition Alpha: ENGINE.md 290), Drudge Skeletons (Limited Edition Alpha: ENGINE.md 290), Farmstead (Limited Edition Alpha: ENGINE.md 290), Fear (Limited Edition Alpha: ENGINE.md 290), Feedback (Limited Edition Alpha: ENGINE.md 290), Flashfires (Limited Edition Alpha: ENGINE.md 290), Flight (Limited Edition Alpha: ENGINE.md 290), Force of Nature (Limited Edition Alpha: ENGINE.md 290), Green Ward (Limited Edition Alpha: ENGINE.md 290), Guardian Angel (Limited Edition Alpha: ENGINE.md 290), Healing Salve (Limited Edition Alpha: ENGINE.md 290), Holy Armor (Limited Edition Alpha: ENGINE.md 290), Holy Strength (Limited Edition Alpha: ENGINE.md 290), Invisibility (Limited Edition Alpha: ENGINE.md 290), Iron Star (Limited Edition Alpha: ENGINE.md 290), Ironclaw Orcs (Limited Edition Alpha: ENGINE.md 290), Ivory Cup (Limited Edition Alpha: ENGINE.md 290), Jade Monolith (Limited Edition Alpha: ENGINE.md 290), Lance (Limited Edition Alpha: ENGINE.md 290), Lifeforce (Limited Edition Alpha: ENGINE.md 290), Lifelace (Limited Edition Alpha: ENGINE.md 290), Living Wall (Limited Edition Alpha: ENGINE.md 290), Lord of Atlantis (Limited Edition Alpha: ENGINE.md 290), Meekstone (Limited Edition Alpha: ENGINE.md 290), Orcish Oriflamme (Limited Edition Alpha: ENGINE.md 290), Phantasmal Forces (Limited Edition Alpha: ENGINE.md 290), Pirate Ship (Limited Edition Alpha: ENGINE.md 290), Plague Rats (Limited Edition Alpha: ENGINE.md 290), Power Leak (Limited Edition Alpha: ENGINE.md 290), Psionic Blast (Limited Edition Alpha: ENGINE.md 290), Purelace (Limited Edition Alpha: ENGINE.md 290), Red Ward (Limited Edition Alpha: ENGINE.md 290), Regeneration (Limited Edition Alpha: ENGINE.md 290), Samite Healer (Limited Edition Alpha: ENGINE.md 290), Sea Serpent (Limited Edition Alpha: ENGINE.md 290), Sedge Troll (Limited Edition Alpha: ENGINE.md 290), Stream of Life (Limited Edition Alpha: ENGINE.md 290), Sunglasses of Urza (Limited Edition Alpha: ENGINE.md 290), Terror (Limited Edition Alpha: ENGINE.md 290), The Hive (Limited Edition Alpha: ENGINE.md 290), Thoughtlace (Limited Edition Alpha: ENGINE.md 290), Throne of Bone (Limited Edition Alpha: ENGINE.md 290), Tsunami (Limited Edition Alpha: ENGINE.md 290), Tunnel (Limited Edition Alpha: ENGINE.md 290), Two-Headed Giant of Foriys (Limited Edition Alpha: ENGINE.md 290), Unholy Strength (Limited Edition Alpha: ENGINE.md 290), Uthden Troll (Limited Edition Alpha: ENGINE.md 290), Wall of Bone (Limited Edition Alpha: ENGINE.md 290), Wall of Brambles (Limited Edition Alpha: ENGINE.md 290), Wanderlust (Limited Edition Alpha: ENGINE.md 290), Warp Artifact (Limited Edition Alpha: ENGINE.md 290), Weakness (Limited Edition Alpha: ENGINE.md 290), Web (Limited Edition Alpha: ENGINE.md 290), White Ward (Limited Edition Alpha: ENGINE.md 290), Will-o'-the-Wisp (Limited Edition Alpha: ENGINE.md 290), Wooden Sphere (Limited Edition Alpha: ENGINE.md 290), Zombie Master (Limited Edition Alpha: ENGINE.md 290)

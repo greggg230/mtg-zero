@@ -21,6 +21,7 @@ from mtgz_ir.cards.pools import load_pool_cards, resolve_pool_name, active_pool_
 from mtgz_ir.cards.parser.alpha_c import build_alpha_c_printing
 from mtgz_ir.cards.parser.alpha_d import build_alpha_d_printing
 from mtgz_ir.cards.parser.alpha_combat import build_alpha_combat_printing
+from mtgz_ir.cards.parser.alpha_f import build_alpha_f_printing
 from mtgz_ir.cards.parser.artifact_builder import _build_artifact_printing
 from mtgz_ir.cards.parser.creature_builder import _build_creature_printing
 from mtgz_ir.cards.parser.equipment_builder import _build_equipment_printing
@@ -162,9 +163,10 @@ def _build_printing_unpinned(card: dict) -> CardPrinting | None:
         _build_artifact_printing,
         _build_conspiracy_printing,
         # Last (it claims only what every other builder declined): Limited
-        # Edition Alpha's shapes (docs/ENGINE.md 290.3, 290.4).
+        # Edition Alpha's shapes (docs/ENGINE.md 290.3, 290.4, 290.6).
         build_alpha_c_printing,
         build_alpha_d_printing,
+        build_alpha_f_printing,
         # Its combat rewriters (290.5).
         build_alpha_combat_printing,
     ):

@@ -47,6 +47,7 @@ pub mod alpha_a;
 pub mod alpha_c;
 pub mod alpha_d;
 pub mod alpha_e;
+pub mod alpha_f;
 pub mod printing;
 pub mod statics;
 pub mod support;
@@ -121,6 +122,9 @@ pub struct Lowerer<'a> {
     /// An effect makes the card prepared (CR 722.3a): it needs a prepare
     /// spell.
     pub uses_prepare: bool,
+    /// Lowering the ability a copy exception gives ("it has this ability",
+    /// `alpha_f::copy_exception_trigger`).
+    pub in_copy_exception: bool,
     /// A predicate reads the colours of mana spent to cast the spell.
     pub converge: bool,
     /// The activated ability being lowered sacrifices one permanent as a
@@ -357,6 +361,7 @@ pub(crate) fn lower_card_in(
         face: Face::Card,
         latent: Vec::new(),
         uses_prepare: false,
+        in_copy_exception: false,
         converge: false,
         sac_cost: false,
         watches_exile: false,

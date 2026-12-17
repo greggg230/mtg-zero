@@ -1102,6 +1102,8 @@ pub struct Game {
     pub(crate) ac: crate::alpha_c::AcState,
     /// Limited Edition Alpha, lane D's state (ENGINE.md 290.4).
     pub(crate) ad: crate::alpha_d::AdState,
+    /// Limited Edition Alpha lane F's state (`command.rs`; ENGINE.md 290.6).
+    pub(crate) af: crate::command::AfState,
     /// With hidden decks (`GameSpec::hidden_decks`, ENGINE.md 36.11): per
     /// player, the card names of their pool the other player knows (the pool
     /// but the first picks not seen in earlier games, and the basic lands),
@@ -1209,6 +1211,10 @@ pub enum Mark {
     /// This reanimating Aura put this creature onto the battlefield (and
     /// enchants it).
     Reanimated(ObjRef),
+    /// A counter was put onto this land with that object (the permanent whose
+    /// ability did it) and none has been removed from it with that object
+    /// since (Cyclopean Tomb; ENGINE.md 290.6).
+    CounterPutWith(ObjRef),
     /// This spell was cast when a sorcery couldn't have been (Necromancy).
     NotSorceryTiming,
     /// The triggered ability (`slot` of `def`) a static ability grants this
@@ -1538,6 +1544,7 @@ impl Game {
             w6: Default::default(),
             ac: Default::default(),
             ad: Default::default(),
+            af: Default::default(),
             known_pools: [None, None],
             batching: false,
             releasing: Vec::new(),
@@ -1559,6 +1566,24 @@ impl Game {
         self.first_token = self.first_token.min(idx.get());
     }
 
+    /// Note the rare rules definition `def` has, for the game's flags
+    /// (`Game::seen` and the like): a card's, or a changed text's (CR 612).
+    pub(crate) fn note_seen(&mut self, def: DefId) {
+        let d = self.db.def(def);
+        let seen = d.seen_bits() | d.back.map_or(0, |b| self.db.def(b).seen_bits());
+        self.seen |= seen;
+        self.w3.seen |= d.w3.seen | d.back.map_or(0, |b| self.db.def(b).w3.seen);
+        self.w6.seen |= d.w6.seen | d.back.map_or(0, |b| self.db.def(b).w6.seen);
+        let sets_land_type = |d: &CardDef| d.nonbasic_lands_are_mountains || d.aa.land_type.is_some();
+        if sets_land_type(d) || d.back.is_some_and(|b| sets_land_type(self.db.def(b))) {
+            self.moon_game = true;
+        }
+        self.aa_seen |= d.aa.seen_bits() | d.back.map_or(0, |b| self.db.def(b).aa.seen_bits());
+        if d.ab.type_statics || d.ab.sets_land_type {
+            self.moon_game = true;
+        }
+    }
+
     /// Append a card slot (not yet in any zone list). At `OBJECT_LIMIT`
     /// objects the game ends aborted (ENGINE.md 100.7); the running task
     /// still finishes, within the margin to `u32::MAX` (the hard assert).
@@ -1571,21 +1596,9 @@ impl Game {
         let idx = CardIdx::new(self.objs.len() as u32);
         // Rare rules some card of this game has (its faces included; a copy
         // copies a card of the game): the hot paths look only if one does.
-        let d = self.db.def(def);
-        let seen = d.seen_bits() | d.back.map_or(0, |b| self.db.def(b).seen_bits());
-        self.seen |= seen;
-        self.w3.seen |= d.w3.seen | d.back.map_or(0, |b| self.db.def(b).w3.seen);
-        self.w6.seen |= d.w6.seen | d.back.map_or(0, |b| self.db.def(b).w6.seen);
-        if d.miracle.is_some() {
+        self.note_seen(def);
+        if self.db.def(def).miracle.is_some() {
             self.seen |= SEEN_MIRACLE_P0 << owner;
-        }
-        let sets_land_type = |d: &CardDef| d.nonbasic_lands_are_mountains || d.aa.land_type.is_some();
-        if sets_land_type(d) || d.back.is_some_and(|b| sets_land_type(self.db.def(b))) {
-            self.moon_game = true;
-        }
-        self.aa_seen |= d.aa.seen_bits() | d.back.map_or(0, |b| self.db.def(b).aa.seen_bits());
-        if d.ab.type_statics || d.ab.sets_land_type {
-            self.moon_game = true;
         }
         self.objs.push(Obj {
             def,
@@ -1952,7 +1965,7 @@ impl Game {
         // Face down (CR 708; manifest): a 2/2 with no text from the moment it
         // enters; the card it is waits in `face_down_ids` (ENGINE.md 31).
         if std::mem::take(&mut self.entering_face_down) {
-            let real = self.objs[idx.i()].def;
+            let real = self.db.printed(self.objs[idx.i()].def);
             self.face_down_ids.push((idx, real));
             self.objs[idx.i()].def = self.db.face_down_def();
             self.moving_face_down = true;
@@ -2767,6 +2780,19 @@ impl Game {
                 self.lki_toughness.push((old, t, self.objs[idx.i()].controller));
             }
         }
+        // A spell whose colours an effect changed, or a copy of one "except
+        // ...": as it last existed on the stack (CR 608.2h, 113.7a; ENGINE.md
+        // 290.6).
+        if from == Zone::Stack && (!self.effects.is_empty() || !self.copies.is_empty()) {
+            if self.is_copy(idx) {
+                let (v, mv) = (self.copiable(idx), self.mana_value_of(idx));
+                self.lki_copy.push((old, v, mv));
+            }
+            if self.is_copy(idx) || self.effects.iter().any(|e| e.on == crate::layers::Affected::Obj(old)) {
+                let d = self.damage_source_of(idx);
+                self.lki_qualities.push((old, d));
+            }
+        }
         // CR 707.10a, 704.5e: a copy of a spell (or of a card) leaving the
         // stack ceases to exist, unless it becomes a permanent (608.3f);
         // nothing can see it in another zone first.
@@ -2881,7 +2907,7 @@ impl Game {
                 // (The face it entered with: a copy of a double-faced
                 // permanent back face up enters back face up, 707.8a; a
                 // token never enters transformed by daybound, 702.145b.)
-                let d = self.objs[idx.i()].def;
+                let d = self.db.printed(self.objs[idx.i()].def);
                 self.next_ts = self.exact_inc(self.next_ts, "timestamps");
                 let fx = crate::copies::CopyFx {
                     obj: ObjRef { idx, inc: self.objs[idx.i()].inc },
@@ -2889,6 +2915,7 @@ impl Game {
                     until: crate::layers::Until::Forever,
                     vals: crate::copies::CopyVals { def: d, exc: v.exc, dfc: v.dfc },
                     own: d,
+                    keeps_color: false,
                 };
                 self.copies.push(fx);
             }
@@ -2902,7 +2929,7 @@ impl Game {
         // definition again (the copied one was its last known information,
         // used above).
         if !self.copies.is_empty() {
-            self.copies_on_move(idx, old);
+            self.copies_on_move(idx, old, from, to);
         }
         // A face-down permanent leaving the battlefield is revealed and is
         // its card again (CR 708.9; it left as a face-down 2/2, above).
@@ -3639,7 +3666,7 @@ impl Game {
         self.objs[top.i()].known |= 1 << p;
         let def = self.objs[top.i()].def;
         self.emit_private(KEY_DRAW, p, def as u64);
-        if self.turn_controller.is_some() {
+        if self.any_control() {
             self.controller_sees(p, top); // CR 722.3 (ENGINE.md 100.5)
         }
         let n = self.players[p as usize].drawn;

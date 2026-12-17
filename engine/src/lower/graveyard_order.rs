@@ -390,6 +390,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::AlphaD(_) => None,
         E::AlphaB(e) => alpha_b(e),
         E::AlphaE(e) => alpha_e(e),
+        E::AlphaF(e) => alpha_f(e),
     }
 }
 
@@ -639,6 +640,19 @@ fn alpha_e(x: &crate::alpha_e::AE) -> Option<&Filter> {
         | E::ActivePlayersCreaturesAttack
         | E::DelayAboutActivePlayer { .. }
         | E::DestroyEventPlayersUnlessAttacked { .. } => None,
+    }
+}
+
+/// Limited Edition Alpha, lane F (ENGINE.md 290.6): no op reads a graveyard.
+fn alpha_f(x: &crate::alpha_f::AF) -> Option<&Filter> {
+    use crate::alpha_f::AF as E;
+    match x {
+        E::BecomesColor { .. } => None,
+        E::BecomeCopyKeepingColor { .. } => None,
+        E::ChangeText { .. } => None,
+        E::PutCounterFromThis { .. } => None,
+        E::CommandPlay { .. } => None,
+        E::RemoveCountersPutWithThis { .. } => None,
     }
 }
 

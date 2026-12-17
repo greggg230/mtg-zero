@@ -72,7 +72,9 @@ pub(crate) fn printing_board_rules(l: &mut Lowerer, rules: &[slots::CardPrinting
             R::SpendManaAsThoughAnotherColor(nodes::SpendManaAsThoughAnotherColor { spend, as_though }) => {
                 permanent(l, r);
                 match (crate::mana::letter_index(spend), crate::mana::letter_index(as_though)) {
-                    (Some(s), Some(t)) if s < 5 && t < 5 && s != t => out.spend_as.push((s as u8, t as u8)),
+                    // (A colour as itself, what a text change may make of it:
+                    // no more than anyone may do.)
+                    (Some(s), Some(t)) if s < 5 && t < 5 => out.spend_as.push((s as u8, t as u8)),
                     _ => l.unsupported(format!("SpendManaAsThoughAnotherColor({spend}, {as_though})")),
                 }
             }

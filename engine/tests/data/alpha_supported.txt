@@ -29,6 +29,7 @@ Camouflage
 Castle
 Celestial Prism
 Channel
+Chaoslace
 Circle of Protection: Blue
 Circle of Protection: Green
 Circle of Protection: Red
@@ -41,15 +42,18 @@ Conservator
 Control Magic
 Conversion
 Copper Tablet
+Copy Artifact
 Counterspell
 Craw Wurm
 Creature Bond
 Crusade
 Crystal Rod
 Cursed Land
+Cyclopean Tomb
 Dark Ritual
 Death Ward
 Deathgrip
+Deathlace
 Demonic Hordes
 Demonic Tutor
 Dingus Egg
@@ -81,6 +85,7 @@ Fog
 Force of Nature
 Forcefield
 Forest
+Fork
 Frozen Shade
 Fungusaur
 Gaea's Liege
@@ -130,6 +135,7 @@ Ley Druid
 Library of Leng
 Lich
 Lifeforce
+Lifelace
 Lifetap
 Lightning Bolt
 Living Artifact
@@ -139,6 +145,7 @@ Llanowar Elves
 Lord of Atlantis
 Lord of the Pit
 Lure
+Magical Hack
 Mahamoti Djinn
 Mana Flare
 Mana Short
@@ -181,6 +188,7 @@ Power Surge
 Prodigal Sorcerer
 Psionic Blast
 Psychic Venom
+Purelace
 Raging River
 Raise Dead
 Red Elemental Blast
@@ -212,6 +220,7 @@ Shivan Dragon
 Simulacrum
 Sinkhole
 Siren's Call
+Sleight of Mind
 Smoke
 Sol Ring
 Soul Net
@@ -228,6 +237,7 @@ Taiga
 Terror
 The Hive
 Thicket Basilisk
+Thoughtlace
 Throne of Bone
 Timber Wolves
 Time Vault
@@ -245,6 +255,7 @@ Unholy Strength
 Unsummon
 Uthden Troll
 Verduran Enchantress
+Vesuvan Doppelganger
 Veteran Bodyguard
 Volcanic Eruption
 Wall of Air
@@ -269,5 +280,6 @@ Wild Growth
 Will-o'-the-Wisp
 Winter Orb
 Wooden Sphere
+Word of Command
 Wrath of God
 Zombie Master

@@ -1918,6 +1918,128 @@ fn the_alpha_c_facts_are_encoded() {
     apart("cards being discarded", &mt(2), &mt(3));
 }
 
+/// The gate's positions of Limited Edition Alpha's lane F (ENGINE.md 290.6): the Laces, the text changers, Fork, the
+/// copies, Cyclopean Tomb's marks, and every kind of decision of a Word of Command (whom it controls, the lands tapped
+/// one at a time, the commanded spell on the stack and resolving). Walks as `alpha_c_positions`', casting when they can.
+fn alpha_f_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step};
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let wrap = |g: &engine::Game| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        a
+    };
+    let lands = ["Bayou", "Badlands", "Tropical Island", "Underground Sea", "Plains", "Mountain"];
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 4] = [
+        (&["Cyclopean Tomb", "Sol Ring", "Hill Giant"], &["Cyclopean Tomb", "Sunglasses of Urza", "Scryb Sprites"], &["Magical Hack", "Chaoslace"], &["Lightning Bolt", "Sleight of Mind"]),
+        (&["Grizzly Bears", "Sol Ring", "Gloom"], &["Hill Giant", "White Knight", "Kormus Bell"], &["Vesuvan Doppelganger", "Copy Artifact"], &["Sleight of Mind", "Thoughtlace"]),
+        (&["Mana Flare", "Hill Giant"], &["Wild Growth", "Grizzly Bears"], &["Word of Command", "Word of Command", "Purelace"], &["Fireball", "Demonic Tutor", "Channel"]),
+        (&["Vesuvan Doppelganger", "Grizzly Bears"], &["Hill Giant", "Gray Ogre"], &["Word of Command", "Fork"], &["Word of Command", "Ancestral Recall", "Terror"]),
+    ];
+    let mut out: Vec<(&'static str, MtgAz)> = Vec::new();
+    let (mut owed, mut commanded) = (0, 0);
+    for (i, (a, b, ha, hb)) in boards.iter().enumerate() {
+        let mut kinds: Vec<(DecisionKind, bool)> = Vec::new();
+        for (k, (step, active)) in [(Step::Upkeep, 0), (Step::Main1, 0), (Step::Main1, 1)].into_iter().enumerate() {
+            let mut g = Scenario::new(db)
+                .spec(|s| s.auto_single = false)
+                .library(0, &["Plains", "Swamp", "Gray Ogre", "Mountain", "Island", "Swamp", "Fireball", "Forest"])
+                .library(1, &["Swamp", "Forest", "Hill Giant", "Mountain", "Island", "Swamp", "Earthquake", "Plains"])
+                .battlefield(0, &lands)
+                .battlefield(1, &lands)
+                .battlefield(0, a)
+                .battlefield(1, b)
+                .hand(0, ha)
+                .hand(1, hb)
+                .at(step, active)
+                .start();
+            let mut rng = Rng::new(2906 + 10 * i as u64 + k as u64);
+            for n in 0..120 {
+                if g.is_over() {
+                    break;
+                }
+                let d = g.pending_decision().expect("a decision");
+                let during = (0..2).any(|p| g.controlled_by(p).is_some());
+                if n % 30 == 29 || kinds.iter().filter(|&&k| k == (d.kind, during)).count() < if during { 6 } else { 2 } {
+                    out.push(("alpha_f", wrap(&g)));
+                    kinds.push((d.kind, during));
+                    owed += (d.kind == DecisionKind::CastMana && during) as u32;
+                    commanded += (d.kind != DecisionKind::CastMana && during) as u32;
+                }
+                let casts: Vec<Choice> = d.options.iter().map(|o| o.choice).filter(|c| matches!(c, Choice::Cast(_))).collect();
+                let c = if !casts.is_empty() && rng.below(3) > 0 { casts[rng.below(casts.len() as u32) as usize] } else { d.options[rng.below(d.options.len() as u32) as usize].choice };
+                g.choose(c);
+            }
+        }
+    }
+    assert!(out.len() >= 60, "{} Alpha positions", out.len());
+    assert!(owed >= 2 && commanded >= 4, "{owed} positions at a commanded player's mana, {commanded} at their other decisions");
+    out
+}
+
+/// What lane F's cards of Limited Edition Alpha add to the public state reaches both viewers' rows (layout v9; ENGINE.md
+/// 290.6): a spell's and a permanent's new colour, both words of a text change, the land a Tomb marked, and, while a
+/// player is commanded, that they are and which mana must still be spent.
+#[test]
+fn the_alpha_f_facts_are_encoded() {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step, Zone};
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let row = |g: &engine::Game, v: usize| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        enc(&a, v)
+    };
+    let scen = || Scenario::new(db).spec(|s| s.auto_single = false).library(0, &["Island"; 8]).library(1, &["Swamp"; 8]).at(Step::Main1, 0);
+    let apart = |what: &str, a: &engine::Game, b: &engine::Game| {
+        for v in 0..2 {
+            assert_ne!(a.view_of(v as u8), b.view_of(v as u8), "{what}: P{v}'s views");
+            assert_ne!(row(a, v), row(b, v), "{what}: P{v}'s rows");
+        }
+    };
+    let cast = |g: &mut engine::Game, name: &str, answers: &[Choice]| {
+        let c = g.card(0, name, Zone::Hand);
+        g.choose(Choice::Cast(c));
+        let mut left = answers;
+        for _ in 0..60 {
+            if g.kind() == Some(DecisionKind::Priority) && g.stack().is_empty() {
+                return;
+            }
+            if let Some(&c) = left.first().filter(|&&c| g.has_option(c)) {
+                left = &left[1..];
+                g.choose(c);
+            } else if g.has_option(Choice::Pass) {
+                g.choose(Choice::Pass);
+            } else {
+                let c = g.offered()[0];
+                g.choose(c);
+            }
+        }
+        panic!("{name} didn't resolve");
+    };
+    // Which permanent a Lace coloured, and which words a Hack and a Sleight changed: on a nonbasic land and a creature
+    // whose characteristics stay as they were (no such word on them).
+    let g = scen().hand(0, &["Chaoslace", "Magical Hack", "Sleight of Mind"]).battlefield(0, &["Mountain", "Island", "Island"]).battlefield(1, &["Grizzly Bears", "Gray Ogre", "Serra Angel"]).start();
+    let t = |n: &str| g.tgt(g.card(1, n, Zone::Battlefield));
+    let after = |name: &str, answers: &[Choice]| {
+        let mut h = g.clone();
+        cast(&mut h, name, answers);
+        h
+    };
+    apart("a Lace", &after("Chaoslace", &[t("Grizzly Bears")]), &after("Chaoslace", &[t("Serra Angel")]));
+    for name in ["Magical Hack", "Sleight of Mind"] {
+        let h = |on: &str, from: u8, to: u8| after(name, &[t(on), Choice::Number(5 * from + to)]);
+        apart(name, &h("Grizzly Bears", 0, 1), &h("Serra Angel", 0, 1));
+        apart(name, &h("Grizzly Bears", 0, 1), &h("Grizzly Bears", 0, 2));
+        apart(name, &h("Grizzly Bears", 0, 1), &h("Grizzly Bears", 2, 1));
+    }
+}
+
 /// The gate's positions of the Legacy Lands cards of lane A (ENGINE.md 270.1; constructed play's
 /// table): Dark Depths with ice counters, its state trigger on the stack and Marit Lage; Thespian's
 /// Stage as a copy of Dark Depths; Blast Zone's charge counters; Maze of Ith's prevention on an
@@ -2839,6 +2961,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(alpha_c_positions());
     pos.extend(alpha_d_positions());
     pos.extend(alpha_e_positions());
+    pos.extend(alpha_f_positions());
     let ps = perturbations();
     let lim = limits();
     let known = known_gaps();
@@ -3108,6 +3231,7 @@ fn public_states_encode_apart() {
     pos.extend(alpha_c_positions());
     pos.extend(alpha_d_positions());
     pos.extend(alpha_e_positions());
+    pos.extend(alpha_f_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
     let known = known_gaps();
@@ -3338,6 +3462,7 @@ fn encoding_gap_census() {
                             engine::layers::Until::Forever => "Forever",
                             engine::layers::Until::YourNextTurn => "YourNextTurn",
                             engine::layers::Until::EndOfCombat => "EndOfCombat",
+                            engine::layers::Until::WhileCounter(_) => "WhileCounter",
                             engine::layers::Until::WhileOnBattlefield(_) => "WhileOnBattlefield",
                             engine::layers::Until::WhileSource => "WhileSource",
                         };
@@ -4249,7 +4374,7 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()).chain(alpha_d_positions()).chain(alpha_e_positions()) {
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()).chain(alpha_d_positions()).chain(alpha_e_positions()).chain(alpha_f_positions()) {
         for (k, p) in fixed.iter().enumerate() {
             // (Mana restricted by hand in the middle of a payment can make the payment impossible - its options are
             // those that still complete it, ENGINE.md 100.4.9 -: no state of a game, so not asked again. ENGINE.md
@@ -4258,6 +4383,11 @@ fn the_v5_facts_encode_no_hidden_information() {
             let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool))
                 || a.g.agenda_tail(1).starts_with("[PayToPrevent");
             if spec.starts_with("alpha_") && paying && p.name.starts_with("mana in a pool is restricted") {
+                continue;
+            }
+            // (Nor a player protected from everything by hand while a Word of Command that must target them is being
+            // cast: its target is asked because there is one. ENGINE.md 290.6.)
+            if spec == "alpha_f" && a.g.kind() == Some(DecisionKind::Target) && p.field == "Player.prot_until" {
                 continue;
             }
             let mut b = a.clone();

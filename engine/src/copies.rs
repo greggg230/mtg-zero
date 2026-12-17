@@ -55,6 +55,10 @@ pub struct Except {
     /// Supertypes in addition (`supertypes::*` bits: "except it's
     /// legendary", CR 707.9b; Adagia).
     pub supers: u8,
+    /// How many instances of "it has "<triggered ability>"" it has (CR
+    /// 707.9a; `CardDb::exc_trigger`): a copy of a copy that has it gains
+    /// another, and each triggers (Vesuvan Doppelganger; ENGINE.md 290.6).
+    pub trigs: u32,
 }
 
 impl Except {
@@ -90,6 +94,7 @@ impl Except {
         }
         e.no_cost |= self.no_cost;
         e.supers |= self.supers;
+        e.trigs = e.trigs.checked_add(self.trigs).expect("2^32 instances of one ability");
         e
     }
 }
@@ -122,6 +127,9 @@ pub struct CopyFx {
     pub vals: CopyVals,
     /// The definition the permanent has without copy effects.
     pub own: DefId,
+    /// "Except it doesn't copy that creature's color" (CR 707.9c): the colours
+    /// in `vals.exc` are those its copiable values had before this effect.
+    pub keeps_color: bool,
 }
 
 /// `Event::amount` of an `IsCast` event for a copy of a spell (CR 707.10:
@@ -153,7 +161,8 @@ impl Game {
     pub fn own_def(&self, c: CardIdx) -> DefId {
         match self.copy_fx(c) {
             Some(x) => x.own,
-            None => self.objs[c.i()].def,
+            // (Its printed text, CR 612 is layer 3.)
+            None => self.db.printed(self.objs[c.i()].def),
         }
     }
 
@@ -196,7 +205,8 @@ impl Game {
         if let Some(x) = self.copy_fx(c) {
             return CopyVals { def: base(x.vals.def), exc: x.vals.exc, dfc: x.vals.dfc };
         }
-        CopyVals { def: base(self.objs[c.i()].def), exc: Except::default(), dfc: true }
+        // (The printed text: a text change isn't copied, CR 707.2, 613.2.)
+        CopyVals { def: base(self.db.printed(self.objs[c.i()].def)), exc: Except::default(), dfc: true }
     }
 
     /// The copiable values of permanent `r`: now, or as it last existed on
@@ -226,6 +236,20 @@ impl Game {
     /// 707.2, 613.2a). It stays the same object (707.4: no enter or leave
     /// triggers); noncopy effects, counters and status stay.
     pub(crate) fn add_copy_effect(&mut self, c: CardIdx, vals: CopyVals, until: Until) {
+        self.push_copy_effect(c, vals, until, false);
+    }
+
+    /// [`add_copy_effect`](Self::add_copy_effect) "except it doesn't copy its
+    /// color" (CR 707.9c).
+    pub(crate) fn add_copy_effect_keeping_color(&mut self, c: CardIdx, vals: CopyVals, until: Until) {
+        self.push_copy_effect(c, vals, until, true);
+    }
+
+    fn push_copy_effect(&mut self, c: CardIdx, mut vals: CopyVals, until: Until, keeps_color: bool) {
+        if keeps_color {
+            let was = self.copiable(c);
+            vals.exc.colors = Some(was.exc.colors.unwrap_or(self.db.def(was.def).colors));
+        }
         // (Its copiable values are now the copy's, on an object that isn't a
         // token created double-faced: a token copy of it is single-faced,
         // 707.8a, E2.)
@@ -234,7 +258,7 @@ impl Game {
         self.next_ts = self.exact_inc(self.next_ts, "timestamps");
         let ts = self.next_ts;
         let obj = self.obj_ref(c);
-        self.copies.push(CopyFx { obj, ts, until, vals, own });
+        self.copies.push(CopyFx { obj, ts, until, vals, own, keeps_color });
         self.set_face(c, vals.def);
         self.note(|g| format!("{} becomes a copy of {} ({until:?})", g.db.def(own).name, g.db.def(vals.def).name));
     }
@@ -253,7 +277,8 @@ impl Game {
             if !self.live(x.obj) {
                 continue;
             }
-            let d = self.copy_fx(c).map_or(x.own, |y| y.vals.def);
+            self.recolor_copies(x.obj);
+            let d = self.worded(c, self.copy_fx(c).map_or(x.own, |y| y.vals.def));
             if self.objs[c.i()].def != d {
                 self.set_face(c, d);
                 self.note(|g| format!("{} is no longer a copy of {}", g.db.def(x.own).name, g.db.def(x.vals.def).name));
@@ -261,9 +286,34 @@ impl Game {
         }
     }
 
+    /// A copy effect on `r` ended: the colours each later one that "doesn't
+    /// copy color" keeps are those of the copiable values before it (CR 707.9c,
+    /// 613.2a: layer 1 in timestamp order).
+    fn recolor_copies(&mut self, r: ObjRef) {
+        if !self.copies.iter().any(|x| x.obj == r && x.keeps_color) {
+            return;
+        }
+        let mut was = None;
+        for x in self.copies.iter_mut().filter(|x| x.obj == r) {
+            if x.keeps_color {
+                x.vals.exc.colors = Some(was.unwrap_or(self.db.def(x.own).colors));
+            }
+            was = Some(x.vals.exc.colors.unwrap_or(self.db.def(x.vals.def).colors));
+        }
+    }
+
     /// `c` (its object `old`) changed zones: its copy effects end (CR
-    /// 400.7) and it has its own definition again (`move_card`).
-    pub(crate) fn copies_on_move(&mut self, c: CardIdx, old: ObjRef) {
+    /// 400.7) and it has its own definition again (`move_card`). A copy of a
+    /// permanent spell becomes a token with the same copiable values (CR
+    /// 608.3f, 707.10f).
+    pub(crate) fn copies_on_move(&mut self, c: CardIdx, old: ObjRef, from: Zone, to: Zone) {
+        if from == Zone::Stack && to == Zone::Battlefield {
+            let new = self.obj_ref(c);
+            for x in self.copies.iter_mut().filter(|x| x.obj == old) {
+                x.obj = new;
+            }
+            return;
+        }
         let mut own = None;
         self.copies.retain(|x| {
             if x.obj == old {
@@ -315,13 +365,21 @@ impl Game {
     /// stack: the face cast) onto the stack under `controller` (CR 707.10):
     /// not cast; its modes, X, targets, division and costs are the
     /// original's; it is owned by `controller`. A "whenever you cast or
-    /// copy" event follows (`COPIED`). Returns its stack id.
-    pub(crate) fn put_spell_copy(&mut self, def: DefId, item: &StackItem, controller: PlayerId) -> u32 {
+    /// copy" event follows (`COPIED`). Returns its stack id. `exc`: the
+    /// exceptions in its copiable values ("except that the copy is red", CR
+    /// 707.9b; a copied copy's, 707.3).
+    pub(crate) fn put_spell_copy(&mut self, def: DefId, item: &StackItem, controller: PlayerId, exc: Except) -> u32 {
         let idx = self.add_card(def, controller, Zone::Nowhere);
         self.copy_objs.push(idx);
         self.token_slot_made(idx);
         let r = self.move_card_to_stack(idx, controller);
         self.objs[idx.i()].def = def;
+        if !exc.is_empty() {
+            self.next_ts = self.exact_inc(self.next_ts, "timestamps");
+            let ts = self.next_ts;
+            let vals = CopyVals { def, exc, dfc: true };
+            self.copies.push(CopyFx { obj: r, ts, until: Until::Forever, vals, own: def, keeps_color: false });
+        }
         let id = self.new_stack_id();
         self.stack.push(StackItem {
             id,
@@ -387,15 +445,25 @@ impl Game {
     }
 
     /// The spell a `CopySpell` copies.
-    fn spell_source(&self, f: &Frame, of: SpellOf) -> Option<(DefId, StackItem)> {
-        match of {
-            SpellOf::This => self.spell_now_or_lki(f.source),
-            SpellOf::EventSpell => self.spell_now_or_lki(f.ev.obj?),
+    fn spell_source(&self, f: &Frame, of: SpellOf) -> Option<(DefId, StackItem, Except)> {
+        let r = match of {
+            SpellOf::This => f.source,
+            SpellOf::EventSpell => f.ev.obj?,
             SpellOf::Target(i) => self.targets_of(f, i).into_iter().find_map(|t| match t {
-                Target::Obj(r) if self.objs[r.idx.i()].zone == Zone::Stack => self.spell_now_or_lki(r),
+                Target::Obj(r) if self.objs[r.idx.i()].zone == Zone::Stack => Some(r),
                 _ => None,
-            }),
-        }
+            })?,
+        };
+        let (def, item) = self.spell_now_or_lki(r)?;
+        // (Its copiable values' exceptions, "the copy is red": now, or as it
+        // last existed; `move_card_ctl` records them.)
+        let exc = if self.live(r) && self.objs[r.idx.i()].zone == Zone::Stack {
+            self.exc(r.idx).copied()
+        } else {
+            self.lki_copy.iter().rev().find(|x| x.0 == r).map(|x| x.1.exc)
+        };
+        // (Not its changed text: CR 707.2, 612.)
+        Some((self.db.printed(def), item, exc.unwrap_or_default()))
     }
 
     /// The times the additional cost of the event's spell was paid.
@@ -472,9 +540,9 @@ impl Game {
                 self.day_night_any_time();
                 Flow::Next
             }
-            Ext::CopySpell { of, who, n, may, new_targets } => {
+            Ext::CopySpell { of, who, n, may, new_targets, exc } => {
                 let Some(p) = self.who(f, *who) else { return Flow::Next };
-                let Some((def, item)) = self.spell_source(f, *of) else { return Flow::Next };
+                let Some((def, item, base)) = self.spell_source(f, *of) else { return Flow::Next };
                 // `f.i`: the copies made so far (the "may" is asked first).
                 // YES is a loop action (Chain of Smog's copies cost nothing):
                 // noted with the state, the frame included, and not offered
@@ -501,7 +569,7 @@ impl Game {
                 if f.i >= n {
                     return Flow::Next;
                 }
-                let id = self.put_spell_copy(def, &item, p);
+                let id = self.put_spell_copy(def, &item, p, exc.over(base));
                 let mut back = f.clone();
                 back.i = f.i + 1;
                 self.agenda.push(Task::Run(back));
@@ -696,7 +764,7 @@ impl Game {
                     exc.name = Some(own);
                 }
                 let vals = CopyVals { def: base.def, exc: exc.over(base.exc), dfc: base.dfc };
-                self.add_copy_effect(card, vals, Until::Forever);
+                self.push_copy_effect(card, vals, Until::Forever, eac.keep_color);
                 if self.priest_exiles(card) {
                     return;
                 }

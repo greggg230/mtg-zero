@@ -439,6 +439,11 @@ impl Game {
             if !extras.iter().any(|x| payable(x)) && !self.feed_castable(p, c, crate::game::CastFrom::Hand, 0) {
                 return false;
             }
+        } else if self.commanded(p) {
+            // (More mana in its cost can make it payable: ENGINE.md 290.6.)
+            if !self.commanded_extras(p, c).into_iter().any(|generic| payable(&crate::mana::ManaCost { generic, ..Default::default() })) {
+                return false;
+            }
         } else if !payable(&Default::default())
             && !self.target_discount_castable(p, c, crate::game::CastFrom::Hand, cls)
             && !self.feed_castable(p, c, crate::game::CastFrom::Hand, 0)
@@ -1021,7 +1026,7 @@ impl Game {
         let Some((lo, hi)) = self.x_range(pos) else { return };
         // ("Target spell with mana value X": only the values some target has,
         // CR 601.2c; ENGINE.md 290.3.)
-        let among = self.x_target_values(pos, lo, hi);
+        let among = self.x_target_values(pos, lo, hi).or_else(|| (self.commanded(p)).then(|| self.commanded_x(pos)));
         let (lo, hi) = among.as_ref().map_or((lo, hi), |v| (0, v.last().copied().unwrap_or(0)));
         match self.answer.take() {
             Some(Choice::Number(k)) => match step.answer_amount(lo, hi, k) {
@@ -1075,6 +1080,11 @@ impl Game {
             return Some((0, most));
         }
         let StackKind::Spell { card } = self.stack[pos].kind else { return None };
+        if self.commanded(p) {
+            // (A card chosen for the player: any of these, ENGINE.md 290.6.)
+            let v = self.commanded_x(pos);
+            return Some((v.first().copied()?, v.last().copied()?));
+        }
         let item = &self.stack[pos];
         // (Cast for a granted alternative cost, which has no {X}: X is 0 too,
         // CR 107.3b; ENGINE.md 99.15.)
@@ -3104,7 +3114,7 @@ impl Game {
         // first": another only if its cost can still be paid (whichever it is:
         // the number counts; ENGINE.md 290.3).
         if let (StackKind::Spell { card }, Some(&t)) = (self.stack[pos].kind, cands.first()) {
-            if self.def_of(card).ac.more_per_target > 0 && !self.stack[pos].targets.is_empty() {
+            if !self.commanded(ctx.controller) && self.def_of(card).ac.more_per_target > 0 && !self.stack[pos].targets.is_empty() {
                 let mut item = self.stack[pos].clone();
                 item.targets.push((req, t));
                 if !self.can_pay_spell(card, &item, &self.total_mana(card, &item)) && !self.feed_completes_ahead(card, &item, false) {
@@ -3112,8 +3122,9 @@ impl Game {
                 }
             }
         }
+        let may_stop = self.commanded_targets(pos, req, &mut cands);
         let mut opts: Vec<Opt> = Vec::new();
-        if already.len() >= min as usize {
+        if already.len() >= min as usize && may_stop {
             opts.push(Opt { action: act::PASS, choice: Choice::Pass });
         }
         if opts.is_empty() && cands.is_empty() {

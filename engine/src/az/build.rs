@@ -265,12 +265,13 @@ fn when_name(w: DelayedWhen) -> &'static str {
         DelayedWhen::YourNextTurnEndStep => "your_next_turn_end_step",
         DelayedWhen::EndOfCombat => "end_of_combat",
         DelayedWhen::YourNextUpkeep => "your_next_upkeep",
+        DelayedWhen::EachOfYourUpkeeps => "each_of_your_upkeeps",
     }
 }
 
 fn when_of(s: &str) -> Result<DelayedWhen, String> {
     use DelayedWhen::*;
-    [NextEndStep, NextCleanup, NextUpkeep, YourNextMainPhase, YourNextTurnEndStep, EndOfCombat, YourNextUpkeep].into_iter().find(|&w| when_name(w) == s).ok_or_else(|| format!("build: unknown delayed moment {s:?}"))
+    [NextEndStep, NextCleanup, NextUpkeep, YourNextMainPhase, YourNextTurnEndStep, EndOfCombat, YourNextUpkeep, EachOfYourUpkeeps].into_iter().find(|&w| when_name(w) == s).ok_or_else(|| format!("build: unknown delayed moment {s:?}"))
 }
 
 fn slot_json(s: AbilitySlot) -> (&'static str, u8) {
@@ -661,6 +662,7 @@ impl Describer<'_> {
             sightings, sight_at: _, found, finds_told, find_groups, sightings_lost: _, ref_lki: _, history: _, hist_cause: _, hist_leave: _, loop_open,
             // (ENGINE.md 180: the forced find's records, a self-play setting's; a described position's game has none)
             ff: _,
+            af,
         } = g;
         if !ac.is_default() {
             return unsupported("Limited Edition Alpha's turn facts (ENGINE.md 290.3)");
@@ -686,6 +688,7 @@ impl Describer<'_> {
         empty(releasing.len() + gy_arrivals.len() + held.len() + entries.len(), "a simultaneous move or entry in progress")?;
         empty(cast_lock.len(), "a spell's total cost locked by a mana ability during its cast (ENGINE.md 231)")?;
         empty(next_turn_controller.iter().flatten().count() + turn_controller.is_some() as usize, "a player controlling another's turn")?;
+        empty(af.controls.len() + af.play.is_some() as usize, "a player controlled while something resolves (ENGINE.md 290.6)")?;
         empty(pool_restr.len(), "mana with a spending restriction")?;
         empty((0..2u8).map(|p| g.lands_entered_this_turn(p) as usize).sum::<usize>(), "the lands entered this turn (Bioengineered Future)")?;
         empty(w3.phased.len() + w3.indirect.len(), "phased-out permanents")?;
@@ -852,6 +855,7 @@ impl Describer<'_> {
             for &(r, m) in marks {
                 match m {
                     Mark::ExiledToPay(x) => mk.push(json!({"on": self.obj(r)?, "exiled_to_pay": self.obj(x)?})),
+                    Mark::CounterPutWith(x) => mk.push(json!({"on": self.obj(r)?, "counter_put_with": self.obj(x)?})),
                     other => return unsupported(format!("the mark {other:?}")),
                 }
             }
@@ -1255,6 +1259,7 @@ impl Describer<'_> {
             Until::Forever => json!("forever"),
             Until::YourNextTurn => json!("your_next_turn"),
             Until::EndOfCombat => json!("end_of_combat"),
+            Until::WhileCounter(k) => json!({"while_counter": counter_name(self.g, k)}),
             Until::WhileOnBattlefield(r) => json!({"while_on_battlefield": self.obj(r)?}),
             Until::WhileSource => return unsupported("an unlowered duration"),
         };
@@ -1279,6 +1284,10 @@ impl Describer<'_> {
             Mod::MustAttackPlayer => m.insert("must_attack_player".into(), json!(true)),
             Mod::Goad => m.insert("goad".into(), json!(true)),
             Mod::LoseAllAbilities => m.insert("lose_all_abilities".into(), json!(true)),
+            Mod::TextWords { lands, from, to } => {
+                let w = |k: u8| crate::text_change::word(*lands, k);
+                m.insert("text_words".into(), json!([w(*from), w(*to)]))
+            }
             other => return unsupported(format!("the effect {other:?}")),
         };
         Ok(Value::Object(m))
@@ -1657,7 +1666,8 @@ impl Builder<'_> {
 
     fn effect(&mut self, v: &Value) -> Result<(Effect, Option<u64>), String> {
         let o = obj(v, "an effect")?;
-        const MODS: [&str; 16] = [
+        const MODS: [&str; 17] = [
+            "text_words",
             "pt", "set_pt", "keywords", "types", "become_types", "colors", "cant_block", "cant_be_blocked", "must_attack", "exile_if_dies",
             "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "land_type", "on",
         ];
@@ -1672,6 +1682,9 @@ impl Builder<'_> {
             Some(Value::String(s)) if s == "your_next_turn" => Until::YourNextTurn,
             Some(Value::String(s)) if s == "end_of_combat" => Until::EndOfCombat,
             Some(Value::Object(u)) if u.contains_key("while_on_battlefield") => Until::WhileOnBattlefield(self.obj(&u["while_on_battlefield"])?),
+            Some(Value::Object(u)) if u.contains_key("while_counter") => {
+                Until::WhileCounter(counter_of(self.db, u["while_counter"].as_str().ok_or("build: while_counter is a counter's name")?)?)
+            }
             Some(x) => return Err(format!("build: unknown effect duration {x}")),
         };
         let controller = need_player(o, "controller", "effect")?;
@@ -1720,6 +1733,15 @@ impl Builder<'_> {
             "must_attack_player" => Mod::MustAttackPlayer,
             "goad" => Mod::Goad,
             "lose_all_abilities" => Mod::LoseAllAbilities,
+            "text_words" => {
+                let bad = || "build: effect.text_words is two colour words or two basic land types".to_string();
+                let ws: Vec<&str> = o["text_words"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+                let [a, b] = ws[..] else { return Err(bad()) };
+                let find = |lands: bool, w: &str| (0..5u8).find(|&k| crate::text_change::word(lands, k) == w);
+                let lands = find(true, a).is_some();
+                let (Some(from), Some(to)) = (find(lands, a), find(lands, b)) else { return Err(bad()) };
+                Mod::TextWords { lands, from, to }
+            }
             "land_type" => {
                 let n = o["land_type"].as_str().ok_or("build: effect.land_type is a basic land type")?;
                 let known = crate::layer4::BASIC_LAND_TYPES.iter().any(|x| x.0 == n);
@@ -2300,9 +2322,14 @@ impl Builder<'_> {
         }
         for e in arr(d, "marks")? {
             let eo = obj(e, "a mark")?;
-            keys(eo, &["on", "exiled_to_pay"], "a mark")?;
+            keys(eo, &["on", "exiled_to_pay", "counter_put_with"], "a mark")?;
             let on = self.obj(eo.get("on").ok_or("build: mark.on is required")?)?;
-            let x = self.obj(eo.get("exiled_to_pay").ok_or("build: a mark is exiled_to_pay (the only kind built)")?)?;
+            if let Some(x) = eo.get("counter_put_with") {
+                let x = self.obj(x)?;
+                self.g.marks.push((on, Mark::CounterPutWith(x)));
+                continue;
+            }
+            let x = self.obj(eo.get("exiled_to_pay").ok_or("build: a mark is exiled_to_pay or counter_put_with (the kinds built)")?)?;
             self.g.marks.push((on, Mark::ExiledToPay(x)));
         }
         for r in arr(d, "discarded")? {
