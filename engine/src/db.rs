@@ -2668,8 +2668,13 @@ impl CardDb {
     /// allowed while the port is under way: they stay out of `by_name`, and the support report
     /// (`tests/support.rs`) lists their blockers.
     pub fn alpha() -> &'static CardDb {
-        static ALPHA: OnceLock<&'static CardDb> = OnceLock::new();
-        ALPHA.get_or_init(|| CardDb::from_document(&load_alpha_document()).leak())
+        ALPHA_TABLE.get_or_init(|| CardDb::from_document(&load_alpha_document()).leak())
+    }
+
+    /// Is this Alpha's card table ([`alpha`](Self::alpha))? As [`is_eoe`](Self::is_eoe): only its
+    /// definitions' identities depend on it, no rule does.
+    pub fn is_alpha(&self) -> bool {
+        ALPHA_TABLE.get().is_some_and(|e| std::ptr::eq(*e, self))
     }
 
     /// Is this the EoE card table ([`eoe`](Self::eoe))? Its definitions take the
@@ -2862,6 +2867,8 @@ pub fn load_alpha_document() -> card_ir::Document {
 
 /// The EoE card table once lowered (`CardDb::eoe`, `CardDb::is_eoe`).
 static EOE_TABLE: OnceLock<&'static CardDb> = OnceLock::new();
+/// Alpha's (`CardDb::alpha`, `CardDb::is_alpha`).
+static ALPHA_TABLE: OnceLock<&'static CardDb> = OnceLock::new();
 
 /// A face-down permanent's characteristics (CR 708.2a): a 2/2 creature, no
 /// name, colour, mana cost, subtypes or abilities. Its one activated entry is

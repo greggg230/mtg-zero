@@ -274,6 +274,11 @@
 //! `FUZZ_POOL=eoe` (ENGINE.md 99): Edge of Eternities sealed, the set's own
 //! card table (`CardDb::eoe`): random 40-card decks of its supported cards
 //! (17 lands, 23 spells; games only, no matches).
+//! `FUZZ_POOL=alpha`: Limited Edition Alpha, the set's own card table (`CardDb::alpha`): random
+//! 40-card decks of two colours (17 lands, 23 spells of those colours or none, a third of them from
+//! `FUZZ_FOCUS` when it is set: supported cards' names separated by `;`, e.g. the ones just ported),
+//! so the cards are cast. The run prints how many of the table's cards were used (seen on the stack
+//! or the battlefield) and from 2,000 games on fails while one never was. Games only.
 //! `FUZZ_POOL=sealed` (ENGINE.md 101.6): Edge of Eternities sealed decks as the `mtg` spec's
 //! `"sealed"` key makes them: each game's two pools generated from its seed (the `arena`
 //! collation for even seeds, `paper` for odd ones), built by the randomised builder (40 cards,
@@ -631,6 +636,8 @@ pub enum PoolMode {
     Delver,
     DdB,
     Eoe,
+    /// `FUZZ_POOL=alpha`: Limited Edition Alpha's own table, two-colour decks.
+    Alpha,
     Sealed,
     DdA,
     /// `FUZZ_POOL=dd_c` (ENGINE.md 124.3): the Legacy Doomsday 60 with lane C's
@@ -709,6 +716,7 @@ pub fn pool_mode() -> PoolMode {
         Ok("delver") => PoolMode::Delver,
         Ok("dd_b") => PoolMode::DdB,
         Ok("eoe") => PoolMode::Eoe,
+        Ok("alpha") => PoolMode::Alpha,
         Ok("sealed") => PoolMode::Sealed,
         Ok("dd_a") => PoolMode::DdA,
         Ok("dd_c") => PoolMode::DoomsdayC,
@@ -732,7 +740,7 @@ pub fn pool_mode() -> PoolMode {
         Ok("meta_pair") => PoolMode::MetaPair,
         Ok("endurance") => PoolMode::Endurance,
         Ok("lands") => PoolMode::Lands,
-        Ok(other) => panic!("FUZZ_POOL={other}: unknown (unset, \"interactions\", \"exponential\", \"drafted\", \"delver\", \"delver_dealt\", \"delver_dealt2\", \"dd_a\", \"dd_b\", \"dd_c\", \"doomsday\", \"sneak_show\", \"sns\", \"hogaak_a\", \"hogaak_b\", \"hogaak_c\", \"hogaak\", \"lands_a\", \"lands_b\", \"lands_c\", \"lands\", \"endurance\", \"names\", \"delver_sb\", \"cross\", \"meta\", \"meta_pair\", \"meta_wheel\", \"eoe\" or \"sealed\")"),
+        Ok(other) => panic!("FUZZ_POOL={other}: unknown (unset, \"interactions\", \"exponential\", \"drafted\", \"delver\", \"delver_dealt\", \"delver_dealt2\", \"dd_a\", \"dd_b\", \"dd_c\", \"doomsday\", \"sneak_show\", \"sns\", \"hogaak_a\", \"hogaak_b\", \"hogaak_c\", \"hogaak\", \"lands_a\", \"lands_b\", \"lands_c\", \"lands\", \"endurance\", \"names\", \"delver_sb\", \"cross\", \"meta\", \"meta_pair\", \"meta_wheel\", \"eoe\", \"alpha\" or \"sealed\")"),
     }
 }
 
@@ -2724,6 +2732,71 @@ pub fn eoe_mode() -> bool {
     pool_mode() == PoolMode::Eoe
 }
 
+pub fn alpha_mode() -> bool {
+    pool_mode() == PoolMode::Alpha
+}
+
+/// A random Alpha deck (`FUZZ_POOL=alpha`, the module docs).
+fn alpha_deck(rng: &mut Rng) -> Vec<u16> {
+    static POOL: std::sync::OnceLock<(Vec<u16>, Vec<u16>, Vec<u16>)> = std::sync::OnceLock::new();
+    let (duals, spells, focus) = POOL.get_or_init(|| {
+        let db = CardDb::alpha();
+        let (mut duals, mut spells) = (Vec::new(), Vec::new());
+        for name in db.supported() {
+            let id = db.id(name).unwrap();
+            if !db.def(id).is(crate::db::types::LAND) {
+                spells.push(id);
+            } else if !BASICS.contains(&name) {
+                duals.push(id);
+            }
+        }
+        let focus = match super::env::var("FUZZ_FOCUS") {
+            Ok(v) => v.split(';').map(str::trim).filter(|n| !n.is_empty()).map(|n| db.expect_id(n).unwrap_or_else(|e| panic!("FUZZ_FOCUS: {e}"))).collect(),
+            Err(_) => Vec::new(),
+        };
+        (duals, spells, focus)
+    });
+    const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    let db = CardDb::alpha();
+    let a = rng.below(5) as usize;
+    let b = (a + 1 + rng.below(4) as usize) % 5;
+    let two = (1 << a) | (1 << b);
+    let pick = |rng: &mut Rng, from: &[u16]| -> Option<u16> {
+        let ok: Vec<u16> = from.iter().copied().filter(|&i| db.def(i).colors & !two == 0).collect();
+        (!ok.is_empty()).then(|| ok[rng.below(ok.len() as u32) as usize])
+    };
+    let mut d: Vec<u16> = (0..15).map(|k| db.id(BASICS[if k % 2 == 0 { a } else { b }]).unwrap()).collect();
+    d.extend((0..2).map(|_| duals[rng.below(duals.len() as u32) as usize]));
+    for k in 0..23 {
+        let x = if k % 3 == 0 { pick(rng, focus) } else { None };
+        d.push(x.or_else(|| pick(rng, spells)).expect("FUZZ_POOL=alpha: a card of two colours or none"));
+    }
+    d
+}
+
+/// How often each definition of Alpha's table was used (`FUZZ_POOL=alpha`): games in which it was
+/// on the stack or the battlefield.
+static ALPHA_USED: [AtomicU64; 1024] = [const { AtomicU64::new(0) }; 1024];
+
+fn count_alpha(g: &Game, seen: &mut std::collections::BTreeSet<u16>) {
+    let on_stack = g.stack().iter().filter_map(|it| match it.kind {
+        crate::game::StackKind::Spell { card } => Some(card),
+        _ => None,
+    });
+    for c in g.battlefield().iter().copied().chain(on_stack) {
+        let d = g.ident(c);
+        if seen.insert(d) {
+            ALPHA_USED[d as usize].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The supported cards of Alpha's table that no game used, by the use counts per definition.
+fn alpha_unused(used: &[u64]) -> Vec<&'static str> {
+    let db = CardDb::alpha();
+    db.supported().filter(|n| used[db.id(n).unwrap() as usize] == 0).collect()
+}
+
 fn ddc_mode() -> bool {
     pool_mode() == PoolMode::DoomsdayC
 }
@@ -3104,6 +3177,8 @@ fn game_db() -> &'static CardDb {
         CardDb::constructed()
     } else if eoe_mode() || sealed_mode() {
         CardDb::eoe()
+    } else if alpha_mode() {
+        CardDb::alpha()
     } else {
         super::cards::db()
     }
@@ -4062,6 +4137,9 @@ fn decks(seed: u64) -> [(Vec<u16>, Vec<u16>); 2] {
             _ => [(sb, Vec::new()), (sneak_show_deck(), Vec::new())],
         };
     }
+    if alpha_mode() {
+        return [(alpha_deck(&mut rng), Vec::new()), (alpha_deck(&mut rng), Vec::new())];
+    }
     if eoe_mode() {
         return [(eoe_deck(&mut rng), Vec::new()), (eoe_deck(&mut rng), Vec::new())];
     }
@@ -4108,6 +4186,7 @@ pub fn play(seed: u64, checks: bool) -> Played {
     let mut steps = 0;
     let exp = exponential_mode();
     let mut stack_seen: Vec<u32> = Vec::new();
+    let mut alpha_seen = std::collections::BTreeSet::new();
     // (`FUZZ_POOL=dd_b`: lane B's counts, ENGINE.md 124.2.)
     let mut dd_b_seen = Vec::new();
     let mut ddc_seen = DdcSeen::default();
@@ -4251,6 +4330,9 @@ pub fn play(seed: u64, checks: bool) -> Played {
         }
         if delver_sb_mode() && !g.stack().is_empty() {
             count_delver_sb(&g, &mut stack_seen);
+        }
+        if alpha_mode() {
+            count_alpha(&g, &mut alpha_seen);
         }
         if endurance_mode() && !g.stack().is_empty() {
             count_endurance(&g, &mut stack_seen);
@@ -5023,6 +5105,11 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
             DELVER_SB_SPELLS.iter().zip(&seen).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
         );
     }
+    if alpha_mode() {
+        let total = CardDb::alpha().supported().count();
+        let unused = alpha_unused(&ALPHA_USED.iter().map(|x| x.load(Ordering::Relaxed)).collect::<Vec<_>>());
+        println!("FUZZ_POOL=alpha: {} of {total} supported cards used; never: {}", total - unused.len(), if unused.is_empty() { "none".to_string() } else { unused.join("; ") });
+    }
     if endurance_mode() {
         let seen: Vec<u64> = ENDURANCE_SEEN.iter().map(|x| x.load(Ordering::Relaxed)).collect();
         println!("FUZZ_POOL=endurance: {}", ENDURANCE_KINDS.iter().zip(&seen).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", "));
@@ -5154,7 +5241,7 @@ fn games_totals(companions_used: u64) -> Totals {
     ] {
         t.set(k, v);
     }
-    let arrays: [(&str, &[AtomicU64]); 14] = [
+    let arrays: [(&str, &[AtomicU64]); 15] = [
         ("dd_a_cast", &DD_A_CASTS),
         ("doomsday_cast", &DOOMSDAY_CASTS),
         ("doomsday_ability", &DOOMSDAY_ABILITY_COUNTS),
@@ -5169,6 +5256,7 @@ fn games_totals(companions_used: u64) -> Totals {
         ("lands_a_seen", &LANDS_A_SEEN),
         ("lands_b_seen", &LANDS_B_SEEN),
         ("endurance_seen", &ENDURANCE_SEEN),
+        ("alpha_used", if alpha_mode() { &ALPHA_USED } else { &[] }),
     ];
     for (name, a) in arrays {
         for (i, x) in a.iter().enumerate() {
@@ -5373,6 +5461,10 @@ pub fn check_games(n: u64, t: &Totals) {
         let seen = totals_vec(t, "delver_sb_seen", DELVER_SB_SEEN.len());
         let at = g("delver_sb_at_ability");
         assert!(seen[..5].iter().all(|&c| c > 0) && at > 0, "the five cards weren't played: {seen:?} {at}");
+    }
+    if alpha_mode() && n >= 2000 {
+        let unused = alpha_unused(&totals_vec(t, "alpha_used", ALPHA_USED.len()));
+        assert!(unused.is_empty(), "FUZZ_POOL=alpha: never on the stack or the battlefield in {n} games: {unused:?}");
     }
     if endurance_mode() && n >= 200 {
         let seen = totals_vec(t, "endurance_seen", ENDURANCE_SEEN.len());
@@ -6563,6 +6655,9 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
 pub fn matches_skipped() -> Option<&'static str> {
     if constructed_mode() && !constructed_bo3_mode() {
         return Some("FUZZ_POOL=dd_a / dd_b / dd_c / doomsday / sneak_show / sns / hogaak_a / hogaak_b / hogaak_c / lands_a / lands_b / lands_c / names / delver_sb / endurance / meta_wheel: games only (constructed best-of-three is FUZZ_POOL=delver's, cross's and meta's)");
+    }
+    if alpha_mode() {
+        return Some("FUZZ_POOL=alpha: games only (no match format plays the Alpha table)");
     }
     if eoe_mode() {
         return Some("FUZZ_POOL=eoe: games only (sealed matches come with milestone S2)");

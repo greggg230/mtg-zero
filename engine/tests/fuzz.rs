@@ -11,7 +11,7 @@
 //! (default `FUZZ_GAMES` / 20, at least 20).
 
 use engine::fuzz::games::{
-    self, constructed_bo3_mode, constructed_mode, delver_post_spec, eoe_mode, hidden_decks_mode, match_spec, new_game, play, play_hidden, play_match,
+    self, alpha_mode, constructed_bo3_mode, constructed_mode, delver_post_spec, eoe_mode, hidden_decks_mode, match_spec, new_game, play, play_hidden, play_match,
     play_match_spec, pool_mode, replay_match, sealed_mode, sealed_unplayable, HiddenStats, PoolMode, POOL_OVERRIDE,
 };
 use engine::fuzz::{NoHooks, Run};
@@ -576,7 +576,7 @@ fn fuzz_random_matches() {
 
 #[test]
 fn same_seed_and_actions_replay_matches_identically() {
-    if (constructed_mode() && !constructed_bo3_mode()) || eoe_mode() || sealed_mode() {
+    if (constructed_mode() && !constructed_bo3_mode()) || eoe_mode() || alpha_mode() || sealed_mode() {
         return;
     }
     for seed in 2000..2012 {

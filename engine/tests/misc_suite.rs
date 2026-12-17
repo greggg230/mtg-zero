@@ -36,6 +36,8 @@ mod determinize_consistency;
 mod draft_deferred;
 #[path = "draft_matches.rs"]
 mod draft_matches;
+#[path = "alpha_set.rs"]
+mod alpha_set;
 #[path = "eoe_net.rs"]
 mod eoe_net;
 #[path = "farm_fuzz_seeds.rs"]

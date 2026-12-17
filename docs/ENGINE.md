@@ -51552,3 +51552,24 @@ practically never repeat.
 other seat; the prior; rows and worlds; the cap; the evaluation spec; the game log's replay), `tests/test_pool_colors.py`
 (the bindings, the game log's `--check`, the hook and its refusals), and the fuzz `FUZZ_DECK_CHOICE_POOL_COLORS=WG` (with
 `FUZZ_DECK_CHOICE_BY`): one seat's deck of every game is the evaluator's pick, of those colours.
+
+## 290. Limited Edition Alpha: the set's cards (branch `feat/alpha-cards`, 2026-12-17)
+
+The goal: every card of Limited Edition Alpha (LEA, 290 cards) played by the engine. The cube already held 40 of them.
+
+### 290.0 The base: the pool, the card table, the identities, the fuzz pool
+
+* **The pool** `alpha` (`ir/data/alpha.json`: Scryfall's 290 records, current Oracle text; `ir/mtgz_ir/cards/pools.py`), its
+  IR `data/cards/alpha.ir.json`: the cards the parser reads in full. 121 parsed as the pool was added, 112 of them lowered
+  with no new engine code (the cube's 40 and 72 more). `tests/data/alpha_supported.txt` is the supported list
+  (`tests/support.rs::alpha_support_report`).
+* **A card table of its own**, `CardDb::alpha()`, as the EoE set's (99, 105). The set does not fit the shared identity space:
+  250 cards outside the cube, 176 free legacy identities. `identity::Space::Alpha`: `alpha_cards.txt` lists all 290 in
+  collector order from the start, so a card's identity is fixed before it is ported; tokens from `ALPHA_CAP`. No other table,
+  network or encoding changes. No zero-core game plays the table yet: a run needs a game name of its own (105.1's reason).
+* **`card_ir::slots`**: a field whose values span several categories has an enum named after all of them, so each new kind of
+  rule renamed the type in the engine. The generator now also emits a fixed alias per such field (`CardPrintingBoardRules`).
+* **`FUZZ_POOL=alpha`**: two-colour 40-card decks of the supported cards, so they are castable; `FUZZ_FOCUS` weights named
+  cards; the run lists the cards never used and from 2,000 games on fails on one. Games only.
+* **Chaos Orb is not ported**: it asks for a physical flip from a height of at least one foot (CR has no digital
+  equivalent), and any model of it would be an approximation.

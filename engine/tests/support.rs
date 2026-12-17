@@ -1031,6 +1031,9 @@ fn alpha_support_report() {
     }
     println!("{}", r.render(60));
     assert!(r.blocked.iter().all(|(_, b)| !b.is_empty()));
+    // (Changing the list is deliberate: add a ported card's line, sorted.)
+    let want: Vec<&str> = include_str!("data/alpha_supported.txt").lines().collect();
+    assert_eq!(r.supported, want, "engine/tests/data/alpha_supported.txt");
 }
 
 /// The legacy cards of constructed play (`data/cards/legacy.ir.json`: the

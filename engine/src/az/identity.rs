@@ -44,6 +44,12 @@
 //!   `MTGZ_WRITE_TOKENS=1 cargo test -p engine --test az eoe_registries` appends the missing ones);
 //! * emblems, faces and [`UNKNOWN`] as in the cube's space.
 //!
+//! **Limited Edition Alpha's space** (`CardDb::alpha`): the same shape again, the cards' registry
+//! `alpha_cards.txt` (the set's 290 cards in collector order, the ones not supported yet included,
+//! so a card's identity is fixed before it is ported), the tokens' `alpha_tokens.txt` from
+//! [`ALPHA_CAP`]. The set does not fit the cube's free range (222 legacy identities). No network
+//! reads it yet; a run on it needs a game name of its own, as `mtg_eoe` (ENGINE.md 105.1).
+//!
 //! Every other table (the cube's, constructed play's, a test's small one) has the cube's space.
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -76,6 +82,15 @@ pub const EOE_CARDS: &str = include_str!("eoe_cards.txt");
 /// append-only).
 pub const EOE_TOKENS: &str = include_str!("eoe_tokens.txt");
 
+/// Alpha cards take the identities below this (their line in [`ALPHA_CARDS`]), Alpha tokens the
+/// ones from it.
+pub const ALPHA_CAP: usize = 384;
+/// The Alpha card registry (one card name per line, in collector order; append-only).
+pub const ALPHA_CARDS: &str = include_str!("alpha_cards.txt");
+/// The Alpha token registry (one [`token_key`] per line; line k is identity `ALPHA_CAP + k`;
+/// append-only).
+pub const ALPHA_TOKENS: &str = include_str!("alpha_tokens.txt");
+
 fn lines(text: &'static str) -> Vec<&'static str> {
     text.lines().map(|l| l.trim_end_matches('\r')).filter(|l| !l.is_empty()).collect()
 }
@@ -95,6 +110,16 @@ pub fn eoe_token_registry() -> Vec<&'static str> {
     lines(EOE_TOKENS)
 }
 
+/// The Alpha card registry's names in order (their identities).
+pub fn alpha_registry() -> Vec<&'static str> {
+    lines(ALPHA_CARDS)
+}
+
+/// The Alpha token registry's keys in order (identity `ALPHA_CAP` + the index).
+pub fn alpha_token_registry() -> Vec<&'static str> {
+    lines(ALPHA_TOKENS)
+}
+
 /// The identity space of a card table's definitions (ENGINE.md 105).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Space {
@@ -102,12 +127,17 @@ pub enum Space {
     Cube,
     /// Edge of Eternities: its card registry and its token registry.
     Eoe,
+    /// Limited Edition Alpha: its card registry and its token registry.
+    Alpha,
 }
 
-/// `db`'s identity space: the EoE table's is [`Space::Eoe`], every other table's the cube's.
+/// `db`'s identity space: the EoE table's is [`Space::Eoe`], Alpha's [`Space::Alpha`], every other
+/// table's the cube's.
 pub fn space_of(db: &CardDb) -> Space {
     if db.is_eoe() {
         Space::Eoe
+    } else if db.is_alpha() {
+        Space::Alpha
     } else {
         Space::Cube
     }
@@ -179,7 +209,8 @@ pub fn cube_names() -> &'static [String] {
 fn compute(db: &CardDb) -> Vec<u16> {
     match space_of(db) {
         Space::Cube => compute_cube(db),
-        Space::Eoe => compute_eoe(db),
+        Space::Eoe => compute_registries(db, "EoE", eoe_registry(), eoe_token_registry(), EOE_CAP),
+        Space::Alpha => compute_registries(db, "Alpha", alpha_registry(), alpha_token_registry(), ALPHA_CAP),
     }
 }
 
@@ -205,21 +236,20 @@ fn compute_cube(db: &CardDb) -> Vec<u16> {
     assign(db, &pos, &reg, CUBE_CAP as u16)
 }
 
-/// The EoE space (ENGINE.md 105): the card registry's lines, then the token registry's from
-/// `EOE_CAP`.
-fn compute_eoe(db: &CardDb) -> Vec<u16> {
-    let cards = eoe_registry();
-    assert!(cards.len() <= EOE_CAP, "the EoE card registry ({}) exceeds its identities ({EOE_CAP})", cards.len());
+/// A set's own space (ENGINE.md 105; `set`: EoE, Alpha): the card registry's lines, then the token
+/// registry's from `cap`.
+fn compute_registries(db: &CardDb, set: &str, cards: Vec<&'static str>, tokens: Vec<&'static str>, cap: usize) -> Vec<u16> {
+    assert!(cards.len() <= cap, "the {set} card registry ({}) exceeds its identities ({cap})", cards.len());
     let mut pos: HashMap<&str, u16> = HashMap::new();
     for (k, n) in cards.into_iter().enumerate() {
-        assert!(pos.insert(n, k as u16).is_none(), "EoE card registry: {n} listed twice");
+        assert!(pos.insert(n, k as u16).is_none(), "{set} card registry: {n} listed twice");
     }
     let mut reg: HashMap<&str, u16> = HashMap::new();
-    for (k, key) in eoe_token_registry().into_iter().enumerate() {
-        assert!(reg.insert(key, k as u16).is_none(), "EoE token registry: {key} listed twice");
+    for (k, key) in tokens.into_iter().enumerate() {
+        assert!(reg.insert(key, k as u16).is_none(), "{set} token registry: {key} listed twice");
     }
-    assert!(EOE_CAP + reg.len() < D, "the EoE token registry ({}) exceeds the identity capacity", reg.len());
-    assign(db, &pos, &reg, EOE_CAP as u16)
+    assert!(cap + reg.len() < D, "the {set} token registry ({}) exceeds the identity capacity", reg.len());
+    assign(db, &pos, &reg, cap as u16)
 }
 
 /// Every definition's identity: a card's name in `pos`, a token's (a rules definition's, the
