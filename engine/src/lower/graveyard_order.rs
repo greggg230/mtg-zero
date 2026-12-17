@@ -567,6 +567,13 @@ fn alpha_c(x: &crate::alpha_c::AC) -> Option<&Filter> {
         | E::DestroyTargets { .. }
         | E::RememberPutIntoGraveyard
         | E::GetsPlusItsPower { .. }
+        | E::LifeForColorless
+        | E::DamageDividedEvenly { .. }
+        | E::DamageGainLifeCapped { .. }
+        | E::OfferPayX { .. }
+        | E::CounterTapLandsLoseMana { .. }
+        | E::ActivateManaOfEachLand { .. }
+        | E::AddManaLost { .. }
         | E::DestroyEventObjIfAttacked => None,
     }
 }

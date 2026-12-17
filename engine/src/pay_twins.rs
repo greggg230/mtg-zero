@@ -949,7 +949,7 @@ impl Game {
         for &(c, _) in deferred_since {
             n.card(c);
         }
-        let crate::alpha_c::AcState { damage_taken: _, turn_untapped_lands: _, combat_damage_point: _, no_regen } = ac;
+        let crate::alpha_c::AcState { damage_taken: _, turn_untapped_lands: _, combat_damage_point: _, no_regen, life_for_mana: _ } = ac;
         for &r in no_regen {
             n.obj(r);
         }

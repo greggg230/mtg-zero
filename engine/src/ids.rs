@@ -18,6 +18,10 @@ pub type DefId = u16;
 pub struct CardIdx(std::num::NonZeroU32);
 
 impl CardIdx {
+    /// No card: the stand-in source of mana that comes from no object
+    /// (`pay::LIFE_FOR`). Never a slot of a game's objects: reading its
+    /// object panics.
+    pub const NONE: CardIdx = CardIdx::new(u32::MAX - 1);
     /// Slot `i` (below `u32::MAX`).
     #[inline]
     pub const fn new(i: u32) -> CardIdx {

@@ -492,7 +492,7 @@ impl Game {
                         Target::Stack(_) => false,
                     };
                     // CR 608.2b: an illegal target is not dealt its share.
-                    if f.legal & (1 << i) != 0 && live {
+                    if f.legal.get(i) && live {
                         self.deal_damage(src, t, share);
                     }
                 }

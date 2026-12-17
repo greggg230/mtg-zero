@@ -110,6 +110,9 @@ pub(crate) fn lower_trigger(l: &mut Lowerer, t: &cats::TriggeredAbility, card_ty
         // "Whenever one or more permanent cards are put into your graveyard
         // from anywhere" (Moonshadow; ENGINE.md 220.3).
         Some(E::CardPutIntoGraveyard) => Some(EventKind::PutIntoGraveyard),
+        // "Whenever a player taps a land for mana" (CR 106.12a; ENGINE.md
+        // 290.3).
+        Some(E::TappedForMana) => Some(EventKind::TappedForMana),
         Some(other) => {
             l.unsupported(format!("Event:{other:?}"));
             None
@@ -348,7 +351,7 @@ fn slot(l: &mut Lowerer, s: &Option<enums::EventSubject>) -> Option<Slot> {
     })
 }
 
-fn lower_trig_pred(l: &mut Lowerer, p: &cats::TriggerPredicate) -> Option<TrigPred> {
+pub(crate) fn lower_trig_pred(l: &mut Lowerer, p: &cats::TriggerPredicate) -> Option<TrigPred> {
     use cats::TriggerPredicate as P;
     let b = Box::new;
     match p {

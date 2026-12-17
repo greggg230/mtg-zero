@@ -742,7 +742,9 @@ impl Game {
         } = f;
         let lp = |r: ObjRef| self.view_live_place(viewer, r);
         let pl = |c: &CardIdx| self.view_place(*c);
-        v.extend([h64(ability), *pc as u64, lp(*source), *source_def as u64, *controller as u64, *legal, *i as u64]);
+        v.extend([h64(ability), *pc as u64, lp(*source), *source_def as u64, *controller as u64, legal.words()[0], *i as u64]);
+        // (Past the 64th target: none in most frames.)
+        v.extend(&legal.words()[1..]);
         v.extend(targets.iter().flat_map(|(r, t)| [*r as u64, self.target_canon(viewer, t)]));
         v.push(u64::MAX - 60);
         v.push(lki.map_or(u64::MAX, |l| h64(&l)));

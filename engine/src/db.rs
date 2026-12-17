@@ -738,6 +738,10 @@ pub enum EventKind {
     /// left the stack since (`Game::check_state_triggers`; ENGINE.md
     /// 270.1).
     State,
+    /// A permanent was tapped for mana: its controller activated a mana
+    /// ability of it with {T} that makes mana (CR 106.12, 106.12a; ENGINE.md
+    /// 290.3). Subjects: the permanent, that player.
+    TappedForMana,
 }
 
 /// When a delayed triggered ability triggers (CR 603.7).
@@ -802,6 +806,7 @@ impl EventKind {
             E::Delayed | E::State => (&[], &[]),
             E::IsCast => (&[Slot::Spell], &[Slot::Controller]),
             E::BecomesTarget => (&[Slot::Target, Slot::TargetSpell], &[Slot::Controller]),
+            E::TappedForMana => (&[Slot::Obj], &[Slot::Player]),
             E::PlaysLand => (&[Slot::Land, Slot::Obj], &[Slot::Controller, Slot::Player]),
         };
         match s {
@@ -1542,6 +1547,9 @@ pub const ANY_LANDS: u8 = u8::MAX;
 /// `TargetReq::max` for "up to X targets, where X is the number of times it
 /// was kicked" (Batroc: an enter trigger, X from its event's note).
 pub const KICKS_UP_TO: u8 = u8::MAX - 2;
+/// `TargetReq::max` for "any number of targets" (CR 601.2c, 107.1c): any
+/// number of distinct ones, however many there are (ENGINE.md 290.3).
+pub const ANY_NUMBER: u8 = u8::MAX - 3;
 
 impl CardDef {
     /// `game::SEEN_*` bits of the rare rules this definition has.
@@ -2592,7 +2600,7 @@ impl CardDb {
         self.tap_bonus_max = self
             .defs
             .iter()
-            .map(|d| d.extra_mana_on_tap.len() as u32 + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32)
+            .map(|d| d.ac.mana_flare as u32 + d.extra_mana_on_tap.len() as u32 + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32)
             .max()
             .unwrap_or(0);
     }

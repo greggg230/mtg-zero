@@ -867,7 +867,7 @@ impl Game {
         // (Limited Edition Alpha's turn facts, ENGINE.md 290.3: only when kept.)
         if !self.ac.is_default() {
             let a = &self.ac;
-            v.extend([u64::MAX - 71, a.damage_taken[0] as u64, a.damage_taken[1] as u64, a.turn_untapped_lands as u64, a.combat_damage_point as u64]);
+            v.extend([u64::MAX - 71, a.damage_taken[0] as u64, a.damage_taken[1] as u64, a.turn_untapped_lands as u64, a.combat_damage_point as u64, a.life_for_mana[0] as u64 | (a.life_for_mana[1] as u64) << 1]);
             for &r in &a.no_regen {
                 v.push(live_place(r));
             }

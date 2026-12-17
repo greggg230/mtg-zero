@@ -15,6 +15,12 @@
 //!   number of untapped lands that player controlled at the beginning of this
 //!   turn": [`AcState::turn_untapped_lands`].
 //! * "It can't be regenerated this turn" (CR 701.19c): [`AcState::no_regen`].
+//! * "Whenever a player taps a land for mana, that player adds one mana of any
+//!   type that land produced" (CR 605.1b, 605.4a, 106.12a):
+//!   [`AcDef::mana_flare`], applied to the productions of a land tapped for
+//!   mana ([`Game::flares`], [`flared`]); "whenever a player taps a land for
+//!   mana" of an ability that isn't a mana ability:
+//!   `EventKind::TappedForMana` ([`Game::note_tapped_for_mana`]).
 
 use crate::db::Filter;
 use crate::game::{Game, Step};
@@ -50,6 +56,17 @@ pub struct AcDef {
     /// A spell that reads the mana value of the permanent sacrificed for its
     /// cost (CR 608.2h; set from the lowered spell).
     pub cost_mv: bool,
+    /// "Whenever a player taps a land for mana, that player adds one mana of
+    /// any type that land produced" (a triggered mana ability, CR 605.1b).
+    pub mana_flare: bool,
+    /// "You may spend <colour> mana as though it were <colour> mana": (the
+    /// colour spent, the colour it counts as).
+    pub spend_as: Vec<(u8, u8)>,
+    /// "This spell costs {n} more to cast for each target beyond the first"
+    /// (CR 601.2f).
+    pub more_per_target: u8,
+    /// "Spend only <colour> mana on X."
+    pub x_color: Option<u8>,
 }
 
 impl AcDef {
@@ -77,11 +94,28 @@ pub struct AcDb {
     pub source_tapped: bool,
     /// A spell targets a spell "with mana value X".
     pub mv_is_x: bool,
+    pub mana_flare: bool,
+    pub spend_as: bool,
+    /// Damage from an ability whose source left the battlefield is dealt by
+    /// the source as it last existed there (CR 608.2h): in a table with an
+    /// instruction of lane C's (`Game::frame_damage_source`).
+    pub gone_source_lki: bool,
+    /// An ability triggers whenever a permanent is tapped for mana
+    /// (`EventKind::TappedForMana`).
+    pub tapped_for_mana: bool,
 }
 
 impl AcDb {
     pub(crate) fn of(defs: &[crate::db::CardDef]) -> AcDb {
         use crate::program::{Ext, Op};
+        let mana_flare = defs.iter().any(|d| d.ac.mana_flare);
+        if mana_flare {
+            Self::check_flare(defs);
+        }
+        let spend_as = defs.iter().any(|d| !d.ac.spend_as.is_empty());
+        if spend_as {
+            Self::check_spend_as(defs);
+        }
         let has = |f: &dyn Fn(&Op) -> bool| {
             defs.iter().any(|d| {
                 let of = |ab: &crate::db::AbilityDef| ab.program.iter().any(f) || ab.modes.as_ref().is_some_and(|m| m.list.iter().any(|x| x.program.iter().any(f)));
@@ -96,11 +130,92 @@ impl AcDb {
             cast_before_combat_damage: defs.iter().any(|d| d.ac.cast_before_combat_damage),
             ability_tax: defs.iter().any(|d| !d.ac.ability_tax.is_empty()),
             mv_is_x: defs.iter().any(|d| d.ac.mv_is_x),
+            mana_flare,
+            spend_as,
+            gone_source_lki: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(_)))),
+            tapped_for_mana: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == crate::db::EventKind::TappedForMana)),
             damage_taken: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(AC::RememberDamageTaken)))),
             turn_untapped_lands: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(AC::DamageEventPlayerTurnLands)))),
             source_tapped: has(&|op| matches!(op, Op::Ext(Ext::JumpUnlessSource { filter, .. }) if tapped_filter(filter).is_some())),
         }
     }
+}
+
+impl AcDb {
+    /// A table with a "adds one mana of any type that land produced" ability
+    /// has no mana ability with {T} whose payment class can't carry that mana
+    /// beside its own: one with a cost of life, sacrificing or tapping another
+    /// permanent, with {X}, or whose mana keeps a restriction or a rider (the
+    /// added mana has none, its ruling). Such a table doesn't load: loud,
+    /// never a wrong payment.
+    fn check_flare(defs: &[crate::db::CardDef]) {
+        for d in defs {
+            for a in &d.activated {
+                let Some(m) = a.mana() else { continue };
+                let k = &a.cost;
+                let bad = k.life > 0 || k.sacrifice.is_some() || k.tap_untapped.is_some() || a.x || m.only != 0 || m.uncounterable || m.haste;
+                assert!(!(k.tap && bad), "a table with a mana-adding land trigger and {}'s mana ability: not built (ENGINE.md 290.3)", d.name);
+            }
+        }
+    }
+}
+
+impl AcDb {
+    /// A table with a "spend <colour> mana as though it were <colour> mana"
+    /// ability writes it as a hybrid pip (`Game::spend_as`): at most one colour
+    /// counts as another, no cost has a hybrid pip of the colour with a third
+    /// one, and no mana ability may remove another permanent (the one with the
+    /// ability, between the payment's options and its end). Another table
+    /// doesn't load: loud, never a wrong payment.
+    fn check_spend_as(defs: &[crate::db::CardDef]) {
+        let mut all: Vec<(u8, u8)> = defs.iter().flat_map(|d| d.ac.spend_as.iter().copied()).collect();
+        all.sort_unstable();
+        all.dedup();
+        for &(s, t) in &all {
+            assert!(all.iter().filter(|x| x.1 == t).count() == 1, "two colours spent as though another one: not built (ENGINE.md 290.3)");
+            for d in defs {
+                for c in std::iter::once(&d.cost).chain(d.activated.iter().map(|a| &a.cost.mana)) {
+                    let bad = (0..10).any(|i| c.hybrid[i] > 0 && crate::mana::pair_mask(i) & (1 << t) != 0 && crate::mana::pair_mask(i) & (1 << s) == 0);
+                    assert!(!bad, "a hybrid cost of {} with mana spent as though another colour: not built (ENGINE.md 290.3)", d.name);
+                }
+                assert!(
+                    !d.activated.iter().any(|a| a.mana().is_some() && a.cost.sacrifice.is_some()),
+                    "{}'s mana ability sacrifices another permanent, with mana spent as though another colour: not built (ENGINE.md 290.3)",
+                    d.name
+                );
+            }
+        }
+    }
+}
+
+/// `prods`, the productions of a land tapped for mana, each with one mana of
+/// a type it has added `n` times (CR 605.4a: each such triggered mana ability
+/// resolves at once; a mana one of them added was not produced by the land).
+/// In order, without repeats.
+pub(crate) fn flared(prods: Vec<[u8; 6]>, n: usize) -> Vec<[u8; 6]> {
+    let mut out: Vec<[u8; 6]> = Vec::with_capacity(prods.len());
+    fn go(v: &[u8; 6], from: usize, left: usize, cur: &mut [u8; 6], out: &mut Vec<[u8; 6]>) {
+        if left == 0 {
+            if !out.contains(cur) {
+                out.push(*cur);
+            }
+            return;
+        }
+        for t in from..6 {
+            if v[t] > 0 {
+                let was = cur[t];
+                // (Saturating: past 255 the game has ended aborted before
+                // this is read, `Game::mana_past_bound`.)
+                cur[t] = was.saturating_add(1);
+                go(v, t, left - 1, cur, out);
+                cur[t] = was;
+            }
+        }
+    }
+    for v in &prods {
+        go(v, 0, n, &mut v.clone(), &mut out);
+    }
+    out
 }
 
 /// Is the filter exactly "tapped" (`Some(true)`) or "untapped" (`Some(false)`)?
@@ -127,11 +242,15 @@ pub struct AcState {
     pub combat_damage_point: bool,
     /// The objects that can't be regenerated this turn (CR 701.19c).
     pub no_regen: Vec<ObjRef>,
+    /// "Until end of turn, any time you could activate a mana ability, you may
+    /// pay 1 life. If you do, add {C}": the players with such an effect (CR
+    /// 611.2; a second one lets them do nothing more).
+    pub life_for_mana: [bool; 2],
 }
 
 impl AcState {
     pub(crate) fn is_default(&self) -> bool {
-        self.damage_taken == [0, 0] && self.turn_untapped_lands == 0 && !self.combat_damage_point && self.no_regen.is_empty()
+        self.damage_taken == [0, 0] && self.turn_untapped_lands == 0 && !self.combat_damage_point && self.no_regen.is_empty() && self.life_for_mana == [false; 2]
     }
 }
 
@@ -178,14 +297,47 @@ pub enum AC {
     /// the same object on the battlefield, CR 400.7, a creature still or
     /// not).
     DestroyEventObjIfAttacked,
+    /// "Until end of turn, any time you could activate a mana ability, you may
+    /// pay 1 life. If you do, add {C}."
+    LifeForColorless,
+    /// "Deals n damage divided evenly, rounded down, among any number of
+    /// targets" (those still legal, CR 608.2b; one event).
+    DamageDividedEvenly { amount: Amount, tgt: u8 },
+    /// "Deals n damage to any target. You gain life equal to the damage dealt,
+    /// but not more life than the player's life total before the damage was
+    /// dealt, the planeswalker's loyalty before the damage was dealt, or the
+    /// creature's toughness."
+    DamageGainLifeCapped { amount: Amount, tgt: u8 },
+    /// `who` may pay {X} (the spell's X); if they do, continue at `if_paid`
+    /// (CR 118.12: "... unless its controller pays {X}"; `Op::OfferPay`).
+    OfferPayX { who: Who, if_paid: u16 },
+    /// "Counter <the target spell>. Its controller taps all lands with mana
+    /// abilities they control and loses all unspent mana."
+    CounterTapLandsLoseMana { tgt: u8 },
+    /// "<A player> activates a mana ability of each land they control" (CR
+    /// 608.2f): of each land with one they can activate, in the order they
+    /// choose, until none is left. Choices: the land (`ChoosePermanent`), which
+    /// of its mana abilities (`ChooseMode`), then the ability's own.
+    ActivateManaOfEachLand { who: Who },
+    /// "Then that player loses all unspent mana and you add the mana lost this
+    /// way" (CR 106.4: mana of those types, with no restriction or rider).
+    AddManaLost { who: Who },
 }
 
 impl AC {
+    /// The forward jump target of a control-flow op.
+    pub(crate) fn jump_target(&mut self) -> Option<&mut u16> {
+        match self {
+            AC::OfferPayX { if_paid, .. } => Some(if_paid),
+            _ => None,
+        }
+    }
+
     /// Does the op read its triggered ability's event?
     pub fn uses_event(&self) -> bool {
         match self {
             AC::RememberEventPlayersHandMinus(_) | AC::RememberEventPlayersPermanents(_) | AC::DamageEventPlayerTurnLands | AC::DamageEventObjController { .. } | AC::DestroyEventObjIfAttacked => true,
-            AC::TapAllOf { who, .. } | AC::LoseUnspentMana { who } => *who == Who::EventPlayer,
+            AC::TapAllOf { who, .. } | AC::LoseUnspentMana { who } | AC::OfferPayX { who, .. } | AC::ActivateManaOfEachLand { who } | AC::AddManaLost { who } => *who == Who::EventPlayer,
             AC::DamageEachAndPlayers { .. }
             | AC::DamageTargetAndYou { .. }
             | AC::DamageNoRegenerationExileIfDies { .. }
@@ -193,7 +345,11 @@ impl AC {
             | AC::AddManaOf { .. }
             | AC::DestroyTargets { .. }
             | AC::RememberPutIntoGraveyard
-            | AC::GetsPlusItsPower { .. } => false,
+            | AC::GetsPlusItsPower { .. }
+            | AC::LifeForColorless
+            | AC::DamageDividedEvenly { .. }
+            | AC::DamageGainLifeCapped { .. }
+            | AC::CounterTapLandsLoseMana { .. } => false,
         }
     }
 
@@ -320,6 +476,63 @@ impl Game {
                     }
                 }
             }
+            AC::DamageDividedEvenly { amount, tgt } => {
+                let ts = self.targets_of(f, *tgt);
+                if !ts.is_empty() {
+                    let n = self.amount(f, *amount) / ts.len() as crate::num::Wide;
+                    let src = self.frame_damage_source(f);
+                    for t in ts {
+                        self.deal_damage(src, t, n);
+                    }
+                }
+            }
+            AC::DamageGainLifeCapped { amount, tgt } => {
+                let n = self.amount(f, *amount);
+                let src = self.frame_damage_source(f);
+                for t in self.targets_of(f, *tgt) {
+                    let cap = match t {
+                        Target::Player(p) => Some(self.players[p as usize].life as crate::num::Wide),
+                        Target::Obj(r) => {
+                            let walker = self.is_type(r.idx, crate::db::types::PLANESWALKER).then(|| self.counters_on(r.idx, crate::db::Counter::Loyalty) as crate::num::Wide);
+                            let creature = self.is_creature(r.idx).then(|| self.toughness(r.idx) as crate::num::Wide);
+                            [walker, creature].into_iter().flatten().min()
+                        }
+                        Target::Stack(_) => None,
+                    };
+                    let dealt = self.deal_damage(src, t, n) as crate::num::Wide;
+                    let gain = cap.map_or(dealt, |c| dealt.min(c.max(0)));
+                    self.gain_life(f.controller, gain);
+                }
+            }
+            AC::OfferPayX { who, if_paid } => {
+                let cost = crate::mana::ManaCost { generic: f.spell_x as u64, ..Default::default() };
+                return self.exec(f, &crate::program::Op::OfferPay { who: *who, cost, if_paid: *if_paid });
+            }
+            AC::CounterTapLandsLoseMana { tgt } => {
+                let p = self.who(f, Who::ControllerOfTarget(*tgt));
+                let flow = self.exec(f, &crate::program::Op::Counter { tgt: *tgt, dest: crate::program::SpellDest::Graveyard });
+                assert!(matches!(flow, Flow::Next), "countering a spell asks nothing");
+                if let Some(p) = p {
+                    let all: Vec<CardIdx> = self.lands_of(p).filter(|&c| self.land_has_mana_ability(c)).collect();
+                    for c in all {
+                        // (Not "tapped for mana": no ability is activated.)
+                        self.tap(c);
+                    }
+                    self.lose_unspent_mana(p);
+                }
+            }
+            AC::ActivateManaOfEachLand { who } => {
+                let Some(p) = self.who(f, *who) else { return Flow::Next };
+                return self.activate_each_land(f, p);
+            }
+            AC::AddManaLost { who } => {
+                if let Some(p) = self.who(f, *who) {
+                    let lost = self.players[p as usize].pool.amt;
+                    self.lose_unspent_mana(p);
+                    self.add_mana(f.controller, &lost);
+                }
+            }
+            AC::LifeForColorless => self.ac.life_for_mana[f.controller as usize] = true,
             AC::DestroyEventObjIfAttacked => {
                 if let Some(r) = f.ev.obj {
                     if self.live(r) && self.objs[r.idx.i()].zone == Zone::Battlefield && self.players.iter().any(|p| p.attacked_with.contains(&r)) {
@@ -329,6 +542,117 @@ impl Game {
             }
         }
         Flow::Next
+    }
+
+    /// Does land `c` have a mana ability (CR 605.1: its own or one an effect
+    /// gives it, activated or triggered)?
+    fn land_has_mana_ability(&self, c: CardIdx) -> bool {
+        let d = self.abilities(c);
+        d.activated.iter().enumerate().any(|(i, a)| a.mana().is_some() && (d.latent == 0 || self.has_activated(c, i)))
+            || self.granted_activated(c).iter().any(|g| self.db.def(g.def).activated_def(crate::db::AbilitySlot::Activated(g.slot)).mana().is_some())
+            || self.sac_mana_of(c) != 0
+            || !d.extra_mana_on_tap.is_empty()
+            || d.extra_mana_creature != [0; 6]
+            || d.ac.mana_flare
+    }
+
+    /// The mana abilities of land `c` that its controller `p` could activate
+    /// now, as a spell or ability resolving tells them to (CR 605.3a-b): those
+    /// of the 601.2g step (`cast_mana_sources`).
+    fn land_mana_slots(&self, p: PlayerId, c: CardIdx, classes: &[crate::pay::Class], locks: u16) -> Vec<crate::db::AbilitySlot> {
+        use crate::db::AbilitySlot;
+        let d = self.abilities(c);
+        let mut out = Vec::new();
+        for (i, ad) in d.activated.iter().enumerate() {
+            let there = (d.latent == 0 || self.has_activated(c, i)) && !(ad.exhaust && self.exhausted(c, i as u8));
+            if ad.mana().is_some() && !ad.instant_only && there && self.mana_ability_now(p, c, ad, classes, false, locks) {
+                out.push(AbilitySlot::Activated(i as u8));
+            }
+        }
+        let own = self.own_ability_slots(c);
+        for (j, g) in self.granted_activated(c).into_iter().enumerate() {
+            let ad = self.db.def(g.def).activated_def(AbilitySlot::Activated(g.slot));
+            if ad.mana().is_some() && !ad.instant_only && self.mana_ability_now(p, c, ad, classes, false, locks) {
+                out.push(AbilitySlot::Activated((own + j) as u8));
+            }
+        }
+        if self.sac_mana_of(c) != 0 && !(locks != 0 && self.types_of(c) & locks != 0) {
+            out.push(crate::pay::SAC_FOR);
+        }
+        out
+    }
+
+    /// "<`p`> activates a mana ability of each land they control"
+    /// (`AC::ActivateManaOfEachLand`): `f.picked` the lands done, `f.i` 1 while
+    /// the last of them is asked which ability.
+    fn activate_each_land(&mut self, f: &mut Frame, p: PlayerId) -> Flow {
+        use crate::db::AbilitySlot;
+        use crate::decision::{act, Choice, DecisionKind, Opt};
+        use crate::flow::Task;
+        let classes = self.mana_classes(p, None);
+        let locks = self.activation_locks();
+        let run = |g: &mut Game, f: &mut Frame, c: CardIdx, slot: AbilitySlot| {
+            // (The next land once this ability's choices are made.)
+            f.i = 0;
+            g.agenda.push(Task::Run(f.clone()));
+            if slot == crate::pay::SAC_FOR {
+                let mask = g.sac_mana_of(c);
+                g.activate_sac_for(crate::pay::Src::of(c, slot), None);
+                let prods: Vec<[u8; 6]> = (0..6).filter(|&t| mask & (1 << t) != 0).map(|t| std::array::from_fn(|i| (i == t) as u8)).collect();
+                g.agenda.push(Task::ManaNowPick { p, prods, only: 0, page: crate::decision::Page::FIRST });
+            } else {
+                g.begin_activate(p, c, slot);
+            }
+            Flow::Suspend
+        };
+        match self.answer.take() {
+            Some(Choice::Card(c)) => {
+                f.picked.push(c);
+                f.i = 1;
+            }
+            Some(Choice::Number(k)) => {
+                let c = *f.picked.last().expect("the land picked");
+                let slot = self.land_mana_slots(p, c, &classes, locks)[k as usize];
+                return run(self, f, c, slot);
+            }
+            Some(other) => unreachable!("activate each land: answer {other:?}"),
+            None => {}
+        }
+        if f.i == 1 {
+            let c = *f.picked.last().expect("the land picked");
+            let slots = self.land_mana_slots(p, c, &classes, locks);
+            if let [slot] = slots[..] {
+                return run(self, f, c, slot);
+            }
+            let opts = (0..slots.len()).map(|k| Opt { action: act::NUMBER + k as u16, choice: Choice::Number(k as u8) }).collect();
+            self.ask(Task::Run(f.clone()), p, DecisionKind::ChooseMode, opts);
+            return Flow::Suspend;
+        }
+        let left: Vec<CardIdx> = self.lands_of(p).filter(|c| !f.picked.contains(c)).filter(|&c| !self.land_mana_slots(p, c, &classes, locks).is_empty()).collect();
+        if left.is_empty() {
+            f.picked.clear();
+            return Flow::Next;
+        }
+        let opts = left.iter().map(|&c| Opt { action: self.perm_action(p, c), choice: Choice::Card(c) }).collect();
+        self.ask(Task::Run(f.clone()), p, DecisionKind::ChoosePermanent, opts);
+        Flow::Suspend
+    }
+
+    /// `cost` as `p` may pay it with "you may spend <colour> mana as though it
+    /// were <colour> mana": each of its pips of the second colour either
+    /// colour's (`AcDb::check_spend_as`).
+    pub(crate) fn spend_as(&self, p: PlayerId, cost: &crate::mana::ManaCost) -> crate::mana::ManaCost {
+        let mut c = *cost;
+        if self.db.ac.spend_as {
+            for x in self.permanents_of(p) {
+                for &(s, t) in &self.abilities(x).ac.spend_as {
+                    let n = std::mem::take(&mut c.pips[t as usize]);
+                    let i = crate::mana::pair_index(s as usize, t as usize).expect("two colours");
+                    c.hybrid[i] = c.hybrid[i].saturating_add(n);
+                }
+            }
+        }
+        c
     }
 
     /// `p` loses all unspent mana (CR 106.4).
@@ -502,6 +826,52 @@ impl Game {
             2 => Some(want),
             _ => None,
         }
+    }
+
+    // ---- lands tapped for mana (CR 106.12) -------------------------------------
+
+    /// How many "whenever a player taps a land for mana, that player adds one
+    /// mana of any type that land produced" abilities a mana ability of `src`
+    /// with {T} (`tap`) triggers (CR 106.12a: a land, tapped for mana).
+    pub(crate) fn flares(&self, src: Option<CardIdx>, tap: bool) -> usize {
+        if !tap || !self.db.ac.mana_flare || !src.is_some_and(|c| self.objs[c.i()].zone == Zone::Battlefield && self.is_type(c, crate::db::types::LAND)) {
+            return 0;
+        }
+        self.battlefield.iter().filter(|&&s| self.abilities(s).ac.mana_flare).count()
+    }
+
+    /// Can `p` pay 1 life for {C} any time they could activate a mana ability
+    /// (`AcState::life_for_mana`; CR 119.4: with life to pay)?
+    pub(crate) fn life_for_mana_now(&self, p: PlayerId) -> bool {
+        self.ac.life_for_mana[p as usize] && self.players[p as usize].life > 0
+    }
+
+    /// `p` pays 1 life for {C}, which a payment spends or the caller adds.
+    pub(crate) fn pay_life_for_mana(&mut self, p: PlayerId) {
+        self.note(|_| format!("P{p} pays 1 life for {{C}}"));
+        self.lose_life(p, 1);
+    }
+
+    /// `p` pays 1 life; {C} is added to their pool.
+    pub(crate) fn add_mana_for_life(&mut self, p: PlayerId) {
+        self.pay_life_for_mana(p);
+        let mut v = [0u8; 6];
+        v[crate::mana::C] = 1;
+        self.add_mana(p, &v);
+    }
+
+    /// Permanent `c` is tapped for mana (CR 106.12a: its controller activates
+    /// a mana ability of it with {T} that makes mana): abilities that trigger
+    /// on it and aren't mana abilities wait to be put on the stack (603.3).
+    /// Recorded before the ability's costs are paid, the permanent as it was
+    /// tapped.
+    pub(crate) fn note_tapped_for_mana(&mut self, c: CardIdx) {
+        if !self.db.ac.tapped_for_mana {
+            return;
+        }
+        let r = self.obj_ref(c);
+        let p = self.objs[c.i()].controller;
+        self.event(crate::triggers::Event { kind: crate::db::EventKind::TappedForMana, a: crate::triggers::Subj::Obj(r), b: crate::triggers::Subj::Player(p), amount: 0 });
     }
 
     // ---- "target spell with mana value X" (CR 601.2b-c, 107.3, 202.3) --------

@@ -19,8 +19,8 @@ pub(crate) struct Frame {
     pub controller: PlayerId,
     /// (requirement index, target), as chosen.
     pub targets: Vec<(u8, Target)>,
-    /// Bit i: `targets[i]` was legal when resolution started (608.2b).
-    pub legal: u64,
+    /// `targets[i]` was legal when resolution started (608.2b).
+    pub legal: LegalTargets,
     /// Per-op loop counter (reset when `pc` moves; any count, ENGINE.md
     /// 100.2: docs/shortcuts.md 46.4).
     pub i: u32,
@@ -76,6 +76,50 @@ pub(crate) enum Flow {
     Jump(u16),
     /// The op pushed the frame back (and asked or pushed a sub-task).
     Suspend,
+}
+
+/// Which of a spell's or ability's targets are legal, by index, any number
+/// of them ("any number of targets", "X targets"; ENGINE.md 290.3). Hashed as
+/// the first 64's bits alone when no later one is legal.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct LegalTargets {
+    first: u64,
+    /// 64 more each; never ends with a 0.
+    more: Vec<u64>,
+}
+
+impl LegalTargets {
+    pub(crate) fn get(&self, i: usize) -> bool {
+        let w = if i < 64 { self.first } else { self.more.get(i / 64 - 1).copied().unwrap_or(0) };
+        w & (1 << (i % 64)) != 0
+    }
+    pub(crate) fn set(&mut self, i: usize) {
+        if i < 64 {
+            self.first |= 1 << i;
+            return;
+        }
+        let k = i / 64 - 1;
+        if self.more.len() <= k {
+            self.more.resize(k + 1, 0);
+        }
+        self.more[k] |= 1 << (i % 64);
+    }
+    /// The bits, 64 a word, the first always there.
+    pub(crate) fn words(&self) -> Vec<u64> {
+        std::iter::once(self.first).chain(self.more.iter().copied()).collect()
+    }
+    pub(crate) fn none(&self) -> bool {
+        self.first == 0 && self.more.is_empty()
+    }
+}
+
+impl std::hash::Hash for LegalTargets {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        self.first.hash(h);
+        if !self.more.is_empty() {
+            self.more.hash(h);
+        }
+    }
 }
 
 impl Game {
@@ -143,13 +187,13 @@ impl Game {
         let ab = self.db.ability(ar);
         let reqs = crate::resolve_tail3::item_reqs(self.db, &item, ar);
         let ctx = crate::cast::Ctx { controller: item.controller, source: Some(self.item_source(&item)) };
-        let mut legal = 0u64;
+        let mut legal = LegalTargets::default();
         for (i, &(req, t)) in item.targets.iter().enumerate() {
             if self.target_legal(reqs[req as usize], t, &ctx) {
-                legal |= 1 << i;
+                legal.set(i);
             }
         }
-        if !item.targets.is_empty() && legal == 0 {
+        if !item.targets.is_empty() && legal.none() {
             // CR 608.2b: every target is illegal; it doesn't resolve (a
             // spell goes to its owner's graveyard: an Adventure too, 715.3d
             // being about resolving).
@@ -177,7 +221,7 @@ impl Game {
             StackKind::Spell { card } => self.objs[card.i()].def,
             StackKind::Ability { ability, .. } => ability.def,
         };
-        let frame = |ability: AbilityRef, targets: Vec<(u8, Target)>, legal: u64| Frame {
+        let frame = |ability: AbilityRef, targets: Vec<(u8, Target)>, legal: LegalTargets| Frame {
             ability,
             pc: 0,
             source,
@@ -208,11 +252,11 @@ impl Game {
         // with their legality bits.
         let part = |offset: u8, n: u8| {
             let mut ts = Vec::new();
-            let mut bits = 0u64;
+            let mut bits = LegalTargets::default();
             for (i, &(req, t)) in item.targets.iter().enumerate() {
                 if (offset..offset + n).contains(&req) {
-                    if legal & (1 << i) != 0 {
-                        bits |= 1 << ts.len();
+                    if legal.get(i) {
+                        bits.set(ts.len());
                     }
                     ts.push((req - offset, t));
                 }
@@ -238,7 +282,7 @@ impl Game {
                 self.agenda.push(Task::Run(f));
             }
             if item.spliced.is_empty() {
-                self.agenda.push(Task::Run(frame(ar, item.targets.clone(), legal)));
+                self.agenda.push(Task::Run(frame(ar, item.targets.clone(), legal.clone())));
             } else {
                 let (ts, bits) = part(0, ab.targets.len() as u8);
                 self.agenda.push(Task::Run(frame(ar, ts, bits)));
@@ -256,11 +300,11 @@ impl Game {
         for &m in &item.modes {
             let n = modes.list[m as usize].targets.len() as u8;
             let mut ts = Vec::new();
-            let mut bits = 0u64;
+            let mut bits = LegalTargets::default();
             for (i, &(req, t)) in item.targets.iter().enumerate() {
                 if (offset..offset + n).contains(&req) {
-                    if legal & (1 << i) != 0 {
-                        bits |= 1 << ts.len();
+                    if legal.get(i) {
+                        bits.set(ts.len());
                     }
                     ts.push((req - offset, t));
                 }
@@ -485,7 +529,7 @@ impl Game {
             .enumerate()
             .filter(|&(i, &(r, t))| {
                 r == req
-                    && f.legal & (1 << i) != 0
+                    && f.legal.get(i)
                     && match t {
                         Target::Obj(o) => self.live(o),
                         Target::Player(_) => true,
@@ -618,8 +662,10 @@ impl Game {
             return DamageSource { controller: f.controller, ..self.damage_source_of(f.source.idx) };
         }
         // A permanent that left: as it last existed on the battlefield (CR
-        // 608.2h, 113.7a; `lki_qualities`, kept for the turn it left).
-        if f.ability.slot != crate::db::AbilitySlot::Spell {
+        // 608.2h, 113.7a; `lki_qualities`, kept for the turn it left). Only in
+        // a table of lane C's cards: in the others the printed ones are still
+        // read, a bug whose fix moves a recorded digest (ENGINE.md 290.3).
+        if self.db.ac.gone_source_lki && f.ability.slot != crate::db::AbilitySlot::Spell {
             if let Some(&(_, d)) = self.lki_qualities.iter().rev().find(|x| x.0 == f.source) {
                 return DamageSource { controller: f.controller, ..d };
             }
@@ -638,7 +684,7 @@ impl Game {
         }
     }
 
-    fn exec(&mut self, f: &mut Frame, op: &Op) -> Flow {
+    pub(crate) fn exec(&mut self, f: &mut Frame, op: &Op) -> Flow {
         match *op {
             Op::Ext(ref e) => self.exec_ext(f, e),
             Op::DealDamage { amount, to } => {

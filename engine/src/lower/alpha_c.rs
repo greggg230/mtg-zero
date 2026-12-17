@@ -68,7 +68,29 @@ pub(crate) fn printing_board_rules(l: &mut Lowerer, rules: &[slots::CardPrinting
                     out.ability_tax.push((f, n));
                 }
             }
-            R::SpendManaAsThoughAnotherColor(_) | R::DiscardToTopOfLibraryInstead(_) | R::CostsMorePerTargetBeyondFirst(_) | R::SpendOnlyColorOnX(_) => {
+            // "You may spend <colour> mana as though it were <colour> mana."
+            R::SpendManaAsThoughAnotherColor(nodes::SpendManaAsThoughAnotherColor { spend, as_though }) => {
+                permanent(l, r);
+                match (crate::mana::letter_index(spend), crate::mana::letter_index(as_though)) {
+                    (Some(s), Some(t)) if s < 5 && t < 5 && s != t => out.spend_as.push((s as u8, t as u8)),
+                    _ => l.unsupported(format!("SpendManaAsThoughAnotherColor({spend}, {as_though})")),
+                }
+            }
+            // "This spell costs {n} more to cast for each target beyond the
+            // first." (CR 601.2f.)
+            R::CostsMorePerTargetBeyondFirst(nodes::CostsMorePerTargetBeyondFirst { amount }) => {
+                spell(l, r);
+                out.more_per_target = l.int("CostsMorePerTargetBeyondFirst.amount", *amount, 1, 99) as u8;
+            }
+            // "Spend only <colour> mana on X."
+            R::SpendOnlyColorOnX(nodes::SpendOnlyColorOnX { color }) => {
+                spell(l, r);
+                match crate::mana::letter_index(color) {
+                    Some(t) => out.x_color = Some(t as u8),
+                    None => l.unsupported(format!("SpendOnlyColorOnX.color({color})")),
+                }
+            }
+            R::DiscardToTopOfLibraryInstead(_) => {
                 l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
             }
             R::StateTrigger(_)
@@ -80,6 +102,36 @@ pub(crate) fn printing_board_rules(l: &mut Lowerer, rules: &[slots::CardPrinting
         }
     }
     out
+}
+
+/// "Whenever a player taps a land for mana, that player adds one mana of any
+/// type that land produced" (CR 605.1b: a triggered mana ability): exactly
+/// that ability (its other parts are then absent); another with the effect is
+/// refused.
+pub(crate) fn adds_mana_the_land_produced(l: &mut Lowerer, t: &cats::TriggeredAbility) -> bool {
+    use crate::db::{Slot, TrigPred};
+    let cats::TriggeredAbility::TriggeredAbility(nodes::TriggeredAbility {
+        effect,
+        requires_void,
+        once_per_turn,
+        tier_threshold,
+        event,
+        predicate,
+        room_half,
+        functions_in_graveyard,
+    }) = t;
+    if !matches!(effect.as_deref(), Some(cats::Effect::AddOneManaOfTypeProduced(nodes::AddOneManaOfTypeProduced {}))) {
+        return false;
+    }
+    l.deny("TriggeredAbility.requires_void(mana the land produced)", requires_void);
+    l.deny("TriggeredAbility.tier_threshold(mana the land produced)", tier_threshold);
+    l.deny("TriggeredAbility.room_half(mana the land produced)", room_half);
+    l.deny("TriggeredAbility.functions_in_graveyard(mana the land produced)", functions_in_graveyard);
+    let pred = predicate.as_deref().and_then(|p| super::trigger::lower_trig_pred(l, p));
+    if *once_per_turn || *event != Some(card_ir::enums::Event::TappedForMana) || pred != Some(TrigPred::Subject(Slot::Obj, Filter::Type(types::LAND))) {
+        l.unsupported("Effect:AddOneManaOfTypeProduced(not \"whenever a player taps a land for mana\")");
+    }
+    true
 }
 
 /// "That player" is the event's player: refused outside an ability whose
@@ -152,6 +204,46 @@ pub(crate) fn lower_effect_alpha_c(l: &mut Lowerer, b: &mut Builder, e: &cats::E
             if let Some(tgt) = lower_targets(l, b, targets, "DealDamageNoRegenerationExileIfDies") {
                 b.op(ac(AC::DamageNoRegenerationExileIfDies { amount, tgt }));
             }
+        }
+        // "Until end of turn, any time you could activate a mana ability, you
+        // may pay 1 life. If you do, add {C}."
+        E::GrantLifeForColorlessUntilEndOfTurn(nodes::GrantLifeForColorlessUntilEndOfTurn {}) => {
+            b.op(ac(AC::LifeForColorless));
+        }
+        // "This deals <n> damage divided evenly, rounded down, among any number
+        // of targets." (Divided as it resolves among the targets still legal:
+        // no one chooses anything, so nothing is announced, CR 601.2d.)
+        E::DealDamageDividedEvenlyAmongAnyNumberOfTargets(nodes::DealDamageDividedEvenlyAmongAnyNumberOfTargets { amount }) => {
+            let amount = int_amount(l, "DealDamageDividedEvenlyAmongAnyNumberOfTargets.amount", amount);
+            let tgt = b.target(super::effect_walkers::any_target(), 0, crate::db::ANY_NUMBER);
+            b.op(ac(AC::DamageDividedEvenly { amount, tgt }));
+        }
+        // "This deals <n> damage to any target. You gain life equal to the
+        // damage dealt, but not more life than the player's life total before
+        // the damage was dealt, the planeswalker's loyalty before the damage
+        // was dealt, or the creature's toughness."
+        E::DealDamageGainLifeCappedByTarget(nodes::DealDamageGainLifeCappedByTarget { amount, targets }) => {
+            let amount = int_amount(l, "DealDamageGainLifeCappedByTarget.amount", amount);
+            if let Some(tgt) = lower_targets(l, b, targets, "DealDamageGainLifeCappedByTarget") {
+                b.op(ac(AC::DamageGainLifeCapped { amount, tgt }));
+            }
+        }
+        // "Counter target spell unless its controller pays {X}. If that player
+        // doesn't, they tap all lands with mana abilities they control and
+        // lose all unspent mana." (CR 118.12.)
+        E::CounterUnlessPaysXElseTapsLandsLosesMana(nodes::CounterUnlessPaysXElseTapsLandsLosesMana {}) => {
+            let tgt = b.target(Filter::Spell(Box::new(Filter::Any)), 1, 1);
+            let at = b.op(ac(AC::OfferPayX { who: Who::ControllerOfTarget(tgt), if_paid: 0 }));
+            b.op(ac(AC::CounterTapLandsLoseMana { tgt }));
+            b.patch(at);
+        }
+        // "Target player activates a mana ability of each land they control.
+        // Then that player loses all unspent mana and you add the mana lost
+        // this way."
+        E::TargetPlayerActivatesLandsManaYouAddIt(nodes::TargetPlayerActivatesLandsManaYouAddIt {}) => {
+            let t = b.target(Filter::Player, 1, 1);
+            b.op(ac(AC::ActivateManaOfEachLand { who: Who::TargetPlayer(t) }));
+            b.op(ac(AC::AddManaLost { who: Who::TargetPlayer(t) }));
         }
         // "Target player gains <n> life."
         E::TargetPlayerGainsLife(nodes::TargetPlayerGainsLife { amount }) => {

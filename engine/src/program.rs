@@ -1373,6 +1373,7 @@ impl Op {
             Op::Ext(Ext::EoeW6(x)) => x.jump_target(),
             Op::Ext(Ext::DdA(x)) => x.jump_target(),
             Op::Ext(Ext::DoomsdayB(x)) => x.jump_target(),
+            Op::Ext(Ext::AlphaC(x)) => x.jump_target(),
             _ => None,
         }
     }

@@ -247,6 +247,7 @@ pub fn fields() -> Vec<Field> {
             damage_taken: Derived "the damage dealt to each player this turn: the sum of the history's damage events of the turn (layout v9, ENGINE.md 286, 290.3)",
             turn_untapped_lands: Derived "the active player's untapped lands as the turn began: kept during the untap step, whose start it counts, then the amount of the upkeep's beginning event (encoded with its triggers; ENGINE.md 290.3)",
             combat_damage_point: Derived "the first combat damage step of the turn is past (CR 506.7d-e): the history's phase markers and combat events, and the step (ENGINE.md 290.3)",
+            life_for_mana: Derived "an effect until end of turn lets the player pay 1 life for {C}: the history's spell that resolved this turn (layout v9, ENGINE.md 290.3)",
             no_regen: Derived "the objects an effect of this turn says can't be regenerated: the history's spell that did it and its targets (ENGINE.md 290.3)",
         });
     }

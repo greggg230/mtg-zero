@@ -957,6 +957,7 @@ impl Game {
         }
         // ("It can't be regenerated this turn": ENGINE.md 290.3.)
         self.ac.no_regen.clear();
+        self.ac.life_for_mana = [false; 2];
         if !self.permissions.is_empty() {
             let turns = [self.players[0].turns, self.players[1].turns];
             self.permissions.retain(|p| match p.turn {

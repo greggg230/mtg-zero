@@ -1880,6 +1880,9 @@ impl Game {
             self.note(|g| format!("P{p} taps {} for a mana ability", g.name(c)));
             self.tap(c);
         }
+        if ad.cost.tap && !prods.is_empty() && (x > 0 || !matches!(prod, crate::db::ManaProd::ComboX { .. })) {
+            self.note_tapped_for_mana(src.card);
+        }
         self.activate_mana_costs(src);
         // Mana that gives haste to the creature spell it is spent on (Arena
         // of Glory: one fixed production, the lowering checks).
@@ -2282,7 +2285,10 @@ impl Game {
         let sorcery_ok = self.turn.active == p && self.turn.step.is_main() && self.stack.is_empty();
         let classes = self.mana_classes(p, None);
         let sources = self.mana_float_sources(p, &classes, sorcery_ok);
-        if sources.is_empty() {
+        // ("Any time you could activate a mana ability, you may pay 1 life. If
+        // you do, add {C}", ENGINE.md 290.3: an option of its own, `NUMBER`.)
+        let life = self.life_for_mana_now(p);
+        if sources.is_empty() && !life {
             // Only after an activation: nothing more to activate. Stopping is
             // still the player's decision, its one option `PASS`, asked - not
             // a silent return to priority: whether a source is left can read
@@ -2329,6 +2335,11 @@ impl Game {
         };
         match self.answer.take() {
             Some(Choice::Pass) => {}
+            Some(Choice::Number(_)) if card.is_none() => {
+                self.agenda.push(Task::ActivateMana { p, card: None, again: true });
+                self.agenda.push(Task::SbaCheck { keep: Vec::new() });
+                self.add_mana_for_life(p);
+            }
             Some(Choice::Card(c)) => {
                 let slots = slots_of(c);
                 if slots.len() == 1 {
@@ -2360,6 +2371,9 @@ impl Game {
                         _ => Opt { action: self.perm_action(p, *c), choice: Choice::Card(*c) },
                     })
                     .collect();
+                if life {
+                    opts.push(Opt { action: act::NUMBER, choice: Choice::Number(0) });
+                }
                 if again {
                     opts.push(Opt { action: act::PASS, choice: Choice::Pass });
                 }
