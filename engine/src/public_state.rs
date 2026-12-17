@@ -606,9 +606,17 @@ fn protection(a: &mut MtgAz, r: &mut Rng, prot: Prot) -> Option<String> {
 /// A counter of kind `k` on permanent `c`, by hand (no events). A +1/+1 counter on a permanent
 /// with a -1/-1 counter removes one instead, and the other way (the state-based action of CR
 /// 704.5q: a decision never sees both on one permanent; ENGINE.md 142).
+/// Is damage being settled, waiting for a choice? Its own state, the shields as
+/// they are by then included, is what the row shows; the list the instruction
+/// began with, which one part of it repeats, can't change alone (ENGINE.md
+/// 290.4).
+fn settling(g: &Game) -> bool {
+    matches!(g.agenda.last(), Some(crate::flow::Task::DamageChoice(_)))
+}
+
 /// One more damage shield (in a game whose cards make some).
 fn ad_shield(g: &mut Game, to: Target, controller: PlayerId, kind: crate::alpha_d::ShieldKind) -> Option<String> {
-    if !g.db.ad.damage {
+    if !g.db.ad.damage || settling(g) {
         return None;
     }
     let s = crate::alpha_d::Shield { kind, to, controller };
@@ -993,7 +1001,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         p!("a shield prevents one more damage", "AdState.shields", |a, r| {
             use crate::alpha_d::ShieldKind as S;
             let counted: Vec<usize> = (0..a.g.ad.shields.len()).filter(|&i| matches!(a.g.ad.shields[i].kind, S::PreventNext { .. } | S::RedirectNextToOwner { .. })).collect();
-            let i = pick(&counted, r)?;
+            let i = if settling(&a.g) { return None } else { pick(&counted, r)? };
             let (S::PreventNext { n } | S::RedirectNextToOwner { n }) = &mut a.g.ad.shields[i].kind else { unreachable!("counted") };
             *n += 1;
             Some(format!("shield {i}"))

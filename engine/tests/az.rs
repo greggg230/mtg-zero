@@ -4073,7 +4073,9 @@ fn the_v5_facts_encode_no_hidden_information() {
             // (Mana restricted by hand in the middle of a payment can make the payment impossible - its options are
             // those that still complete it, ENGINE.md 100.4.9 -: no state of a game, so not asked again. ENGINE.md
             // 290.3's positions are the first at such a step.)
-            let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool));
+            // (Nor at the choice between permissions that cost mana, each one payable: ENGINE.md 290.4.)
+            let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool))
+                || a.g.agenda_tail(1).starts_with("[PayToPrevent");
             if spec.starts_with("alpha_") && paying && p.name.starts_with("mana in a pool is restricted") {
                 continue;
             }
