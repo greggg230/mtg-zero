@@ -555,7 +555,7 @@ fn alpha_a(x: &crate::alpha_a::AA) -> Option<&Filter> {
     use crate::alpha_a::AA as E;
     match x {
         E::JumpUnlessHost { .. } => None,
-        E::DamageHost { .. } => None,
+        E::DamageHost { .. } | E::DamageEventPlayer { .. } => None,
         E::DamageEventObjController { .. } => None,
         E::ToughnessDamageToEventObjController => None,
         E::EventObjControllerMayAttachSource { .. } => None,

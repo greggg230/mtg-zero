@@ -1900,6 +1900,168 @@ fn eoe_exile_positions() -> Vec<(&'static str, MtgAz)> {
     vec![("eoe", a)]
 }
 
+/// A game of the Alpha table (`CardDb::alpha`; no spec plays it) as the gate and the encoder take it.
+fn alpha_az(g: &engine::Game) -> MtgAz {
+    let mut a = MtgAz::new_game(&MtgSpec::parse(r#"{"max_turns": 60}"#).unwrap(), 2, 290).unwrap();
+    a.g = g.clone();
+    // The match's pools, as decks of this table: the cards the game has.
+    for p in 0..2 {
+        let deck: Vec<engine::ids::DefId> = g.objs().iter().filter(|o| o.owner as usize == p).map(|o| o.def).collect();
+        let (pool, counts) = engine::az::matches::MatchPool::new(g.db(), &deck, &[], &[]);
+        std::sync::Arc::make_mut(&mut a.m.pools)[p] = pool;
+        a.m.decks[p] = counts.into();
+    }
+    a
+}
+
+/// The gate's positions of Alpha's Auras (ENGINE.md 290.1): a board of them - a set land type, a chosen one, a
+/// creature stolen, lured, feared, paralyzed, warded, an artifact animated, Instill Energy used, vitality counters -,
+/// Power Leak's "any amount", Kudzu's choice of a land, Earthbind's ability on the stack and gained, a lured block.
+fn alpha_a_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step, Zone};
+    let db = CardDb::alpha();
+    let scen = || Scenario::new(db).spec(|s| s.auto_single = false).library(0, &["Island"; 8]).library(1, &["Swamp"; 8]);
+    fn run(g: &mut engine::Game, stop: &dyn Fn(&engine::Game) -> bool) {
+        for _ in 0..400 {
+            if stop(g) {
+                return;
+            }
+            let d = g.pending_decision().expect("a decision");
+            let pass = matches!(d.kind, DecisionKind::Priority | DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers);
+            let c = if pass && g.has_option(Choice::Pass) { Choice::Pass } else { d.options[0].choice };
+            g.choose(c);
+        }
+        panic!("alpha_a_positions: no progress\n{}", g.log_lines().join("\n"));
+    }
+    let cast_at = |g: &mut engine::Game, p: u8, name: &str, t: engine::CardIdx| {
+        let c = g.card(p, name, Zone::Hand);
+        g.choose(Choice::Cast(c));
+        run(g, &|g| g.kind() == Some(DecisionKind::Target));
+        g.choose(g.tgt(t));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Priority));
+    };
+    let vitality = engine::db::Counter::Named(db.subtype_id("counter:vitality").unwrap());
+    let mut out = Vec::new();
+    let mut g = scen()
+        .battlefield(0, &["Hill Giant", "Sol Ring", "Forest", "Taiga", "Fastbond"])
+        .battlefield(1, &["Serra Angel", "Icy Manipulator", "Plains", "Swamp", "Grizzly Bears", "Scathe Zombies"])
+        .attached(0, "Instill Energy", 0, "Hill Giant")
+        .attached(0, "Lure", 0, "Hill Giant")
+        .attached(0, "Red Ward", 0, "Hill Giant")
+        .attached(1, "Fear", 0, "Hill Giant")
+        .attached(0, "Living Artifact", 0, "Sol Ring")
+        .counters(0, "Living Artifact", vitality, 2)
+        .attached(0, "Wild Growth", 0, "Forest")
+        .attached(1, "Evil Presence", 0, "Taiga")
+        .attached(1, "Power Leak", 0, "Fastbond")
+        .attached(1, "Animate Artifact", 1, "Icy Manipulator")
+        .attached(0, "Paralyze", 1, "Grizzly Bears")
+        .attached(1, "Kudzu", 1, "Swamp")
+        .attached(1, "Farmstead", 1, "Plains")
+        .hand(0, &["Earthbind", "Phantasmal Terrain"])
+        .pool(0, [0, 2, 0, 1, 0, 0], 0)
+        .at(Step::Main1, 0)
+        .start();
+    out.push(("alpha_a", alpha_az(&g)));
+    let energy = g.card(0, "Instill Energy", Zone::Battlefield);
+    g.choose(Choice::Ability(energy, engine::db::AbilitySlot::Activated(0)));
+    let quiet = |g: &engine::Game| g.kind() == Some(DecisionKind::Priority) && g.stack().is_empty();
+    run(&mut g, &quiet);
+    out.push(("alpha_a", alpha_az(&g)));
+    // Earthbind: cast, its ability on the stack, then gained.
+    let angel = g.card(1, "Serra Angel", Zone::Battlefield);
+    cast_at(&mut g, 0, "Earthbind", angel);
+    out.push(("alpha_a", alpha_az(&g)));
+    g.pass();
+    g.pass();
+    assert_eq!(g.stack().len(), 1);
+    out.push(("alpha_a", alpha_az(&g)));
+    run(&mut g, &quiet);
+    out.push(("alpha_a", alpha_az(&g)));
+    // Phantasmal Terrain: the choice, then the chosen type.
+    let plains = g.card(1, "Plains", Zone::Battlefield);
+    cast_at(&mut g, 0, "Phantasmal Terrain", plains);
+    run(&mut g, &|g| g.kind() != Some(DecisionKind::Priority));
+    out.push(("alpha_a", alpha_az(&g)));
+    let c = g.pending_decision().unwrap().options[4].choice;
+    g.choose(c);
+    run(&mut g, &quiet);
+    out.push(("alpha_a", alpha_az(&g)));
+    // The lured attack: the Zombies (black) must block the feared Giant.
+    run(&mut g, &|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+    let giant = g.card(0, "Hill Giant", Zone::Battlefield);
+    g.choose(Choice::Card(giant));
+    run(&mut g, &|g| g.kind() == Some(DecisionKind::DeclareBlockers));
+    out.push(("alpha_a", alpha_az(&g)));
+    // Kudzu's choice: P1 taps the Swamp for mana in its turn.
+    run(&mut g, &|g| quiet(g) && g.turn().active == 1 && g.turn().step == Step::Main1);
+    let swamp = g.card(1, "Swamp", Zone::Battlefield);
+    g.choose(Choice::Yes);
+    g.choose(Choice::Card(swamp));
+    run(&mut g, &|g| g.kind() == Some(DecisionKind::ChoosePermanent));
+    out.push(("alpha_a", alpha_az(&g)));
+    // Power Leak in P0's upkeep.
+    run(&mut g, &|g| g.turn().active == 0 && g.turn().step == Step::Upkeep && g.kind() == Some(DecisionKind::ChooseMode));
+    out.push(("alpha_a", alpha_az(&g)));
+    out
+}
+
+/// What Alpha's Auras add to the public state reaches both viewers' rows (ENGINE.md 290.1): Phantasmal Terrain's
+/// chosen type, Instill Energy's "once each turn" used, vitality counters, the ability Earthbind gained, a Lure.
+#[test]
+fn the_alpha_auras_facts_are_encoded() {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step, Zone};
+    let db = CardDb::alpha();
+    let scen = || Scenario::new(db).spec(|s| s.auto_single = false).library(0, &["Island"; 8]).library(1, &["Swamp"; 8]).at(Step::Main1, 0);
+    let apart = |what: &str, gs: &[engine::Game]| {
+        for v in 0..2 {
+            let rows: Vec<Vec<f32>> = gs.iter().map(|g| enc(&alpha_az(g), v)).collect();
+            for i in 0..rows.len() {
+                for j in 0..i {
+                    assert_ne!(rows[i], rows[j], "{what}: P{v}'s rows {j} and {i}");
+                }
+            }
+        }
+    };
+    let quiet = |g: &mut engine::Game| g.drive_until(|g| g.kind() == Some(DecisionKind::Priority) && g.stack().is_empty());
+    let types: Vec<engine::Game> = (0..5)
+        .map(|k| {
+            let mut g = scen().battlefield(1, &["Tundra"]).hand(0, &["Phantasmal Terrain"]).pool(0, [0, 2, 0, 0, 0, 0], 0).start();
+            let (c, land) = (g.card(0, "Phantasmal Terrain", Zone::Hand), g.card(1, "Tundra", Zone::Battlefield));
+            g.choose(Choice::Cast(c));
+            g.choose(g.tgt(land));
+            g.drive_until(|g| g.pending_decision().is_some_and(|d| d.options.len() == 5));
+            let o = g.pending_decision().unwrap().options[k].choice;
+            g.choose(o);
+            quiet(&mut g);
+            g
+        })
+        .collect();
+    apart("the chosen basic land type", &types);
+    let g = scen().battlefield(0, &["Hill Giant"]).attached(0, "Instill Energy", 0, "Hill Giant").start();
+    let mut used = g.clone();
+    used.choose(Choice::Ability(g.card(0, "Instill Energy", Zone::Battlefield), engine::db::AbilitySlot::Activated(0)));
+    quiet(&mut used);
+    apart("once each turn, used", &[g, used]);
+    let vitality = engine::db::Counter::Named(db.subtype_id("counter:vitality").unwrap());
+    let with = |n| scen().battlefield(0, &["Sol Ring"]).attached(0, "Living Artifact", 0, "Sol Ring").counters(0, "Living Artifact", vitality, n).start();
+    apart("vitality counters", &[with(1), with(2), with(3)]);
+    // Earthbind with and without its ability, on a creature with no flying either way (it would lose any it had
+    // before the Aura gained it).
+    let earth = |ability: bool| {
+        let mut g = scen().battlefield(0, &["Hill Giant"]).attached(0, "Earthbind", 0, "Hill Giant").start();
+        if ability {
+            let a = g.card(0, "Earthbind", Zone::Battlefield);
+            g.add_effect_until_eot(a, engine::db::Mod::GainLatent(engine::alpha_a::GAINED_STATIC), 0);
+        }
+        g
+    };
+    apart("Earthbind's gained ability", &[earth(false), earth(true)]);
+    apart("a Lure", &[scen().battlefield(0, &["Hill Giant"]).start(), scen().battlefield(0, &["Hill Giant"]).attached(0, "Lure", 0, "Hill Giant").start()]);
+}
+
 fn public_view(g: &MtgAz, v: u8) -> Vec<u64> {
     let mut x = g.g.view_of(v);
     x.push(u64::MAX - 77);
@@ -1996,6 +2158,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(lands_a_positions());
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
+    pos.extend(alpha_a_positions());
     let ps = perturbations();
     let lim = limits();
     let known = known_gaps();
@@ -2260,6 +2423,7 @@ fn public_states_encode_apart() {
     pos.extend(lands_a_positions());
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
+    pos.extend(alpha_a_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
     let known = known_gaps();
