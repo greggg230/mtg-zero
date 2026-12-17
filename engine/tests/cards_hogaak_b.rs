@@ -849,7 +849,7 @@ fn the_copy_its_identity_bird_flying_and_mana_spent_reach_the_encoding() {
         let st = &x[CODE..];
         assert_eq!(st[perm::COPY], 1.0);
         assert_eq!(code_identity(&st[perm::COPY_OF..perm::COPY_OF + 32]), Some(ident(def(BOW))), "P{v}: what it copies");
-        assert_eq!(st[engine::az::encode::kw_float(Kw::Flying)], 1.0);
+        assert_eq!(st[engine::az::encode::kw_float(Kw::Flying).unwrap()], 1.0);
         assert_eq!(st[perm::MANA_SPENT], squash(2.0 / 8.0));
         let row = Row::of(&g, v);
         let toks = row.tokens(seg::EFFECTS);

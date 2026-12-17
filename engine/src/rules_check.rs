@@ -1481,6 +1481,55 @@ fn blocks_made(g: &Game) -> Checked {
             return fail("509.1h", format!("{} has {n} blockers but is {}", describe(g, a), if g.objs[a.i()].blocked { "blocked" } else { "unblocked" }));
         }
     }
+    requirements_obeyed(g)
+}
+
+/// CR 509.1c: no declaration that disobeys no restriction obeys more
+/// requirements ("all creatures able to block enchanted creature do so",
+/// ENGINE.md 290.1) than the one made: every declaration is tried, when there
+/// are at most `TRIED` (a larger table's isn't checked here).
+fn requirements_obeyed(g: &Game) -> Checked {
+    const TRIED: u64 = 20_000;
+    let att: Vec<CardIdx> = g.battlefield.iter().copied().filter(|&a| g.objs[a.i()].attacking).collect();
+    let on = |a: CardIdx| g.battlefield.iter().filter(|&&x| g.objs[x.i()].attached == Some(g.obj_ref(a)) && g.abilities(x).aa.lure).count();
+    let asks: Vec<usize> = att.iter().map(|&a| on(a)).collect();
+    if asks.iter().all(|&n| n == 0) {
+        return Ok(());
+    }
+    let made: usize = att.iter().zip(&asks).map(|(&a, w)| w * g.battlefield.iter().filter(|&&x| g.objs[x.i()].blocking == Some(a)).count()).sum();
+    // Whom each creature of the defending player may block.
+    let may: Vec<Vec<usize>> = g
+        .battlefield
+        .iter()
+        .filter(|&&b| g.objs[b.i()].controller != g.turn.active && g.is_creature(b) && may_block(g, b, g.objs[b.i()].tapped).is_ok())
+        .map(|&b| (0..att.len()).filter(|&k| may_block_pair(g, b, att[k]).is_ok()).collect())
+        .collect();
+    let mut all = 1u64;
+    for m in &may {
+        all = all.saturating_mul(m.len() as u64 + 1);
+    }
+    if all > TRIED {
+        return Ok(());
+    }
+    for code in 0..all {
+        let (mut c, mut n) = (code, vec![0usize; att.len()]);
+        for m in &may {
+            let k = (c % (m.len() as u64 + 1)) as usize;
+            c /= m.len() as u64 + 1;
+            if k > 0 {
+                n[m[k - 1]] += 1;
+            }
+        }
+        let legal = att.iter().zip(&n).all(|(&a, &n)| {
+            let min = if g.has_kw(a, Kw::Menace) { 2 } else { 1 }.max(g.abilities(a).min_blockers as usize);
+            let one = g.battlefield.iter().any(|&x| g.objs[x.i()].attached == Some(g.obj_ref(a)) && g.abilities(x).attached_max_one_blocker);
+            n == 0 || n >= min && !(one && n > 1)
+        });
+        let obeys: usize = n.iter().zip(&asks).map(|(n, w)| n * w).sum();
+        if legal && obeys > made {
+            return fail("509.1c", format!("the blocks obey {made} requirement(s); a legal declaration obeys {obeys}"));
+        }
+    }
     Ok(())
 }
 

@@ -1367,3 +1367,34 @@ d73b5f20	a	replacement	Torpor Orb leaves replacement effects: enters-with counte
 d1f1a438	a	triggers	Torpor Orb: the trigger event needn't say creature (an artifact creature, a land creature entering; CR 603.6a)
 cf1f1651	a	triggers	Torpor Orb stops a creature's own and other permanents' enters triggers (CR 603.6a)
 b2cc8d3a	a	triggers	triggered abilities use when, whenever or at (CR 603.1): Torpor Orb stops only an entering creature's
+e89d882c	a	types	an animated artifact obeys the summoning sickness rule however long it has been a creature
+991e74b4	a	types	Animate Artifact on an artifact creature changes nothing
+7a6dc359	a	targets	Animate Wall enchants only a Wall
+becd628f	a	continuous	Aspect of Wolf counts Forests continuously
+bd8f018e	a	destroy	land destruction may target an indestructible land and doesn't destroy it
+ec35d6a8	a	auras	Consecrate Land puts the land's other Auras into graveyards
+e7f91f92	a	destroy	indestructible stops only destruction
+d1104cf0	a	control	control of a creature doesn't give control of what is attached to it
+084d7559	a	layers	flying gained after Earthbind stays (timestamps)
+d7589f54	a	types	Evil Presence: the land types and printed abilities go, the name and supertypes stay
+16f7585b	a	auras	Firebreathing pumps what it enchants as it resolves; the bonus stays
+f35b9973	a	abilities	Firebreathing's controller activates it
+513928d1	a	abilities	Instill Energy untaps an opponent's creature on your turn
+882e496d	a	stack	Instill Energy untaps as it resolves
+c06fb866	a	abilities	what stops the untap step doesn't hinder Instill Energy
+54173917	a	auras	Kudzu moves to any player's land
+96b0481b	a	auras	Kudzu or its land destroyed otherwise: it goes to the graveyard
+c6b09fb2	a	targets	Kudzu's ability doesn't target the land
+a744f9c9	a	damage	Living Artifact counts damage, not loss of life
+7e5d3b78	a	abilities	Living Artifact's abilities are the Aura's controller's
+da0bc9b1	a	combat	Lure: what can't block doesn't (no block here has a cost)
+7d7ced39	a	combat	Lure gives no ability to block
+2faff1b4	a	targets	Paralyze may enchant a tapped creature
+1321155a	a	costs	Paralyze's payment is optional
+b8eba976	a	triggers	Paralyze untaps the creature once a turn
+da3877bb	a	triggers	two Paralyzes: either payment untaps the creature
+f40f5acc	a	triggers	the upkeep ability is Paralyze's own
+675a8a62	a	types	Phantasmal Terrain changes no supertype
+0d7ffc20	a	triggers	Psychic Venom triggers on any tapping
+a2d5b3c0	a	targets	Steal Artifact takes artifact creatures
+ebf1b08f	a	mana	Wild Growth's mana is no ability of the land

@@ -313,6 +313,25 @@ impl Game {
                 opts.push(Opt { action: self.perm_action(dp, a), choice: Choice::Card(a) });
             }
         }
+        // CR 509.1c: of those, the ones a declaration obeying the most
+        // requirements goes through (ENGINE.md 290.1).
+        let lured: Vec<(CardIdx, u32)> = if self.aa_seen & crate::alpha_a::SEEN_LURE == 0 {
+            Vec::new()
+        } else {
+            self.attackers().into_iter().map(|a| (a, self.block_requirements(a))).filter(|x| x.1 > 0).collect()
+        };
+        if !lured.is_empty() {
+            let best: Vec<u32> = opts
+                .iter()
+                .map(|o| {
+                    let extra = if let Choice::Card(a) = o.choice { Some((b, a)) } else { None };
+                    self.most_requirements(&lured, extra, rest).expect("an option some legal declaration has")
+                })
+                .collect();
+            let most = best.iter().copied().max().unwrap_or(0);
+            let mut of = best.iter();
+            opts.retain(|_| of.next() == Some(&most));
+        }
         self.ask(Task::DeclareBlockers { i }, dp, DecisionKind::DeclareBlockers, opts);
     }
 

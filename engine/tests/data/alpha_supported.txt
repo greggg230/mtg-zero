@@ -75,6 +75,7 @@ Ley Druid
 Lightning Bolt
 Living Artifact
 Llanowar Elves
+Lure
 Mahamoti Djinn
 Mana Vault
 Merfolk of the Pearl Trident

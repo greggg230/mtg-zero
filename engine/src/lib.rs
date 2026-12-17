@@ -25,6 +25,7 @@ pub mod hidden;
 pub mod history;
 pub mod ids;
 pub mod lower;
+mod lure;
 mod loops;
 pub mod mana;
 pub mod num;

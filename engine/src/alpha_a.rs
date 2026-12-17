@@ -145,6 +145,8 @@ pub enum AA {
     /// The source deals `n` damage to the permanent it enchants (as it last
     /// did if it left; CR 608.2h, 120.3).
     DamageHost { n: i32 },
+    /// The source deals `n` damage to the event's player ("to that player").
+    DamageEventPlayer { n: i32 },
     /// The source deals `n` damage to the controller of the triggered
     /// ability's event object ("that land's controller": now, or as it last
     /// existed on the battlefield, 608.2h).
@@ -172,7 +174,8 @@ impl AA {
     /// Does the op read its triggered ability's event?
     pub fn uses_event(&self) -> bool {
         match self {
-            AA::DamageEventObjController { .. }
+            AA::DamageEventPlayer { .. }
+            | AA::DamageEventObjController { .. }
             | AA::ToughnessDamageToEventObjController
             | AA::EventObjControllerMayAttachSource { .. }
             | AA::PayAnyAmountPreventDamage { .. } => true,
@@ -186,6 +189,7 @@ impl AA {
             AA::JumpUnlessHost { to, .. } => Some(to),
             AA::MayRemoveCounter { skip, .. } => Some(skip),
             AA::DamageHost { .. }
+            | AA::DamageEventPlayer { .. }
             | AA::DamageEventObjController { .. }
             | AA::ToughnessDamageToEventObjController
             | AA::EventObjControllerMayAttachSource { .. }
@@ -243,15 +247,22 @@ impl Game {
             }
             AA::DamageHost { n } => {
                 if let Some(h) = self.host_of_source(f) {
-                    let src = self.frame_damage_source(f);
+                    let src = self.last_known_damage_source(f);
                     let r = self.obj_ref(h);
                     self.deal_damage(src, crate::ids::Target::Obj(r), *n);
                 }
                 Flow::Next
             }
+            AA::DamageEventPlayer { n } => {
+                if let Some(p) = self.who(f, crate::program::Who::EventPlayer) {
+                    let src = self.last_known_damage_source(f);
+                    self.deal_damage(src, crate::ids::Target::Player(p), *n);
+                }
+                Flow::Next
+            }
             AA::DamageEventObjController { n } => {
                 if let Some(p) = self.event_obj_controller(f) {
-                    let src = self.frame_damage_source(f);
+                    let src = self.last_known_damage_source(f);
                     self.deal_damage(src, crate::ids::Target::Player(p), *n);
                 }
                 Flow::Next
@@ -259,7 +270,7 @@ impl Game {
             AA::ToughnessDamageToEventObjController => {
                 if let Some(r) = f.ev.obj {
                     let &(_, t, p) = self.lki_toughness.iter().rev().find(|x| x.0 == r).expect("its last known toughness (kept for this ability)");
-                    let src = self.frame_damage_source(f);
+                    let src = self.last_known_damage_source(f);
                     self.deal_damage(src, crate::ids::Target::Player(p), t);
                 }
                 Flow::Next
@@ -297,7 +308,7 @@ impl Game {
                 }
                 // (CR 615.1a: X of it is prevented; none is dealt if all is.)
                 let left = (*n as i64 - f.x).max(0);
-                let src = self.frame_damage_source(f);
+                let src = self.last_known_damage_source(f);
                 self.deal_damage(src, crate::ids::Target::Player(p), left);
                 Flow::Next
             }
@@ -319,6 +330,16 @@ impl Game {
                     }
                 }
             }
+        }
+    }
+
+    /// The qualities of the ability's source as it deals damage (CR 113.7a,
+    /// 608.2h): now, or as it last existed on the battlefield (its colours
+    /// may have been changed), kept for the turn it left.
+    fn last_known_damage_source(&self, f: &Frame) -> crate::game::DamageSource {
+        match self.lki_qualities.iter().rev().find(|x| x.0 == f.source) {
+            Some(&(_, d)) if !self.live(f.source) => crate::game::DamageSource { controller: f.controller, ..d },
+            _ => self.frame_damage_source(f),
         }
     }
 

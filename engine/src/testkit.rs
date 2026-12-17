@@ -116,6 +116,17 @@ impl Scenario {
         self
     }
 
+    /// An Aura or Equipment of `p`'s, as [`battlefield`](Self::battlefield)
+    /// puts it, attached to `host_of`'s last permanent named `host`.
+    pub fn attached(mut self, p: PlayerId, name: &str, host_of: PlayerId, host: &str) -> Self {
+        let h = self.g.battlefield.iter().copied().filter(|&c| self.g.objs[c.i()].controller == host_of && self.g.name(c) == host).last();
+        let h = h.unwrap_or_else(|| panic!("no {host} of P{host_of}"));
+        self = self.battlefield(p, &[name]);
+        let a = *self.g.battlefield.last().unwrap();
+        self.g.objs[a.i()].attached = Some(self.g.obj_ref(h));
+        self
+    }
+
     /// `p`'s first permanent named `name` (its card's name) has its back
     /// face up (it entered transformed earlier, CR 712.14a: a planeswalker
     /// face with its printed loyalty).

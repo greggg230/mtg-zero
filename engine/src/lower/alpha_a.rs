@@ -201,7 +201,7 @@ pub(crate) fn lower_effect_alpha_a(l: &mut Lowerer, b: &mut Builder, e: &cats::E
         // "This Aura deals n damage to that player."
         E::SourceDealsDamageToThatPlayer(nodes::SourceDealsDamageToThatPlayer { amount }) => {
             let n = l.int("SourceDealsDamageToThatPlayer.amount", *amount, 0, 99);
-            b.op(Op::DamagePlayer { amount: Amount::Fixed(n), who: Who::EventPlayer });
+            aa(b, AA::DamageEventPlayer { n });
         }
         // "... to that land's controller."
         E::SourceDealsDamageToThatPermanentsController(nodes::SourceDealsDamageToThatPermanentsController { amount }) => {
