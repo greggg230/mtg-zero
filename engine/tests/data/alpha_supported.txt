@@ -26,10 +26,15 @@ Burrowing
 Castle
 Celestial Prism
 Channel
+Circle of Protection: Blue
+Circle of Protection: Green
+Circle of Protection: Red
+Circle of Protection: White
 Clockwork Beast
 Clone
 Cockatrice
 Consecrate Land
+Conservator
 Control Magic
 Conversion
 Copper Tablet
@@ -70,6 +75,7 @@ Flashfires
 Flight
 Fog
 Force of Nature
+Forcefield
 Forest
 Frozen Shade
 Fungusaur
@@ -85,6 +91,8 @@ Granite Gargoyle
 Gray Ogre
 Green Ward
 Grizzly Bears
+Guardian Angel
+Healing Salve
 Hill Giant
 Holy Armor
 Holy Strength
@@ -101,7 +109,9 @@ Iron Star
 Ironclaw Orcs
 Ironroot Treefolk
 Island
+Island Sanctuary
 Ivory Cup
+Jade Monolith
 Jade Statue
 Jayemdae Tome
 Juggernaut
@@ -113,6 +123,7 @@ Kudzu
 Lance
 Ley Druid
 Library of Leng
+Lich
 Lifeforce
 Lifetap
 Lightning Bolt
@@ -148,6 +159,7 @@ Orcish Artillery
 Orcish Oriflamme
 Paralyze
 Pearled Unicorn
+Personal Incarnation
 Pestilence
 Phantasmal Forces
 Phantasmal Terrain
@@ -168,11 +180,14 @@ Red Ward
 Regeneration
 Regrowth
 Resurrection
+Reverse Damage
 Righteousness
 Roc of Kher Ridges
+Rock Hydra
 Rod of Ruin
 Royal Assassin
 Sacrifice
+Samite Healer
 Savannah
 Savannah Lions
 Scathe Zombies
@@ -220,6 +235,7 @@ Unholy Strength
 Unsummon
 Uthden Troll
 Verduran Enchantress
+Veteran Bodyguard
 Volcanic Eruption
 Wall of Air
 Wall of Bone

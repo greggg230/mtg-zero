@@ -1524,3 +1524,29 @@ fc0fabd2	a	stack	Stone Giant may target itself with toughness less than its powe
 6a1e3731	a	combat	Stone Giant after blocks: flying is too late (CR 509.1b)
 d6ab898c	a	triggers	Stone Giant's delayed ability destroys it whoever controls it, a creature or not (CR 603.7c)
 6ebfa06e	a	combat	protection from green doesn't stop Thicket Basilisk's ability: it doesn't target
+2c0db2f6	a	alpha	Circle of Protection: Blue: A source of damage is a permanent, a spell on the stack (including one that creates a perm
+5a9a3532	a	alpha	Circle of Protection: Blue: Can be used even when there is no damage to prevent. It prevents the next damage (if any)
+58da25a5	a	alpha	Forcefield: This can’t be used to prevent damage caused by a blocked creature with Trample ability.
+34e1333d	a	alpha	Island Sanctuary: If the replacement effect is applied, the effect will continue until your next turn even i
+4f35a027	a	alpha	Island Sanctuary: If you get multiple draws or you use a spell or ability during the draw step to draw extra
+f3026e1a	a	alpha	Island Sanctuary: Since the draw is replaced, you can't use the same draw to do other things.
+a8f282b6	a	alpha	Lich: If an opponent steals control of Lich and no other effect prevents you from losing with a
+d2193f13	a	alpha	Lich: If an opponent steals control of Lich, their life total does not change. The life total ch
+6b24b09a	a	alpha	Lich: If you have multiple Lich cards on the battlefield, you must sacrifice a permanent for eac
+286b5b4d	a	alpha	Lich: If you take more than one damage at a time, sacrifice the permanents for that damage simul
+5338d75f	a	alpha	Lich: You can lose life and take damage, and thereby have a negative life total, while Lich is o
+b9224679	a	alpha	Lich: You can't pay life, just like any player at less than one life can't pay life. You can pay
+effef17e	a	alpha	Lich: Note that usually you will have 0 or less life at the time Lich leaves the battlefield cau
+beb7fb6e	a	alpha	Lich: The last ability will cause you to lose the game even if you somehow manage to have a life
+667b6154	a	alpha	Lich: The last ability will cause you to lose the game even if you somehow manage to have a life
+794f2c98	a	alpha	Personal Incarnation: The owner of the Incarnation loses life when it is destroyed, not the controller. So if yo
+d342e2d6	a	alpha	Personal Incarnation: You do not lose life if this card is exiled or sent someplace without going to the graveya
+72663293	a	alpha	Personal Incarnation: If you attempt to halve a negative life total, you halve 0. This means that the life total
+66977cd8	a	alpha	Reverse Damage: It only affects damage dealt by the source one time. If the source damages you a second ti
+078db90c	a	alpha	Rock Hydra: If put onto the battlefield without casting it from your hand, X will be zero.
+9bac7c80	a	alpha	Rock Hydra: Once on the battlefield, the X is considered to be zero when calculating its mana cost.
+0cde7cc3	a	alpha	Rock Hydra: If damage that would be dealt to Rock Hydra can't be prevented, you still remove a +1/+1 c
+29c6d709	a	alpha	Rock Hydra: You can activate the activated ability that prevents damage any time, even if no source se
+2b68cccf	a	alpha	Veteran Bodyguard: Damage goes to the Bodyguard as long as he is untapped. This works even if he is blocking.
+685738ed	a	alpha	Veteran Bodyguard: If a creature is blocked but Trample damage is still done to a player, this damage can't b
+af57cdb4	a	alpha	Veteran Bodyguard: If you have multiple Veteran Bodyguards, you can decide which one receives the redirected
