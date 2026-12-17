@@ -1421,6 +1421,178 @@ fn hogaak_positions() -> Vec<(&'static str, MtgAz)> {
     out
 }
 
+/// The gate's positions of lane C's cards of Limited Edition Alpha (ENGINE.md 290.3): random play from boards of them -
+/// the untap step's limits and its choice, a Library of Leng's question, a pile of another player's library, Channel's
+/// effect, spells with X and any number of targets, taxed abilities, the payments Mana Flare and Sunglasses of Urza
+/// change, Power Sink's offer and Drain Power's lands.
+fn alpha_c_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::{DecisionKind, Step};
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let wrap = |g: &engine::Game| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        a
+    };
+    let lands = ["Bayou", "Badlands", "Tropical Island", "Underground Sea", "Plains", "Mountain"];
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 4] = [
+        (
+            &["Winter Orb", "Smoke", "Hill Giant", "Grizzly Bears", "Mana Flare", "Sunglasses of Urza"],
+            &["Meekstone", "Hill Giant", "Scryb Sprites", "Gloom", "Pestilence", "Copper Tablet"],
+            &["Fireball", "Channel", "Natural Selection"],
+            &["Lightning Bolt", "Power Sink", "Disintegrate"],
+        ),
+        (
+            &["Library of Leng", "Disrupting Scepter", "Black Vise", "Manabarbs", "Mana Flare", "Howling Mine"],
+            &["Library of Leng", "Disrupting Scepter", "Power Surge", "Karma", "Crystal Rod", "Iron Star"],
+            &["Mind Twist", "Wheel of Fortune", "Drain Power"],
+            &["Mind Twist", "Sacrifice", "Simulacrum"],
+        ),
+        (
+            &["Ankh of Mishra", "Dingus Egg", "Deathgrip", "Lifeforce", "Soul Net", "Lifetap", "Hill Giant", "Grizzly Bears"],
+            &["Stasis", "Nevinyrral's Disk", "Throne of Bone", "Wooden Sphere", "Ivory Cup", "Hill Giant", "Craw Wurm"],
+            &["Earthquake", "Berserk", "Drain Life"],
+            &["Volcanic Eruption", "Spell Blast", "Twiddle"],
+        ),
+        (
+            &["Library of Leng", "Mana Flare", "Scryb Sprites", "Gloom"],
+            &["Sunglasses of Urza", "Hill Giant", "Wall of Stone", "Manabarbs"],
+            &["Channel", "Natural Selection", "Fireball", "Stream of Life"],
+            &["Tunnel", "Terror", "Mana Short", "Psionic Blast"],
+        ),
+    ];
+    let mut out = Vec::new();
+    for (i, (a, b, ha, hb)) in boards.iter().enumerate() {
+        // (each kind of decision twice a board, besides a sample of every 30th: the gate's time grows with the positions)
+        let mut kinds: Vec<DecisionKind> = Vec::new();
+        for (k, (step, active)) in [(Step::Upkeep, 0), (Step::Main1, 0), (Step::Main1, 1)].into_iter().enumerate() {
+            let mut g = Scenario::new(db)
+                .spec(|s| s.auto_single = false)
+                .library(0, &["Plains", "Swamp", "Gray Ogre", "Mountain", "Island", "Swamp", "Fireball", "Forest"])
+                .library(1, &["Swamp", "Forest", "Hill Giant", "Mountain", "Island", "Swamp", "Earthquake", "Plains"])
+                .battlefield(0, &lands)
+                .battlefield(1, &lands)
+                .battlefield(0, a)
+                .battlefield(1, b)
+                .hand(0, ha)
+                .hand(1, hb)
+                .at(step, active)
+                .start();
+            let mut rng = Rng::new(2903 + 10 * i as u64 + k as u64);
+            for n in 0..120 {
+                if g.is_over() {
+                    break;
+                }
+                let d = g.pending_decision().expect("a decision");
+                if n % 30 == 29 || kinds.iter().filter(|&&k| k == d.kind).count() < 2 {
+                    out.push(("alpha_c", wrap(&g)));
+                    kinds.push(d.kind);
+                }
+                let c = d.options[rng.below(d.options.len() as u32) as usize].choice;
+                g.choose(c);
+            }
+        }
+    }
+    assert!(out.len() >= 60, "{} Alpha positions", out.len());
+    for k in [DecisionKind::PutOnTop, DecisionKind::ChoosePermanent, DecisionKind::ChooseMode, DecisionKind::Target] {
+        assert!(out.iter().any(|(_, a)| a.g.kind() == Some(k)), "a position at {k:?}");
+    }
+    out
+}
+
+/// What lane C's cards of Limited Edition Alpha add to the public state reaches both viewers' rows (layout v9; ENGINE.md
+/// 290.3): Channel's effect, the damage dealt to a player this turn, a creature that can't be regenerated, the opponent
+/// chosen, how many cards a Library of Leng's question is about.
+#[test]
+fn the_alpha_c_facts_are_encoded() {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step, Zone};
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let row = |g: &engine::Game, v: usize| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        enc(&a, v)
+    };
+    let scen = || Scenario::new(db).spec(|s| s.auto_single = false).library(0, &["Island"; 8]).library(1, &["Swamp"; 8]).at(Step::Main1, 0);
+    let apart = |what: &str, a: &engine::Game, b: &engine::Game| {
+        for v in 0..2 {
+            assert_ne!(a.view_of(v as u8), b.view_of(v as u8), "{what}: P{v}'s views");
+            assert_ne!(row(a, v), row(b, v), "{what}: P{v}'s rows");
+        }
+    };
+    let cast = |g: &mut engine::Game, name: &str, answers: &[Choice]| {
+        let c = g.card(0, name, Zone::Hand);
+        g.choose(Choice::Cast(c));
+        let mut left = answers;
+        for _ in 0..60 {
+            if g.kind() == Some(DecisionKind::Priority) && g.stack().is_empty() {
+                return;
+            }
+            if let Some(&c) = left.first().filter(|&&c| g.has_option(c)) {
+                left = &left[1..];
+                g.choose(c);
+            } else if g.has_option(Choice::Pass) {
+                g.choose(Choice::Pass);
+            } else {
+                let c = g.offered()[0];
+                g.choose(c);
+            }
+        }
+    };
+    // Channel resolved, and the same card countered: the graveyards are alike.
+    let g = scen().hand(0, &["Channel"]).hand(1, &["Counterspell"]).battlefield(0, &["Forest", "Forest"]).battlefield(1, &["Island", "Island"]).start();
+    let (mut with, mut without) = (g.clone(), g);
+    cast(&mut with, "Channel", &[]);
+    let c = without.card(0, "Channel", Zone::Hand);
+    without.choose(Choice::Cast(c));
+    without.drive_until(|g| g.kind() == Some(DecisionKind::Priority) && g.pending_decision().unwrap().player == 1);
+    let cs = without.card(1, "Counterspell", Zone::Hand);
+    without.choose(Choice::Cast(cs));
+    without.drive_until(|g| g.kind() == Some(DecisionKind::Priority) && g.stack().is_empty());
+    apart("Channel's effect", &with, &without);
+    // Disintegrate with X = 0 at one of two like creatures: which one can't be regenerated and is exiled.
+    let g = scen().hand(0, &["Disintegrate"]).battlefield(0, &["Mountain"]).battlefield(1, &["Hill Giant", "Gray Ogre"]).start();
+    let t = ["Hill Giant", "Gray Ogre"].map(|n| g.tgt(g.card(1, n, Zone::Battlefield)));
+    let [a, b] = t.map(|t| {
+        let mut h = g.clone();
+        cast(&mut h, "Disintegrate", &[Choice::Number(0), t]);
+        h
+    });
+    apart("can't be regenerated", &a, &b);
+    // 3 damage this turn, and 3 life lost another way (17 life from the start).
+    let g = scen().hand(0, &["Lightning Bolt"]).battlefield(0, &["Mountain"]);
+    let mut hit = g.start();
+    cast(&mut hit, "Lightning Bolt", &[Choice::Target(engine::Target::Player(1))]);
+    let mut gone = scen().life(1, 17).hand(0, &["Lightning Bolt"]).battlefield(0, &["Mountain"]).start();
+    let (bolt, m) = (gone.card(0, "Lightning Bolt", Zone::Hand), gone.card(0, "Mountain", Zone::Battlefield));
+    gone.move_to(bolt, Zone::Graveyard);
+    gone.set_tapped(m, true);
+    gone.refresh_decision();
+    apart("damage dealt this turn", &hit, &gone);
+    // The question about two discarded cards, and about one of three.
+    let mt = |x: u8| {
+        let mut g = scen().hand(0, &["Mind Twist"]).battlefield(0, &["Swamp"; 4]).battlefield(1, &["Library of Leng"]).hand(1, &["Hill Giant", "Gray Ogre", "Sol Ring"]).start();
+        let c = g.card(0, "Mind Twist", Zone::Hand);
+        g.choose(Choice::Cast(c));
+        for _ in 0..40 {
+            if g.kind() == Some(DecisionKind::PutOnTop) {
+                return g;
+            }
+            let want = [Choice::Number(x), Choice::Target(engine::Target::Player(1)), Choice::Pass];
+            match want.into_iter().find(|&c| g.has_option(c)) {
+                Some(c) => g.choose(c),
+                None => g.choose(g.offered()[0]),
+            };
+        }
+        panic!("no question: {}", g.log_lines().join("\n"));
+    };
+    apart("cards being discarded", &mt(2), &mt(3));
+}
+
 /// The gate's positions of the Legacy Lands cards of lane A (ENGINE.md 270.1; constructed play's
 /// table): Dark Depths with ice counters, its state trigger on the stack and Marit Lage; Thespian's
 /// Stage as a copy of Dark Depths; Blast Zone's charge counters; Maze of Ith's prevention on an
@@ -1996,6 +2168,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(lands_a_positions());
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
+    pos.extend(alpha_c_positions());
     let ps = perturbations();
     let lim = limits();
     let known = known_gaps();
@@ -2260,6 +2433,7 @@ fn public_states_encode_apart() {
     pos.extend(lands_a_positions());
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
+    pos.extend(alpha_c_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
     let known = known_gaps();
@@ -3400,8 +3574,15 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()) {
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_c_positions()) {
         for (k, p) in fixed.iter().enumerate() {
+            // (Mana restricted by hand in the middle of a payment can make the payment impossible - its options are
+            // those that still complete it, ENGINE.md 100.4.9 -: no state of a game, so not asked again. ENGINE.md
+            // 290.3's positions are the first at such a step.)
+            let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool));
+            if spec == "alpha_c" && paying && p.name.starts_with("mana in a pool is restricted") {
+                continue;
+            }
             let mut b = a.clone();
             let Some(what) = p.run(&mut b, &mut rngs[k]) else { continue };
             // (A change made by hand can leave the pending decision stale - "a

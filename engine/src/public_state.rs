@@ -1927,7 +1927,13 @@ pub fn perturbations() -> Vec<Perturbation> {
             // (Another of the ability's modes, none chosen already: the state stays one a
             // game reaches. The flip `^ 1` first, as before; else the first other mode.)
             let i = pick(&stack_slots(&a.g), r)?;
-            let n = a.g.item_ability(&a.g.stack[i]).and_then(|ar| a.g.db.ability(ar).modes.as_ref()).map_or(0, |m| m.list.len());
+            // (An item "another ability of its source" made one its source doesn't have has no modes.)
+            let has = |ar: &crate::db::AbilityRef| match ar.slot {
+                AbilitySlot::Trigger(i) => (i as usize) < a.g.db.def(ar.def).triggers.len(),
+                AbilitySlot::Activated(i) => (i as usize) < a.g.db.def(ar.def).activated.len(),
+                _ => true,
+            };
+            let n = a.g.item_ability(&a.g.stack[i]).filter(has).and_then(|ar| a.g.db.ability(ar).modes.as_ref()).map_or(0, |m| m.list.len());
             let s = &mut a.g.stack[i];
             let m = *s.modes.first()?;
             let free = |k: u8| (k as usize) < n && !s.modes.contains(&k);

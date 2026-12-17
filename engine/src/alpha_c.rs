@@ -365,9 +365,10 @@ pub enum AC {
     /// abilities they control and loses all unspent mana."
     CounterTapLandsLoseMana { tgt: u8 },
     /// "<A player> activates a mana ability of each land they control" (CR
-    /// 608.2f): of each land with one they can activate, in the order they
-    /// choose, until none is left. Choices: the land (`ChoosePermanent`), which
-    /// of its mana abilities (`ChooseMode`), then the ability's own.
+    /// 608.2f): of each land with one they can activate, in the order the
+    /// resolving spell's controller chooses, until none is left. Choices: the
+    /// land (`ChoosePermanent`, that controller), which of its mana abilities
+    /// (`ChooseMode`, `who`), then the ability's own (`who`).
     ActivateManaOfEachLand { who: Who },
     /// "Then that player loses all unspent mana and you add the mana lost this
     /// way" (CR 106.4: mana of those types, with no restriction or rider).
@@ -785,8 +786,11 @@ impl Game {
             f.picked.clear();
             return Flow::Next;
         }
-        let opts = left.iter().map(|&c| Opt { action: self.perm_action(p, c), choice: Choice::Card(c) }).collect();
-        self.ask(Task::Run(f.clone()), p, DecisionKind::ChoosePermanent, opts);
+        // (One after another, in the order the controller of the resolving
+        // spell or ability chooses: CR 608.2f.)
+        let q = f.controller;
+        let opts = left.iter().map(|&c| Opt { action: self.perm_action(q, c), choice: Choice::Card(c) }).collect();
+        self.ask(Task::Run(f.clone()), q, DecisionKind::ChoosePermanent, opts);
         Flow::Suspend
     }
 
@@ -950,8 +954,9 @@ impl Game {
         let n = 1 + tapped as u64;
         let db = self.db;
         let reads = |def: crate::ids::DefId, slot: u8| {
-            let t = &db.def(def).triggers[slot as usize];
-            matches!(t.ability.program.first(), Some(crate::program::Op::Ext(crate::program::Ext::JumpUnlessSource { filter, .. })) if tapped_filter(filter).is_some())
+            db.def(def).triggers.get(slot as usize).is_some_and(|t| {
+                matches!(t.ability.program.first(), Some(crate::program::Op::Ext(crate::program::Ext::JumpUnlessSource { filter, .. })) if tapped_filter(filter).is_some())
+            })
         };
         for w in &mut self.waiting {
             if w.source == old && reads(w.source_def, w.slot) {

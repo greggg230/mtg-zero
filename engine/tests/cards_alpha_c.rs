@@ -1441,7 +1441,7 @@ fn drain_power_takes_the_mana_of_the_targets_lands() {
     g.pass();
     g.pass();
     assert_eq!(g.kind(), Some(DecisionKind::ChoosePermanent), "{}\n{}", opts(&g), log(&g));
-    assert_eq!(g.pending_decision().unwrap().player, 1, "the target player's to choose");
+    assert_eq!(g.pending_decision().unwrap().player, 0, "the order is the spell's controller's (CR 608.2f)");
     assert_eq!(g.offered().len(), 3, "each land, the Sol Ring not: {}", opts(&g));
     g.choose(Choice::Card(bayou));
     assert_ne!(g.kind(), Some(DecisionKind::ChoosePermanent), "which colour: {}", opts(&g));
