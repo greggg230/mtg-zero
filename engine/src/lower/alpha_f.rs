@@ -110,6 +110,16 @@ pub(crate) fn lower_effect_alpha_f(l: &mut Lowerer, b: &mut Builder, e: &cats::E
             let k = l.delayed_ability(d.finish());
             b.op(Op::Ext(Ext::Delay { k, when: crate::db::DelayedWhen::EachOfYourUpkeeps, about: crate::program::About::Nothing }));
         }
+        // "Look at target opponent's hand and choose a card from it. You
+        // control that player until ~ finishes resolving. The player plays that
+        // card if able. <the mana restriction> If the chosen card is cast as a
+        // spell, you control the player while that spell is resolving." (CR
+        // 724.2, 724.7; `command.rs`.)
+        E::ControlTargetOpponentWhileTheyPlayAChosenCard(nodes::ControlTargetOpponentWhileTheyPlayAChosenCard {}) => {
+            let tgt = b.target(Filter::And(Box::new(Filter::Player), Box::new(Filter::Opponent)), 1, 1);
+            b.op(Op::RevealHand { whose: Who::TargetPlayer(tgt), to: Some(Who::You) });
+            b.op(af(AF::CommandPlay { tgt }));
+        }
         _ => return false,
     }
     true

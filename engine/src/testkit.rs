@@ -866,6 +866,13 @@ impl Game {
         // Controlling another player (public, CR 722; ENGINE.md 99.14).
         v.extend(self.next_turn_controller.iter().map(|q| q.map_or(9, |q| q as u64)));
         v.push(self.turn_controller.map_or(9, |q| q as u64));
+        // (And while something resolves, ENGINE.md 290.6: only when held.)
+        for c in &self.af.controls {
+            v.extend([u64::MAX - 72, c.of as u64, c.by as u64, self.stack_pos(c.item)]);
+        }
+        if let Some(x) = &self.af.play {
+            v.extend([u64::MAX - 73, x.p as u64, x.paying as u64, u64::from_le_bytes([x.owed[0], x.owed[1], x.owed[2], x.owed[3], x.owed[4], x.owed[5], 0, 0])]);
+        }
         for &(r, k) in &self.done_once {
             v.extend([live_place(r), k as u64]);
         }
@@ -1121,6 +1128,9 @@ impl Game {
         // (Only when some card kept one: the digests of other games stay.)
         if !self.ac.is_default() {
             self.ac.hash(&mut h);
+        }
+        if self.af != Default::default() {
+            self.af.hash(&mut h);
         }
         self.face_down.hash(&mut h);
         self.face_down_ids.hash(&mut h);

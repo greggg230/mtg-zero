@@ -631,6 +631,7 @@ fn alpha_f(x: &crate::alpha_f::AF) -> Option<&Filter> {
         E::BecomeCopyKeepingColor { .. } => None,
         E::ChangeText { .. } => None,
         E::PutCounterFromThis { .. } => None,
+        E::CommandPlay { .. } => None,
         E::RemoveCountersPutWithThis { .. } => None,
     }
 }

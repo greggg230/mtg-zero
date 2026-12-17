@@ -1161,7 +1161,7 @@ impl Game {
     /// Colours among permanents `p` controls matching `f` (Mox Amber).
     pub(crate) fn colors_among(&self, p: PlayerId, f: &Filter) -> ManaMask {
         let ctx = crate::cast::Ctx { controller: p, source: None };
-        self.permanents_of(p).filter(|&c| self.card_matches(f, c, &ctx)).fold(0, |m, c| m | self.colors_of(c))
+        self.permanents_of(p).filter(|&c| self.card_matches(f, c, &ctx)).fold(0, |m, c| m | self.def_of(c).colors)
     }
 
     pub(crate) fn count_controlled(&self, p: PlayerId, f: &Filter) -> u32 {
@@ -1264,7 +1264,13 @@ impl Game {
     /// by first appearance in canonical order. A permanent's abilities are
     /// its own, then those other permanents grant it (CR 613.1f;
     /// `Game::granted_activated`, at the places past its own).
+    /// (None while `p` plays a card chosen for them: their mana abilities are
+    /// activated one at a time, `Game::commanded_mana`, and castability counts
+    /// them itself, `commanded_can_pay`; ENGINE.md 290.6.)
     pub(crate) fn mana_classes(&self, p: PlayerId, exclude: Option<CardIdx>) -> Vec<Class> {
+        if self.commanded(p) {
+            return Vec::new();
+        }
         let mut out: Vec<Class> = Vec::with_capacity(8);
         let grants = self.grants_activated_now();
         let mut n_multi = 0;
@@ -2139,6 +2145,9 @@ impl Game {
     /// Can `p` pay `cost` (Phyrexian pips included) from their pool and the
     /// sources in `classes`, leaving what `keep` needs?
     pub(crate) fn can_pay_with(&self, p: PlayerId, cost: &ManaCost, classes: &[Class], keep: &Keep) -> bool {
+        if self.commanded(p) {
+            return self.commanded_can_pay(p, cost, keep);
+        }
         // (A payment of no mana: its alternatives only, ENGINE.md 220.1.)
         let classes = Self::spendable_classes(classes, keep.allow);
         let classes = self.classes_for_self_use(&classes, keep.self_use);
@@ -2152,7 +2161,7 @@ impl Game {
     /// any candidates are built).
     pub(crate) fn might_pay(&self, p: PlayerId, cost: &ManaCost, classes: &[Class], without: Option<CardIdx>) -> bool {
         let need = cost.total() - cost.phyrexian.iter().sum::<u64>();
-        if need == 0 {
+        if need == 0 || self.commanded(p) {
             return true;
         }
         let mut have = self.players[p as usize].pool.total() as u64 + self.wild_total(p) as u64;
@@ -2186,6 +2195,9 @@ impl Game {
         keep: &Keep,
         without: Option<CardIdx>,
     ) -> bool {
+        if self.commanded(p) {
+            return self.commanded_can_pay(p, cost, keep);
+        }
         // (A payment of no mana: its alternatives only, ENGINE.md 220.1.)
         let classes = Self::spendable_classes(classes, keep.allow);
         let classes = self.classes_excluding(p, &classes, without);
@@ -2329,7 +2341,7 @@ impl Game {
     /// [`can_pay_with`](Self::can_pay_with) for an unrestricted payment,
     /// with candidates from [`plain_cands`](Self::plain_cands).
     pub(crate) fn can_pay_plain(&self, p: PlayerId, cost: &ManaCost, classes: &[Class], plain: &Cands) -> bool {
-        if cost.has_phyrexian() {
+        if cost.has_phyrexian() || self.commanded(p) {
             return self.can_pay_with(p, cost, classes, &Keep::default());
         }
         // (Candidates whose counter sources were cut for smaller costs are
@@ -2708,6 +2720,16 @@ impl Game {
                 Some(other) => unreachable!("pool answer {other:?}"),
                 None => self.end_payment(pm, rems),
             }
+            return;
+        }
+        // (A card chosen for the player: the pool pays, the mana of the lands
+        // tapped for it spent; ENGINE.md 290.6.)
+        if self.commanded(payer) && self.answer.is_none() {
+            let rems: Vec<Rem> = self.commanded_rems(payer, &pm.cost, pm.keep.allow.bits).into_iter().map(|amt| Rem { amt, ..Rem::default() }).collect();
+            assert!(!rems.is_empty() && self.pool_kinds(payer).is_empty(), "a commanded payment: {pm:?}");
+            pm.pooled = true;
+            pm.vm = Some(u8::try_from(pm.cost.total()).unwrap_or(u8::MAX) as _);
+            self.end_payment(pm, rems);
             return;
         }
         // (Paid by single-mana sources alone: done, no sources looked at;

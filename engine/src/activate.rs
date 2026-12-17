@@ -1863,27 +1863,14 @@ impl Game {
         // at once, so the mana is added with the ability's; as in a payment,
         // `Game::mana_classes`).
         let mut prods = prods;
+        // (A land tapped to play a card chosen for its controller: the mana it
+        // produces itself is told apart, `Play::making`; ENGINE.md 290.6.)
+        if self.commanded(p) {
+            let ys = self.land_yields(p, src.card, prod);
+            self.af.play.as_mut().expect("the play").making = ys.into_iter().map(|(t, all)| (all, t)).collect();
+        }
         if ad.cost.tap {
-            let mut more = if self.is_creature(src.card) { self.creature_mana_bonus(p) } else { [0; 6] };
-            if self.objs[src.card.i()].zone == Zone::Battlefield && self.is_type(src.card, types::LAND) {
-                let every = self.land_tap_mana();
-                for x in self.permanents_of(p).map(Some).chain([None]) {
-                    // (None: whoever's "whenever a <land type> is tapped for
-                    // mana, its controller adds ...", ENGINE.md 290.2.)
-                    for &(sub, t) in x.map_or(&every, |x| &self.abilities(x).extra_mana_on_tap) {
-                        if self.has_subtype(src.card, sub) {
-                            // (Saturating: past 255 `check_mana_bound` above
-                            // has ended the game, ENGINE.md 147.11.)
-                            more[t as usize] = more[t as usize].saturating_add(1);
-                        }
-                    }
-                }
-            }
-            // ("Whenever enchanted land is tapped for mana, its controller
-            // adds an additional {G}": ENGINE.md 290.1.)
-            for (m, n) in more.iter_mut().zip(self.host_tap_bonus(src.card)) {
-                *m = m.saturating_add(u8::try_from(n).unwrap_or(u8::MAX));
-            }
+            let more = self.tap_additions(p, src.card);
             if more != [0; 6] {
                 for v in prods.iter_mut() {
                     for t in 0..6 {
@@ -1939,7 +1926,7 @@ impl Game {
             // (Only for the step's own activation: its next task is the step, the search's leaf or a feeding ability, which
             // read the pool through castability or choose its types first.)
             let step_next = matches!(self.agenda.last(), Some(Task::CastMana { card: None, .. }));
-            if self.oracle && step_next && picks > 0 && only == 0 && units && wn as u32 + picks * per <= u8::MAX as u32 && crate::cast_mana::search_collapse() {
+            if self.oracle && !self.commanded(p) && step_next && picks > 0 && only == 0 && units && wn as u32 + picks * per <= u8::MAX as u32 && crate::cast_mana::search_collapse() {
                 // (In the payment search, the mana's types not chosen yet: each one mana of a type of the mask, as the
                 // payment's castability counts it, `Game::pool_wild` - the search asks whether some combination
                 // completes the payment; ENGINE.md 231.4; mana of different masks kept apart, each unit its own mask,
@@ -1971,6 +1958,33 @@ impl Game {
         }
     }
 
+    /// The mana "whenever you tap ... for mana, add an additional <mana>"
+    /// abilities add as `p` taps their permanent `c` for mana (not "one mana of
+    /// any type that land produced": `flares`).
+    pub(crate) fn tap_additions(&self, p: PlayerId, c: CardIdx) -> [u8; 6] {
+        let mut more = if self.is_creature(c) { self.creature_mana_bonus(p) } else { [0; 6] };
+        if self.objs[c.i()].zone == Zone::Battlefield && self.is_type(c, types::LAND) {
+            let every = self.land_tap_mana();
+            for x in self.permanents_of(p).map(Some).chain([None]) {
+                // (None: whoever's "whenever a <land type> is tapped for
+                // mana, its controller adds ...", ENGINE.md 290.2.)
+                for &(sub, t) in x.map_or(&every, |x| &self.abilities(x).extra_mana_on_tap) {
+                    if self.has_subtype(c, sub) {
+                        // (Saturating: past 255 `check_mana_bound` has ended
+                        // the game, ENGINE.md 147.11.)
+                        more[t as usize] = more[t as usize].saturating_add(1);
+                    }
+                }
+            }
+        }
+        // ("Whenever enchanted land is tapped for mana, its controller
+        // adds an additional {G}": ENGINE.md 290.1.)
+        for (m, n) in more.iter_mut().zip(self.host_tap_bonus(c)) {
+            *m = m.saturating_add(u8::try_from(n).unwrap_or(u8::MAX));
+        }
+        more
+    }
+
     /// The types of mana permanent `c`'s mana abilities could make now
     /// (CR 106.7): the abilities it has (not a latent one it hasn't gained:
     /// Urza's Saga before its chapter I; ruling a755e0f5), those other
@@ -1991,15 +2005,22 @@ impl Game {
             .fold(0, |m, v| (0..6).filter(|&t| v[t] > 0).fold(m, |m, t| m | (1 << t)))
     }
 
+    /// The mana an activated mana ability makes is added (and what of it must
+    /// be spent on a card chosen for the player noted).
+    fn add_picked_mana(&mut self, p: PlayerId, prod: &[u8; 6], only: crate::db::Spend) {
+        self.add_restricted_mana(p, prod, only);
+        self.note_commanded_mana(p, prod);
+    }
+
     pub(crate) fn mana_now_pick(&mut self, p: PlayerId, prods: Vec<[u8; 6]>, only: crate::db::Spend, page: crate::decision::Page) {
         match self.answer.take() {
-            Some(Choice::Number(k)) => self.add_restricted_mana(p, &prods[k as usize], only),
-            Some(Choice::Item(k)) => self.add_restricted_mana(p, &prods[k as usize], only),
+            Some(Choice::Number(k)) => self.add_picked_mana(p, &prods[k as usize], only),
+            Some(Choice::Item(k)) => self.add_picked_mana(p, &prods[k as usize], only),
             Some(Choice::Page(next)) => self.agenda.push(Task::ManaNowPick { p, prods, only, page: next }),
             Some(other) => unreachable!("mana answer {other:?}"),
             None => {
                 if prods.len() == 1 {
-                    self.add_restricted_mana(p, &prods[0], only);
+                    self.add_picked_mana(p, &prods[0], only);
                     return;
                 }
                 if prods.len() > act::NUMBER_N as usize {

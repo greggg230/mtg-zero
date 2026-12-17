@@ -657,6 +657,7 @@ impl Describer<'_> {
             sightings, sight_at: _, found, finds_told, find_groups, sightings_lost: _, ref_lki: _, history: _, hist_cause: _, hist_leave: _, loop_open,
             // (ENGINE.md 180: the forced find's records, a self-play setting's; a described position's game has none)
             ff: _,
+            af,
         } = g;
         if !ac.is_default() {
             return unsupported("Limited Edition Alpha's turn facts (ENGINE.md 290.3)");
@@ -679,6 +680,7 @@ impl Describer<'_> {
         empty(releasing.len() + gy_arrivals.len() + held.len() + entries.len(), "a simultaneous move or entry in progress")?;
         empty(cast_lock.len(), "a spell's total cost locked by a mana ability during its cast (ENGINE.md 231)")?;
         empty(next_turn_controller.iter().flatten().count() + turn_controller.is_some() as usize, "a player controlling another's turn")?;
+        empty(af.controls.len() + af.play.is_some() as usize, "a player controlled while something resolves (ENGINE.md 290.6)")?;
         empty(pool_restr.len(), "mana with a spending restriction")?;
         empty((0..2u8).map(|p| g.lands_entered_this_turn(p) as usize).sum::<usize>(), "the lands entered this turn (Bioengineered Future)")?;
         empty(w3.phased.len() + w3.indirect.len(), "phased-out permanents")?;

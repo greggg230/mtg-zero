@@ -2741,6 +2741,7 @@ impl CardDb {
         db.ab = crate::alpha_b::AbDb::of(&db.defs);
         db.exc_trigger = crate::alpha_f::exc_trigger(&db.defs);
         crate::alpha_f::check(&db.defs);
+        crate::command::check(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

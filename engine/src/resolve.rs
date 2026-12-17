@@ -140,6 +140,7 @@ impl Game {
             e.player = Some(item.controller);
             self.hist(e);
         }
+        self.begin_controlled_resolution(&item);
         if let StackKind::Spell { card } = item.kind {
             if self.def_of(card).aura_spell {
                 // An Aura spell (CR 608.3a): with an illegal target it doesn't

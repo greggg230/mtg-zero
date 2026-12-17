@@ -61,13 +61,18 @@ impl Game {
     // ---- controlling another player (CR 722) --------------------------------
 
     /// Who makes the decisions of player `p` (CR 722.4): the player
-    /// controlling them during this turn of theirs (the active player,
-    /// 722.2; `turn_controller`), else `p` (722.7: a controller still makes
-    /// their own decisions).
+    /// controlling them now (`controlled_by`: during this turn of theirs,
+    /// 722.2, or while something resolves, ENGINE.md 290.6), else `p` (722.7:
+    /// a controller still makes their own decisions). The controller's
+    /// decisions are made by whoever controls the controller; two players
+    /// controlling each other each make their own (a reading, 290.6).
     #[inline]
     pub fn decider_of(&self, p: PlayerId) -> PlayerId {
-        match self.turn_controller {
-            Some(q) if p == self.turn.active => q,
+        if !self.any_control() {
+            return p;
+        }
+        match self.controlled_by(p) {
+            Some(q) if self.controlled_by(q).is_none() => q,
             _ => p,
         }
     }
@@ -91,8 +96,8 @@ impl Game {
     /// it a cloud for it, as for any other player). ENGINE.md 100.5 (99.14.2
     /// fixed).
     pub(crate) fn controller_sees(&mut self, p: PlayerId, c: CardIdx) {
-        let Some(q) = self.turn_controller else { return };
-        if p != self.turn.active || q == p || !self.hidden_obj(c) || self.knows(q, c) {
+        let Some(q) = self.controlled_by(p) else { return };
+        if !self.hidden_obj(c) || self.knows(q, c) {
             return;
         }
         self.learn(q, c);
@@ -123,11 +128,15 @@ impl Game {
     /// hold the same cards in different orders had equal keys and different
     /// views: seed 100019080 of the EoE fuzz.)
     pub(crate) fn sync_controller_view(&mut self) {
-        let Some(q) = self.turn_controller else { return };
-        let p = self.turn.active;
-        if q == p || self.outcome.is_some() {
-            return;
+        for p in 0..2 {
+            if let Some(q) = self.controlled_by(p).filter(|_| self.outcome.is_none()) {
+                self.sync_view_of(p, q);
+            }
         }
+    }
+
+    /// `sync_controller_view` of player `p`, whom `q` controls.
+    fn sync_view_of(&mut self, p: PlayerId, q: PlayerId) {
         let mut seen: Vec<CardIdx> = self.players[p as usize].hand.clone();
         seen.extend(self.face_down.iter().copied().filter(|&c| self.objs[c.i()].owner == p && self.knows(p, c)));
         let face_down_perms: Vec<CardIdx> = self.face_down_ids.iter().map(|x| x.0).filter(|&c| self.objs[c.i()].controller == p).collect();

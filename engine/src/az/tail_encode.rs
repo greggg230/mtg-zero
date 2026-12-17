@@ -1233,6 +1233,39 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
         let e = crate::triggers::EvCtx { obj: f.b, amount: f.n as u64 | (f.slot as u64) << 32, ..Default::default() };
         cx.write_ev(&mut s[dl::EV..dl::EV + ev::W], &e);
     }
+    // Players controlled while something resolves, and the mana a player playing a card chosen for
+    // them must spend on it (`Game::af`, ENGINE.md 290.6): as facts, of the two kinds no
+    // `FactKind` has - 7 / 8: the player (`MINE`, `THEIRS`) and the resolving object; 8 / 8: the
+    // playing player, `THIS_TURN` once their mana abilities are activated, and the types' amounts.
+    const { assert!(crate::alpha_b::FactKind::ALL.len() == 6) };
+    let mut put = |kind: f32, p: crate::ids::PlayerId, item: Option<u32>, flag: bool, amount: u64| {
+        let x = tail.token(seg::DELAYED, k);
+        k += 1;
+        let s = &mut x[CODE..];
+        s[dl::PRESENT] = 1.0;
+        s[dl::KIND_DELAYED] = 1.0;
+        s[dl::KIND_TEMP] = 1.0;
+        s[dl::THIS_TURN] = flag as u8 as f32;
+        s[dl::SLOT] = kind;
+        s[if p == cx.me { dl::MINE } else { dl::THEIRS }] = 1.0;
+        let obj = item.and_then(|id| g.item_index(id)).map(|i| g.item_source(&g.stack[i]));
+        if let Some(r) = obj {
+            cx.write_ref(&mut s[dl::SOURCE..dl::SOURCE + rf::W], r);
+        }
+        let e = crate::triggers::EvCtx { amount, ..Default::default() };
+        cx.write_ev(&mut s[dl::EV..dl::EV + ev::W], &e);
+    };
+    for c in &g.af.controls {
+        put(7.0 / 8.0, c.of, Some(c.item), false, 0);
+    }
+    if let Some(x) = &g.af.play {
+        put(1.0, x.p, None, x.paying, 0);
+        for t in 0..6 {
+            if x.owed[t] > 0 {
+                put(1.0, x.p, None, x.paying, x.owed[t] as u64 | (t as u64 + 1) << 32);
+            }
+        }
+    }
     write_links(cx, list, tail);
     write_exile_offered(cx, tail);
     write_library_known(cx, tail);

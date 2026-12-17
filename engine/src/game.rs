@@ -1100,6 +1100,8 @@ pub struct Game {
     pub(crate) w6: crate::eoe_w6::W6State,
     /// Limited Edition Alpha, lane C's state (ENGINE.md 290.3).
     pub(crate) ac: crate::alpha_c::AcState,
+    /// Limited Edition Alpha lane F's state (`command.rs`; ENGINE.md 290.6).
+    pub(crate) af: crate::command::AfState,
     /// With hidden decks (`GameSpec::hidden_decks`, ENGINE.md 36.11): per
     /// player, the card names of their pool the other player knows (the pool
     /// but the first picks not seen in earlier games, and the basic lands),
@@ -1539,6 +1541,7 @@ impl Game {
             w3: Default::default(),
             w6: Default::default(),
             ac: Default::default(),
+            af: Default::default(),
             known_pools: [None, None],
             batching: false,
             releasing: Vec::new(),
@@ -3641,7 +3644,7 @@ impl Game {
         self.objs[top.i()].known |= 1 << p;
         let def = self.objs[top.i()].def;
         self.emit_private(KEY_DRAW, p, def as u64);
-        if self.turn_controller.is_some() {
+        if self.any_control() {
             self.controller_sees(p, top); // CR 722.3 (ENGINE.md 100.5)
         }
         let n = self.players[p as usize].drawn;

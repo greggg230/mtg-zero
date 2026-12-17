@@ -730,6 +730,7 @@ fn is_type(g: &Game, c: CardIdx, t: &str) -> bool {
 }
 
 #[test]
+// ruling: 04b180a6
 fn hack_and_sleight_choose_two_different_words_as_they_resolve() {
     // ruling: 93586141
     // ruling: 6ca8d88b
@@ -1151,4 +1152,389 @@ fn every_kind_of_word_a_spell_or_permanent_reads_changes() {
     assert_eq!(g.pt(n), (1, 1));
     change(&mut g, n, 'S', 'F');
     assert_eq!(g.pt(n), (2, 2));
+}
+
+// ---- Word of Command (CR 724.2, 724.4-724.7) --------------------------------
+
+/// P0 casts Word of Command on P1 in P0's main phase (or P1's, `turn` 1); it
+/// resolves up to the choice of the card.
+fn command(mine: &[&str], theirs: &[&str], hand0: &[&str], hand1: &[&str], turn: u8, pool1: [u8; 6]) -> Game {
+    let mut h = vec!["Word of Command"];
+    h.extend(hand0);
+    let mut g = scen().at(Step::Main1, turn).battlefield(0, mine).battlefield(1, theirs).hand(0, &h).hand(1, hand1).pool(0, RICH, 0).pool(1, pool1, 0).start();
+    if turn == 1 {
+        g.pass();
+    }
+    cast(&mut g, 0, "Word of Command", &[player(1)]);
+    while at_priority(&g) {
+        g.pass();
+    }
+    g
+}
+
+fn hand_card(g: &Game, p: u8, name: &str) -> CardIdx {
+    *g.player(p).hand.iter().find(|&&c| g.name(c) == name).unwrap_or_else(|| panic!("no {name} in P{p}'s hand\n{}", log(g)))
+}
+
+/// Is P1's permanent `name` tapped?
+fn tap1(g: &Game, name: &str) -> bool {
+    tapped(g, bf(g, 1, name))
+}
+
+/// Choose `name` for the player to play.
+fn order(g: &mut Game, name: &str) {
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseDiscard), "{}", opts(g));
+    assert_eq!(g.to_move(), Some(0));
+    let c = hand_card(g, 1, name);
+    g.choose(Choice::Card(c));
+}
+
+/// P0 decides for P1 now.
+fn decides_for_them(g: &Game) -> bool {
+    g.pending_decision().is_some_and(|d| d.player == 1) && g.to_move() == Some(0)
+}
+
+/// Every decision of the cast answered by `pick`, else its first option.
+fn run_order(g: &mut Game, pick: &[Choice]) {
+    let mut left = pick;
+    for _ in 0..60 {
+        if at_priority(g) || g.is_over() {
+            assert!(left.is_empty(), "unused {left:?}: {}\n{}", opts(g), log(g));
+            return;
+        }
+        assert!(decides_for_them(g), "P0 controls P1 while P1 plays the card: {}\n{}", opts(g), log(g));
+        let c = match left.first() {
+            Some(&c) if g.has_option(c) => {
+                left = &left[1..];
+                c
+            }
+            _ => g.pending_decision().unwrap().options[0].choice,
+        };
+        g.choose(c);
+    }
+    panic!("the order doesn't end\n{}\n{}", opts(g), log(g));
+}
+
+#[test]
+// ruling: 7d121d4d
+// ruling: ab53cd70
+// ruling: bfca2021
+// ruling: e00907e6
+fn word_of_command_makes_the_opponent_cast_a_chosen_card_with_chosen_lands() {
+    let mut g = command(&["Grizzly Bears"], &["Mountain", "Badlands", "Mox Ruby"], &[], &["Lightning Bolt", "Forest", "Air Elemental"], 0, [0; 6]);
+    // The whole hand is seen, and any card may be named.
+    assert_eq!(g.pending_decision().unwrap().options.len(), 3);
+    order(&mut g, "Lightning Bolt");
+    // The controller chooses the target and which land is tapped; the Mox is
+    // no land.
+    assert!(decides_for_them(&g));
+    assert_eq!(g.kind(), Some(DecisionKind::Target));
+    g.choose(player(1));
+    assert_eq!(g.kind(), Some(DecisionKind::CastMana), "{}", log(&g));
+    let (m, b, x) = (bf(&g, 1, "Mountain"), bf(&g, 1, "Badlands"), bf(&g, 1, "Mox Ruby"));
+    assert!(g.has_option(Choice::Card(m)) && g.has_option(Choice::Card(b)) && !g.has_option(Choice::Card(x)), "{}", opts(&g));
+    assert!(!g.has_option(Choice::Pass), "the Bolt is cast if able: it must be paid\n{}", opts(&g));
+    g.choose(Choice::Card(b));
+    // (Only its red pays; black would be left unspent.)
+    while !at_priority(&g) {
+        assert!(decides_for_them(&g));
+        assert_ne!(g.kind(), Some(DecisionKind::CastMana), "nothing more may be tapped: {}", opts(&g));
+        let c = g.pending_decision().unwrap().options[0].choice;
+        g.choose(c);
+    }
+    assert!(tap1(&g, "Badlands") && !tap1(&g, "Mountain"), "{}", log(&g));
+    assert_eq!(g.player(1).pool.total(), 0);
+    let bolt = on_stack(&g, "Lightning Bolt");
+    assert_eq!(g.obj(bolt).controller, 1, "its caster controls the spell (CR 724.3)");
+    assert!(in_gy(&g, 0, "Word of Command") == 1);
+    // Word of Command is gone: the opponent decides for themselves again.
+    assert_eq!(g.decider_of(1), 1);
+    resolve(&mut g, &[]);
+    assert_eq!(life(&g)[1], 17);
+}
+
+#[test]
+// ruling: e473ede9
+// ruling: 5f754b97
+fn word_of_command_names_only_cards_of_the_hand_and_the_command_can_be_answered() {
+    let mut g = scen().battlefield(1, &["Mountain"]).hand(0, &["Word of Command"]).hand(1, &["Lightning Bolt"]).pool(0, RICH, 0).start();
+    cast(&mut g, 0, "Word of Command", &[player(1)]);
+    g.pass();
+    // They may respond with the card itself.
+    cast(&mut g, 1, "Lightning Bolt", &[player(0)]);
+    resolve(&mut g, &[]);
+    assert_eq!(life(&g)[0], 17, "{}", log(&g));
+    assert!(in_gy(&g, 0, "Word of Command") == 1, "an empty hand: nothing to choose");
+    assert!(g.controlled_by(1).is_none());
+}
+
+#[test]
+// ruling: d53d7a2b
+fn the_commanded_spell_can_be_countered_by_its_own_controller() {
+    let mut g = command(&[], &["Mountain", "Island", "Island"], &[], &["Lightning Bolt", "Counterspell"], 0, [0; 6]);
+    order(&mut g, "Lightning Bolt");
+    run_order(&mut g, &[player(1)]);
+    g.pass();
+    let bolt = on_stack(&g, "Lightning Bolt");
+    let t = g.tgt(bolt);
+    cast(&mut g, 1, "Counterspell", &[t]);
+    resolve(&mut g, &[]);
+    assert_eq!(life(&g)[1], 20);
+}
+
+#[test]
+// ruling: dd5739bd
+fn word_of_command_plays_a_land_on_their_turn_once() {
+    // Not on the caster's turn (CR 305.3).
+    let mut g = command(&[], &[], &[], &["Forest"], 0, [0; 6]);
+    order(&mut g, "Forest");
+    assert!(at_priority(&g) && on_bf(&g, 1, "Forest") == 0, "{}", log(&g));
+    // On theirs: their land of the turn, and then no other.
+    let mut g = command(&[], &[], &["Word of Command"], &["Forest", "Island"], 1, [0; 6]);
+    order(&mut g, "Forest");
+    assert!(on_bf(&g, 1, "Forest") == 1, "{}", log(&g));
+    assert_eq!(g.player(1).lands_played, 1);
+    g.pass();
+    cast(&mut g, 0, "Word of Command", &[player(1)]);
+    while at_priority(&g) {
+        g.pass();
+    }
+    order(&mut g, "Island");
+    assert!(on_bf(&g, 1, "Island") == 0, "{}", log(&g));
+}
+
+#[test]
+fn a_card_that_cant_be_played_stays_in_hand() {
+    for (lands, name) in [(&["Forest"][..], "Lightning Bolt"), (&["Mountain"][..], "Terror"), (&["Swamp", "Swamp"][..], "Terror")] {
+        // (No mana; the last: no target.)
+        let mut g = command(&[], lands, &[], &[name], 0, [0; 6]);
+        order(&mut g, name);
+        assert!(at_priority(&g), "{}", opts(&g));
+        assert_eq!(g.player(1).hand.len(), 1);
+        assert!(!tap1(&g, lands[0]));
+    }
+}
+
+#[test]
+fn a_creature_or_sorcery_is_cast_during_the_resolution() {
+    // CR 608.2g: its card type's timing is ignored.
+    let mut g = command(&[], &["Forest", "Forest"], &[], &["Grizzly Bears"], 0, [0; 6]);
+    order(&mut g, "Grizzly Bears");
+    run_order(&mut g, &[]);
+    resolve(&mut g, &[]);
+    assert!(on_bf(&g, 1, "Grizzly Bears") == 1, "{}", log(&g));
+}
+
+#[test]
+// ruling: c2020692
+fn the_controller_sees_the_library_the_commanded_spell_searches() {
+    let mut g = scen()
+        .battlefield(1, &["Swamp", "Swamp"])
+        .hand(0, &["Word of Command"])
+        .hand(1, &["Demonic Tutor", "Plains"])
+        .library(1, &["Serra Angel", "Wrath of God", "Plains"])
+        .pool(0, RICH, 0)
+        .start();
+    cast(&mut g, 0, "Word of Command", &[player(1)]);
+    while at_priority(&g) {
+        g.pass();
+    }
+    order(&mut g, "Demonic Tutor");
+    run_order(&mut g, &[]);
+    // Between the two resolutions each decides for themselves.
+    assert_eq!(g.decider_of(1), 1);
+    g.pass();
+    assert!(at_priority(&g) && g.to_move() == Some(1));
+    g.pass();
+    // While it resolves P0 searches for them, and sees the library.
+    assert_eq!(g.kind(), Some(DecisionKind::SearchLibrary), "{}", opts(&g));
+    assert!(decides_for_them(&g));
+    let lib: Vec<CardIdx> = g.player(1).library.clone();
+    for &c in &lib {
+        assert!(g.knows(0, c), "CR 724.4: {}", g.name(c));
+    }
+    let plains = g.pending_decision().unwrap().options.iter().find(|o| matches!(o.choice, Choice::Def(d) if g.db().def(d).name == "Plains")).expect("the Plains").choice;
+    g.choose(plains);
+    assert!(at_priority(&g));
+    assert_eq!(g.decider_of(1), 1);
+    assert_eq!(g.player(1).hand.iter().filter(|&&c| g.name(c) == "Plains").count(), 2);
+    for &c in &g.player(1).hand {
+        assert!(g.knows(0, c));
+    }
+}
+
+#[test]
+// ruling: 2a2c7d76
+fn the_controller_sees_what_they_draw_while_the_spell_resolves_and_nothing_after() {
+    let mut g = command(&[], &["Island"], &[], &["Ancestral Recall"], 0, [0; 6]);
+    order(&mut g, "Ancestral Recall");
+    run_order(&mut g, &[player(1)]);
+    resolve(&mut g, &[]);
+    assert_eq!(g.player(1).hand.len(), 3);
+    assert!(g.player(1).hand.iter().all(|&c| g.knows(0, c)), "{}", log(&g));
+    to_turn_of(&mut g, 1);
+    pass_to(&mut g, |g| g.turn().step == Step::Main1);
+    assert_eq!(g.player(1).hand.iter().filter(|&&c| g.knows(0, c)).count(), 3, "the card drawn later is theirs alone");
+}
+
+#[test]
+fn mana_in_the_pool_pays_and_no_land_is_tapped_for_nothing() {
+    // Their own Dark Ritual's mana may be spent; nothing forces it to be.
+    let mut g = command(&[], &["Mountain", "Forest"], &[], &["Lightning Bolt"], 0, [0, 0, 0, 1, 0, 0]);
+    order(&mut g, "Lightning Bolt");
+    g.choose(player(0));
+    // The pool's red pays, or the Mountain's does and theirs goes on floating
+    // (no land's mana is left unspent: not the Forest's).
+    assert_eq!(g.kind(), Some(DecisionKind::CastMana));
+    let (m, f) = (bf(&g, 1, "Mountain"), bf(&g, 1, "Forest"));
+    assert!(g.has_option(Choice::Pass) && g.has_option(Choice::Card(m)) && !g.has_option(Choice::Card(f)), "{}", opts(&g));
+    let mut h = g.clone();
+    h.choose(Choice::Card(m));
+    run_order(&mut h, &[]);
+    assert_eq!((h.player(1).pool.amt, tap1(&h, "Mountain")), ([0, 0, 0, 1, 0, 0], true));
+    g.choose(Choice::Pass);
+    assert_eq!((g.player(1).pool.total(), tap1(&g, "Mountain")), (0, false));
+}
+
+#[test]
+fn each_lands_own_mana_is_spent_and_a_triggered_abilitys_may_float() {
+    // Wild Growth on the Island: {U}, and {G} from the Aura.
+    let build = |hand1: &[&str], lands: &[&str]| {
+        let mut g = scen().battlefield(0, &["Grizzly Bears"]).battlefield(1, lands).attached(1, "Wild Growth", 1, "Island").hand(0, &["Word of Command"]).hand(1, hand1).pool(0, RICH, 0).start();
+        cast(&mut g, 0, "Word of Command", &[player(1)]);
+        while at_priority(&g) {
+            g.pass();
+        }
+        g
+    };
+    // {G}: the Island's blue would not be spent, so the card can't be played.
+    let mut g = build(&["Giant Growth"], &["Island"]);
+    order(&mut g, "Giant Growth");
+    assert!(at_priority(&g) && g.player(1).hand.len() == 1, "{}\n{}", opts(&g), log(&g));
+    // {U}: it can, and the green floats.
+    let mut g = build(&["Ancestral Recall"], &["Island"]);
+    order(&mut g, "Ancestral Recall");
+    run_order(&mut g, &[player(1)]);
+    assert_eq!(g.player(1).pool.amt, [0, 0, 0, 0, 1, 0], "{}", log(&g));
+    // {1}{G}: both are spent.
+    let mut g = build(&["Grizzly Bears"], &["Island"]);
+    order(&mut g, "Grizzly Bears");
+    run_order(&mut g, &[]);
+    assert_eq!(g.player(1).pool.total(), 0);
+    // {X}{G}... X is at least 1 (the blue), at most 1.
+    let mut g = build(&["Hurricane"], &["Island"]);
+    order(&mut g, "Hurricane");
+    run_order(&mut g, &[]);
+    assert_eq!(g.stack().last().unwrap_or_else(|| panic!("not cast\n{}", log(&g))).x, 1, "{}", log(&g));
+}
+
+#[test]
+fn under_mana_flare_one_land_pays_two_and_its_second_mana_may_float() {
+    let mut g = command(&["Mana Flare"], &["Forest", "Mountain"], &[], &["Grizzly Bears", "Lightning Bolt"], 0, [0; 6]);
+    let mut h = g.clone();
+    order(&mut h, "Lightning Bolt");
+    run_order(&mut h, &[player(0)]);
+    assert_eq!(h.player(1).pool.amt, [0, 0, 0, 1, 0, 0], "{}", log(&h));
+    order(&mut g, "Grizzly Bears");
+    assert_eq!(g.kind(), Some(DecisionKind::CastMana));
+    let (f, m) = (bf(&g, 1, "Forest"), bf(&g, 1, "Mountain"));
+    g.choose(Choice::Card(f));
+    // {G}{G} covers it; the Mountain too may be tapped, a red of it spent.
+    let mut h = g.clone();
+    assert!(g.has_option(Choice::Pass) && g.has_option(Choice::Card(m)), "{}", opts(&g));
+    g.choose(Choice::Pass);
+    run_order(&mut g, &[]);
+    assert_eq!(g.player(1).pool.total(), 0);
+    h.choose(Choice::Card(m));
+    run_order(&mut h, &[]);
+    assert_eq!(h.player(1).pool.amt, [0, 0, 0, 1, 1, 0], "{}", log(&h));
+}
+
+#[test]
+fn x_is_the_controllers_choice_and_no_more_than_the_lands_pay() {
+    let mut g = command(&[], &["Mountain", "Mountain", "Forest", "Sol Ring"], &[], &["Fireball"], 0, [0; 6]);
+    order(&mut g, "Fireball");
+    assert!(decides_for_them(&g));
+    let n = |k: u8| Choice::Number(k);
+    assert!(g.has_option(n(0)) && g.has_option(n(2)) && !g.has_option(n(3)), "Sol Ring is no land: {}", opts(&g));
+    g.choose(n(1));
+    run_order(&mut g, &[player(1)]);
+    resolve(&mut g, &[]);
+    assert_eq!(life(&g)[1], 19);
+}
+
+#[test]
+fn an_additional_cost_is_paid_with_the_players_permanents() {
+    // CR 724.5a. Sacrifice: "As an additional cost ..., sacrifice a creature."
+    let mut g = command(&["Serra Angel"], &["Swamp", "Grizzly Bears", "Air Elemental"], &[], &["Sacrifice"], 0, [0; 6]);
+    order(&mut g, "Sacrifice");
+    let angel = bf(&g, 1, "Air Elemental");
+    run_order(&mut g, &[Choice::Card(angel)]);
+    assert!(on_bf(&g, 1, "Air Elemental") == 0 && on_bf(&g, 1, "Grizzly Bears") == 1 && on_bf(&g, 0, "Serra Angel") == 1, "{}", log(&g));
+}
+
+#[test]
+fn a_commanded_copy_creature_chooses_as_the_controller_likes() {
+    // "You control the player while that spell is resolving": Clone's choice as
+    // it enters.
+    let mut g = command(&["Serra Angel"], &["Island", "Island", "Island", "Island", "Grizzly Bears"], &[], &["Clone"], 0, [0; 6]);
+    order(&mut g, "Clone");
+    run_order(&mut g, &[]);
+    g.pass();
+    g.pass();
+    assert!(decides_for_them(&g), "{}\n{}", opts(&g), log(&g));
+    let bears = bf(&g, 1, "Grizzly Bears");
+    g.choose(Choice::Card(bears));
+    assert!(at_priority(&g) && g.decider_of(1) == 1, "{}", opts(&g));
+    assert_eq!(g.battlefield().iter().filter(|&&c| g.name(c) == "Grizzly Bears" && g.obj(c).controller == 1).count(), 2);
+}
+
+#[test]
+fn a_copy_of_the_commanded_spell_is_not_controlled() {
+    let mut g = command(&[], &["Mountain", "Mountain", "Mountain"], &[], &["Lightning Bolt", "Fork"], 0, [0; 6]);
+    order(&mut g, "Lightning Bolt");
+    run_order(&mut g, &[player(1)]);
+    g.pass();
+    let bolt = on_stack(&g, "Lightning Bolt");
+    let t = g.tgt(bolt);
+    cast(&mut g, 1, "Fork", &[t]);
+    g.pass();
+    g.pass();
+    // Fork's own resolution: its controller decides.
+    assert_eq!(g.decider_of(1), 1);
+}
+
+#[test]
+fn a_commanded_word_of_command_makes_each_control_the_other() {
+    let mut g = command(&[], &["Swamp", "Swamp"], &["Lightning Bolt"], &["Word of Command"], 0, [0; 6]);
+    order(&mut g, "Word of Command");
+    run_order(&mut g, &[player(0)]);
+    g.pass();
+    g.pass();
+    // Their Word of Command resolves: P0 chooses from P0's own hand for them.
+    assert!(decides_for_them(&g), "{}\n{}", opts(&g), log(&g));
+    let bolt = hand_card(&g, 0, "Lightning Bolt");
+    g.choose(Choice::Card(bolt));
+    // Each controls the other now: each makes their own decisions (the
+    // reading of ENGINE.md 290.6).
+    assert_eq!((g.controlled_by(0), g.controlled_by(1)), (Some(1), Some(0)));
+    assert_eq!((g.decider_of(0), g.decider_of(1)), (0, 1));
+}
+
+#[test]
+fn channel_pays_life_for_mana_meanwhile() {
+    // "Any time you could activate a mana ability, you may pay 1 life": no
+    // mana ability, so the restriction doesn't reach it (a reading).
+    let mut g = scen().at(Step::Main1, 1).battlefield(1, &["Forest", "Forest", "Island"]).hand(0, &["Word of Command"]).hand(1, &["Channel", "Juggernaut"]).pool(0, RICH, 0).start();
+    cast(&mut g, 1, "Channel", &[]);
+    resolve(&mut g, &[]);
+    g.pass();
+    cast(&mut g, 0, "Word of Command", &[player(1)]);
+    while at_priority(&g) {
+        g.pass();
+    }
+    order(&mut g, "Juggernaut");
+    run_order(&mut g, &[]);
+    assert!(g.stack().len() == 1, "{}", log(&g));
+    assert!((16..=17).contains(&life(&g)[1]), "{}", log(&g));
 }

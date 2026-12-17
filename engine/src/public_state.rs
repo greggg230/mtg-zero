@@ -209,6 +209,7 @@ pub fn fields() -> Vec<Field> {
         w3: Derived "EoE workstream W3's state: its fields are classified under W3State",
         w6: Derived "EoE workstream W6's state: its fields are classified under W6State",
         ac: Derived "Limited Edition Alpha lane C's state: its fields are classified under AcState",
+        af: Derived "Limited Edition Alpha lane F's state: its fields are classified under AfState",
         known_pools: Derived "with hidden decks, the pool names each player knows of the other's: set by the match, fixed for the game",
         log: Derived "the human-readable log (tests and the viewer)",
         peeks: Hidden "which entries of a player's library cloud name a card its owner never saw (ENGINE.md 192): the viewer's own knowledge, redrawn in the owner's worlds",
@@ -252,6 +253,13 @@ pub fn fields() -> Vec<Field> {
             combat_damage_point: Derived "the first combat damage step of the turn is past (CR 506.7d-e): the history's phase markers and combat events, and the step (ENGINE.md 290.3)",
             life_for_mana: Derived "an effect until end of turn lets the player pay 1 life for {C}: the history's spell that resolved this turn (layout v9, ENGINE.md 290.3)",
             no_regen: Derived "the objects an effect of this turn says can't be regenerated: the history's spell that did it and its targets (ENGINE.md 290.3)",
+        });
+    }
+    {
+        use crate::command::AfState;
+        classify!(v, AfState {
+            controls: Public "who controls a player while a stack item resolves (CR 724.2; ENGINE.md 290.6)",
+            play: Public "a player plays a card chosen for them: which of their pool's mana must be spent on it (ENGINE.md 290.6)",
         });
     }
     classify!(v, Player {
@@ -1192,11 +1200,12 @@ pub fn perturbations() -> Vec<Perturbation> {
             let ss = slots(&a.g);
             let db = a.g.db;
             let legendary = crate::db::supertypes::LEGENDARY;
+            let newest = newest_copies(&a.g);
             let fx = a
                 .g
                 .copies
                 .iter_mut()
-                .find(|x| ss.contains(&x.obj.idx) && (x.vals.exc.supers | db.def(x.vals.def).supertypes) & legendary == 0)?;
+                .find(|x| ss.contains(&x.obj.idx) && newest.contains(&(x.obj.idx, x.ts)) && (x.vals.exc.supers | db.def(x.vals.def).supertypes) & legendary == 0)?;
             fx.vals.exc.supers |= legendary;
             Some(db.def(fx.vals.def).name.clone())
         }),
@@ -1287,10 +1296,40 @@ pub fn perturbations() -> Vec<Perturbation> {
         }),
         // Limited Edition Alpha, lane F (ENGINE.md 290.6).
         p!(rare "a counter was put on a land with a permanent", "Game.marks", |a, _r| {
+            if !a.g.db.ab.counter_put_with {
+                return None;
+            }
             let ss = slots(&a.g);
             let (&c, &other) = (ss.first()?, ss.get(1)?);
             let o = a.g.obj_ref(other);
             mark(&mut a.g, c, crate::game::Mark::CounterPutWith(o))
+        }),
+        // (Who decides: the rows of the other player's decision are the
+        // controller's, `Game::decider_of`.)
+        p!("a player is controlled while something resolves", "AfState.controls", |a, r| {
+            let item = a.g.stack.last().filter(|_| a.g.db.ab.commands)?.id;
+            let of = player(r);
+            a.g.af.controls.push(crate::command::Control { of, by: opp(of), item });
+            a.g.sync_controller_view();
+            Some(format!("P{of}"))
+        }),
+        p!("more of a commanded player's mana must be spent", "AfState.play", |a, r| {
+            let t = (a.g.db.ab.commands && a.g.af.play.is_some()).then(|| r.below(6) as usize)?;
+            let x = a.g.af.play.as_mut()?;
+            if a.g.players[x.p as usize].pool.amt[t] <= x.owed[t] {
+                return None;
+            }
+            x.owed[t] += 1;
+            Some(format!("one mana of type {t}"))
+        }),
+        p!(rare "a spell was cast by a controlled player", "Game.facts", |a, _r| {
+            let (_, c) = *stack_spells(&a.g).first().filter(|_| a.g.db.ab.commands)?;
+            let (k, r) = (crate::alpha_b::FactKind::Commanded, a.g.obj_ref(c));
+            if a.g.fact_holds(k, r, None) {
+                return None;
+            }
+            a.g.note_fact(k, r, None);
+            Some(a.g.name(c).to_string())
         }),
         p!("a word of a permanent's text is replaced by another", "Game.effects", |a, r| {
             if !a.g.db.texts_any() {
@@ -1309,7 +1348,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             effect_until(&mut a.g, c, Mod::LandType(t), Until::WhileCounter(k), 0)
         }),
         p!("a delayed trigger waits for each of its controller's upkeeps", "Game.delayed", |a, r| {
-            let c = pick(&slots(&a.g), r)?;
+            let c = pick(&slots(&a.g), r).filter(|_| a.g.db.ab.counter_put_with)?;
             let d = crate::game::Delayed {
                 when: crate::db::DelayedWhen::EachOfYourUpkeeps,
                 controller: a.g.objs[c.i()].controller,
@@ -1325,19 +1364,33 @@ pub fn perturbations() -> Vec<Perturbation> {
         p!(rare "a copy effect's exception gave it a triggered ability", "Game.copies", |a, _r| {
             a.g.db.exc_trigger?;
             let ss = slots(&a.g);
-            let fx = a.g.copies.iter_mut().find(|x| ss.contains(&x.obj.idx))?;
+            let newest = newest_copies(&a.g);
+            let fx = a.g.copies.iter_mut().find(|x| ss.contains(&x.obj.idx) && newest.contains(&(x.obj.idx, x.ts)))?;
             fx.vals.exc.trigs += 1;
             Some(format!("{} of them", fx.vals.exc.trigs))
         }),
         p!(rare "a copy effect doesn't copy the color", "Game.copies", |a, _r| {
             a.g.db.exc_trigger?;
             let ss = slots(&a.g);
-            let fx = a.g.copies.iter_mut().find(|x| ss.contains(&x.obj.idx))?;
-            fx.keeps_color = !fx.keeps_color;
-            Some(format!("{}", fx.keeps_color))
+            let newest = newest_copies(&a.g);
+            // (One whose colour that changes: a copy of a card of its own colour looks the same.)
+            (0..a.g.copies.len()).find_map(|k| {
+                let x = &a.g.copies[k];
+                let c = x.obj.idx;
+                if !ss.contains(&c) || !newest.contains(&(c, x.ts)) {
+                    return None;
+                }
+                let before = a.g.colors_of(c);
+                a.g.copies[k].keeps_color = !a.g.copies[k].keeps_color;
+                if a.g.colors_of(c) == before {
+                    a.g.copies[k].keeps_color = !a.g.copies[k].keeps_color;
+                    return None;
+                }
+                Some(format!("{}", a.g.copies[k].keeps_color))
+            })
         }),
         p!(rare "a spell becomes another color", "Game.effects", |a, _r| {
-            let (_, c) = *stack_spells(&a.g).first()?;
+            let (_, c) = *stack_spells(&a.g).first().filter(|_| a.g.db.ab.colors_spells)?;
             let m = 1 << (0..5).find(|k| a.g.colors_of(c) != 1 << k)?;
             effect_until(&mut a.g, c, Mod::Colors(m), Until::Forever, 0)
         }),
@@ -2726,6 +2779,12 @@ pub const V6_FIXED: [&str; 26] = [
     "a player's next spell this turn can't be countered",
 ];
 
+/// Each object's newest copy effect, the one that counts (CR 613.7): its card and timestamp.
+fn newest_copies(g: &Game) -> Vec<(CardIdx, u32)> {
+    let last = |c: CardIdx| g.copies.iter().filter(|y| y.obj.idx == c).map(|y| y.ts).max();
+    g.copies.iter().filter(|x| last(x.obj.idx) == Some(x.ts)).map(|x| (x.obj.idx, x.ts)).collect()
+}
+
 /// The perturbations layout v7 encodes (ENGINE.md 124.2: its block of
 /// globals, the pool's mana of a chosen creature type by colour and type,
 /// exact for any number of types). Its tests read them back and check that
@@ -3249,6 +3308,15 @@ pub fn known_gaps() -> Vec<KnownGap> {
                 "the controlled player learns a hand card of its controller",
             ],
         },
+        // (The same gap by one change: a position whose viewer controls the other player while a Word of Command
+        // resolves, ENGINE.md 290.6. Layouts v8 and v9 tell it there by the hand cards' own tokens.)
+        KnownGap {
+            name: "a framed row of layout v7 (CR 724: a Word of Command is resolving) lacks which of the viewer's own hand cards the controlled player knows",
+            decision: "encoding-options.md 2.9 (2026-11-13); no game of the Alpha table runs on layout v7",
+            layouts: V7,
+            alone: vec!["the other player learns a hand card"],
+            alike: vec![],
+        },
         KnownGap {
             name: "layouts v7 (mtg_v7), v8 (mtg_v8) and the EoE layout 6 (mtg_eoe_v6) lack the game history",
             decision: "the user's decision of 2026-12-11 (ENGINE.md 286): the history is layout v9's (the game mtg) and the EoE layout 7's (mtg_eoe); a run on an older layout keeps it until it is forked",
@@ -3693,7 +3761,7 @@ pub fn v8_perturbation_names() -> Vec<&'static str> {
 /// Perturbations added after the pairwise pass's partner draws were fixed (ENGINE.md 270.1): each draws its
 /// partner from a stream of its own, and no other perturbation draws one of them, so every other pair is the
 /// one it was before they joined (`tests/az.rs::public_states_encode_apart`, as layout v8's do).
-pub const OWN_STREAM_PERTURBATIONS: [&str; 13] = [
+pub const OWN_STREAM_PERTURBATIONS: [&str; 23] = [
     "combat damage to and by a creature is prevented this turn",
     // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
     "a draw instruction in progress has one more draw left",
@@ -3710,6 +3778,17 @@ pub const OWN_STREAM_PERTURBATIONS: [&str; 13] = [
     "one more creature died this turn",
     "an effect sets a land's basic land type",
     "an effect lasts until end of combat",
+    // (ENGINE.md 290.6: Alpha's lane F.)
+    "a counter was put on a land with a permanent",
+    "a player is controlled while something resolves",
+    "more of a commanded player's mana must be spent",
+    "a spell was cast by a controlled player",
+    "a word of a permanent's text is replaced by another",
+    "a land has a basic land type while it has a counter",
+    "a delayed trigger waits for each of its controller's upkeeps",
+    "a copy effect's exception gave it a triggered ability",
+    "a copy effect doesn't copy the color",
+    "a spell becomes another color",
 ];
 
 /// (`v8_fixed`'s doc above.)
@@ -3742,9 +3821,9 @@ mod tests {
         assert!(!c(V6, &[red], &[red]), "the same perturbations: no difference to cover");
         assert!(c(V6, &[], &["a permanent was harnessed"]) && !c(V7, &[], &["a permanent was harnessed"]), "a v7 fact: a v6 gap only");
         // (the current layout's - `V8`, layout v9 since ENGINE.md 286 - one known gap: the framed row's, found
-        // 2026-11-13, a decision of its own; layout v7's: that one, v8's facts and the history, ENGINE.md 236, 286)
+        // 2026-11-13, a decision of its own; layout v7's: that one, twice since 290.6, v8's facts and the history, ENGINE.md 236, 286)
         assert!(k.iter().filter(|g| g.layouts & V8 != 0).count() == 1, "layout v9's known gaps");
-        assert!(k.iter().filter(|g| g.layouts & V7 != 0).count() == 3, "layout v7's known gaps");
+        assert!(k.iter().filter(|g| g.layouts & V7 != 0).count() == 4, "layout v7's known gaps");
         assert!(c(V7, &[], &["a payment's Phyrexian life is two higher"]) && !c(V8, &[], &["a payment's Phyrexian life is two higher"]), "a v8 fact: a v7 gap only");
         let more = "the history has an entry more (the last one again)";
         assert!(c(V7, &[], &[more]) && c(V6, &[], &[more]) && !c(V8, &[], &[more]), "the history: a gap of the layouts before it only");

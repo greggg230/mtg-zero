@@ -36,6 +36,10 @@ pub enum AF {
     /// was put onto with the source, that none has been removed from with it
     /// and that has one, and removes all of them (as it resolves, CR 608.2d).
     RemoveCountersPutWithThis { counter: Counter },
+    /// The source's controller chooses a card from the hand of target `tgt`, a
+    /// player, controls that player until the source finishes resolving (CR
+    /// 724.2), and the player plays the card if able (`command.rs`).
+    CommandPlay { tgt: u8 },
 }
 
 impl AF {
@@ -46,6 +50,7 @@ impl AF {
             | AF::ChangeText { .. }
             | AF::BecomeCopyKeepingColor { .. }
             | AF::PutCounterFromThis { .. }
+            | AF::CommandPlay { .. }
             | AF::RemoveCountersPutWithThis { .. } => false,
         }
     }
@@ -57,6 +62,7 @@ impl AF {
             | AF::ChangeText { .. }
             | AF::BecomeCopyKeepingColor { .. }
             | AF::PutCounterFromThis { .. }
+            | AF::CommandPlay { .. }
             | AF::RemoveCountersPutWithThis { .. } => None,
         }
     }
@@ -77,6 +83,10 @@ impl Game {
 
     pub(crate) fn exec_alpha_f(&mut self, f: &mut Frame, op: &AF) -> Flow {
         match op {
+            AF::CommandPlay { tgt } => match self.targets_of(f, *tgt).first() {
+                Some(&Target::Player(owner)) => self.command_play(f, owner),
+                _ => Flow::Next,
+            },
             AF::BecomesColor { tgt, colors } => {
                 for c in self.spells_and_permanents(f, *tgt) {
                     let r = self.obj_ref(c);

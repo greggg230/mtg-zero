@@ -723,7 +723,7 @@ impl Game {
     pub(crate) fn learn(&mut self, q: PlayerId, c: CardIdx) {
         // (A look of a controlled player is its controller's too, CR 722.3:
         // also a look at a card it knew already; ENGINE.md 100.5.)
-        if self.turn_controller.is_some() {
+        if self.any_control() {
             self.controller_sees(q, c);
         }
         let o = &self.objs[c.i()];

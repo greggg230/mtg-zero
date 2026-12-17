@@ -85,6 +85,12 @@ pub struct AbDb {
     pub animates: bool,
     /// An effect lasts until end of combat (CR 511.3).
     pub this_combat: bool,
+    /// An effect controls a player while they play a card (`command.rs`).
+    pub commands: bool,
+    /// An effect makes a spell another colour (`AF::BecomesColor`).
+    pub colors_spells: bool,
+    /// `Mark::CounterPutWith` is written (`AF::PutCounterFromThis`).
+    pub counter_put_with: bool,
 }
 
 impl AbDb {
@@ -96,6 +102,7 @@ impl AbDb {
             FactKind::Fought => self.fought,
             FactKind::AlsoBlocks => self.also_blocks,
             FactKind::CreaturesDied => self.died,
+            FactKind::Commanded => self.commands,
         }
     }
 
@@ -129,6 +136,13 @@ impl AbDb {
                     .any(|ab| ab.program.iter().any(|o| matches!(o, crate::program::Op::Ext(crate::program::Ext::AlphaB(x)) if p(x))))
             })
         };
+        let lane_f = |p: &dyn Fn(&crate::alpha_f::AF) -> bool| {
+            defs.iter().any(|d| {
+                crate::lower::graveyard_order::programs(d)
+                    .iter()
+                    .any(|ab| ab.program.iter().any(|o| matches!(o, crate::program::Op::Ext(crate::program::Ext::AlphaF(x)) if p(x))))
+            })
+        };
         let pred = |p: &dyn Fn(&crate::db::TrigPred) -> bool| defs.iter().any(|d| d.triggers.iter().any(|t| pred_has(&t.pred, p)));
         AbDb {
             damage_by: pred(&|p| matches!(p, crate::db::TrigPred::DealtDamageBySource)),
@@ -142,6 +156,9 @@ impl AbDb {
             layer4,
             animates: layer4 || this_combat,
             this_combat,
+            commands: crate::command::commander(defs).is_some(),
+            colors_spells: lane_f(&|x| matches!(x, crate::alpha_f::AF::BecomesColor { .. })),
+            counter_put_with: lane_f(&|x| matches!(x, crate::alpha_f::AF::PutCounterFromThis { .. })),
             look_back: layer4 || pred(&|p| matches!(p, crate::db::TrigPred::DealtDamageBySource)) || op(&|x| matches!(x, AB::CountersPerCreatureDied { .. })),
         }
     }
@@ -213,11 +230,14 @@ pub enum FactKind {
     AlsoBlocks,
     /// `n` creatures died this turn (CR 700.4).
     CreaturesDied,
+    /// Spell `a` was cast by a player an opponent controlled, who controls that
+    /// player while it resolves too (CR 724.2; `command.rs`, ENGINE.md 290.6).
+    Commanded,
 }
 
 impl FactKind {
-    pub const ALL: [FactKind; 5] =
-        [FactKind::DealtDamage, FactKind::Activated, FactKind::Fought, FactKind::AlsoBlocks, FactKind::CreaturesDied];
+    pub const ALL: [FactKind; 6] =
+        [FactKind::DealtDamage, FactKind::Activated, FactKind::Fought, FactKind::AlsoBlocks, FactKind::CreaturesDied, FactKind::Commanded];
 
     /// Its name in a described position (`az/build.rs`).
     pub fn name(self) -> &'static str {
@@ -227,6 +247,7 @@ impl FactKind {
             FactKind::Fought => "fought",
             FactKind::AlsoBlocks => "also_blocks",
             FactKind::CreaturesDied => "creatures_died",
+            FactKind::Commanded => "commanded",
         }
     }
 

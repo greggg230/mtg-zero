@@ -1053,6 +1053,10 @@ impl Game {
             .collect();
         v.sort_unstable();
         v.dedup();
+        if self.commanded(p) {
+            let pays = self.commanded_x(pos);
+            v.retain(|x| pays.contains(x));
+        }
         let mut g = self.clone();
         v.retain(|&x| {
             g.stack[pos].x = x as u32;

@@ -352,6 +352,7 @@ impl Named<'_> {
             | Task::CastDone { .. }
             | Task::Resolve
             | Task::FinishResolve { .. }
+            | Task::ControlEnds { .. }
             | Task::ActPay { .. }
             | Task::CastOption { .. }
             | Task::CastAlt { .. }
@@ -692,6 +693,8 @@ impl Game {
             w3,
             w6,
             ac,
+            // (Players and stack items.)
+            af: _,
             known_pools: _,
             log: _,
             peeks: _,

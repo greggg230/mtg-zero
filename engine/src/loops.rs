@@ -348,7 +348,7 @@ impl Game {
     /// asking and the one recorded at the answer agree.
     pub(crate) fn loop_hash(&self, p: PlayerId, frame: Option<&Frame>) -> u64 {
         let viewer = self.decider_of(p);
-        if self.seen & crate::game::SEEN_TOP != 0 || self.turn_controller.is_some() {
+        if self.seen & crate::game::SEEN_TOP != 0 || self.any_control() {
             let mut g = self.clone();
             if g.seen & crate::game::SEEN_TOP != 0 && g.outcome.is_none() {
                 let _ = g.look_tops();
@@ -392,7 +392,7 @@ impl Game {
     }
 
     /// A stack item by its position (99: none).
-    fn stack_pos(&self, id: u32) -> u64 {
+    pub(crate) fn stack_pos(&self, id: u32) -> u64 {
         self.stack.iter().position(|x| x.id == id).map_or(99, |i| i as u64)
     }
 
