@@ -52168,7 +52168,7 @@ as it was; the other pools' games are the same.
 
 Results, on 40ba63cd: gate.py suite passed (3,573 engine tests; 2,000 games each of four pools), gate.py engine passed (every
 digest as recorded, cube b6021c57c36dc795; farm compatibility; one live-run test fenced; the encoding-free digest
-2ee3f2b7d92bbbd7 recorded, not compared). Alpha fuzz: 2,000 games clean with every card used, and 300 each with `--belief 2`,
-`--chance 10` and `--hidden`.
+2ee3f2b7d92bbbd7 recorded, not compared). Alpha fuzz: 2,000 games clean with every card used, and 300 each with `--belief 2`
+and `--hidden`; `--chance 10` FAILED (seeds 5000-5299: one shard panicked, one ran out of time), open.
 
 Tests: `tests/cards_alpha_x.rs`.
