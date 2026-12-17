@@ -373,6 +373,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::DelverSb(e) => delver_sb(e),
         E::LandsC(e) => lands_c(e),
         E::AlphaA(e) => alpha_a(e),
+        E::AlphaC(e) => alpha_c(e),
     }
 }
 
@@ -561,6 +562,36 @@ fn alpha_a(x: &crate::alpha_a::AA) -> Option<&Filter> {
         E::EventObjControllerMayAttachSource { .. } => None,
         E::PayAnyAmountPreventDamage { .. } => None,
         E::MayRemoveCounter { .. } => None,
+    }
+}
+
+/// Limited Edition Alpha, lane C (ENGINE.md 290.3): none reads a graveyard's cards by position.
+fn alpha_c(x: &crate::alpha_c::AC) -> Option<&Filter> {
+    use crate::alpha_c::AC as E;
+    match x {
+        E::RememberEventPlayersHandMinus(_)
+        | E::LookTopOf { .. }
+        | E::RememberEventPlayersPermanents(_)
+        | E::DamageEventPlayerTurnLands
+        | E::DamageEventObjController { .. }
+        | E::DamageEachAndPlayers { .. }
+        | E::DamageTargetAndYou { .. }
+        | E::DamageNoRegenerationExileIfDies { .. }
+        | E::RememberDamageTaken
+        | E::TapAllOf { .. }
+        | E::LoseUnspentMana { .. }
+        | E::AddManaOf { .. }
+        | E::DestroyTargets { .. }
+        | E::RememberPutIntoGraveyard
+        | E::GetsPlusItsPower { .. }
+        | E::LifeForColorless
+        | E::DamageDividedEvenly { .. }
+        | E::DamageGainLifeCapped { .. }
+        | E::OfferPayX { .. }
+        | E::CounterTapLandsLoseMana { .. }
+        | E::ActivateManaOfEachLand { .. }
+        | E::AddManaLost { .. }
+        | E::DestroyEventObjIfAttacked => None,
     }
 }
 

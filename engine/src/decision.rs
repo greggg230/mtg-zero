@@ -1357,6 +1357,27 @@ impl Game {
         }
     }
 
+    /// Ask `player` for one of the amounts `values` (sorted, at least one):
+    /// the decision [`ask_amount`](Self::ask_amount) asks for 0 to the
+    /// largest, with only the options that lead to one of them (a digit only
+    /// where one has it; ENGINE.md 290.3). Decoded the same way, with 0 and
+    /// the largest.
+    pub(crate) fn ask_amount_among(&mut self, task: Task, step: NumberStep, player: PlayerId, kind: DecisionKind, values: &[u64]) {
+        let hi = *values.last().expect("an amount to choose");
+        self.ask_amount(task, step, player, kind, 0, hi);
+        let step = step.normalized(0, hi);
+        if let Some(d) = &mut self.pending {
+            d.options.retain(|o| match o.choice {
+                Choice::Number(k) if hi <= 31 => values.contains(&(k as u64)),
+                Choice::Number(k) => match step.answer(0, hi, k) {
+                    NumberAnswer::Value(v) => values.contains(&v),
+                    NumberAnswer::Next(s) => values.iter().any(|&v| v >= 31 && NumberStep::above(v - 31, s.left) == s.prefix),
+                },
+                _ => true,
+            });
+        }
+    }
+
     /// Human-readable description of an option (tests, logs).
     pub fn describe_choice(&self, c: Choice) -> String {
         match c {

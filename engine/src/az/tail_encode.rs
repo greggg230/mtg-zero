@@ -1118,7 +1118,7 @@ pub(crate) fn agenda_picks(g: &Game, me: PlayerId) -> Picks {
                 let p = g.stack.iter().find(|s| s.id == *id).map_or(g.pending.as_ref().unwrap().player, |s| s.controller);
                 (picked, &[], Box::new(move |_| p))
             }
-            Task::OrderTimestamps { picked, .. } => {
+            Task::OrderTimestamps { picked, .. } | Task::ChooseUntaps { picked } => {
                 let p = g.turn.active;
                 (picked, &[], Box::new(move |_| p))
             }

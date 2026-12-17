@@ -6,6 +6,8 @@
 
 #[path = "cards.rs"]
 mod cards;
+#[path = "cards_alpha_c.rs"]
+mod cards_alpha_c;
 #[path = "cards_delver_sb.rs"]
 mod cards_delver_sb;
 #[path = "cards_doomsday_a.rs"]
@@ -164,3 +166,5 @@ mod cards_sneak_show;
 mod cards_lands_b;
 #[path = "cards_alpha_a.rs"]
 mod cards_alpha_a;
+#[path = "cards_alpha_x.rs"]
+mod cards_alpha_x;

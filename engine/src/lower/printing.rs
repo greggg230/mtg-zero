@@ -1237,7 +1237,15 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     if watched != *watches_library_graveyard_exile {
         l.unsupported("CardPrinting.watches_library_graveyard_exile(without its trigger)");
     }
+    let mut mana_flare = false;
     for t in triggered_abilities {
+        // (A triggered mana ability, CR 605.1b: a fact the productions read.)
+        if super::alpha_c::adds_mana_the_land_produced(l, t) {
+            if std::mem::replace(&mut mana_flare, true) || ty & types::PERMANENT == 0 {
+                l.unsupported("Effect:AddOneManaOfTypeProduced(twice, or not a permanent)");
+            }
+            continue;
+        }
         if let Some(td) = super::eoe_a::lower_trigger_tiered(l, t, ty) {
             triggers.push(td);
         }
@@ -1284,6 +1292,11 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     // the card gives every creature ("All creatures have ..."), its
     // definition's triggers that aren't its own (`LcDef::granted_to_creatures`).
     let (mut lc, granted) = super::lands_c::printing_board_rules(l, board_rules, ty);
+    let mut ac = super::alpha_c::printing_board_rules(l, board_rules, ty);
+    if let Some(ab) = &spell {
+        ac.of_spell(ab);
+    }
+    ac.mana_flare = mana_flare;
     for t in granted {
         lc.granted_to_creatures.push(triggers.len() as u8);
         triggers.push(t);
@@ -1969,6 +1982,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         no_untap: *doesnt_untap_during_untap_step,
         lc,
         aa,
+        ac,
         enters_counters,
         trig_mask,
         protection,

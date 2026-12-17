@@ -411,7 +411,7 @@ impl Game {
                 let r = if lki {
                     // (Still the object chosen, legal as resolution began.)
                     f.targets.iter().enumerate().find_map(|(j, &(req, t))| match t {
-                        Target::Obj(r) if req == i && f.legal & (1 << j) != 0 => Some(r),
+                        Target::Obj(r) if req == i && f.legal.get(j) => Some(r),
                         _ => None,
                     })?
                 } else {

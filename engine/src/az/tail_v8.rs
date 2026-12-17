@@ -312,6 +312,10 @@ fn pay_tasks(g: &Game) -> impl Iterator<Item = &Task> {
 /// A picked or forced source's object reference: a permanent, or a hand card (its identity where
 /// the viewer knows it: `Cx::seen_def`, as a pick in progress shows a card).
 fn write_src_obj(cx: &Cx, out: &mut [f32], c: CardIdx) -> Option<crate::ids::DefId> {
+    // (Mana from no object, `pay::LIFE_FOR`: its kind says it.)
+    if c == CardIdx::NONE {
+        return None;
+    }
     let d = cx.seen_def(c);
     cx.write_obj_as(out, c, d);                    // (named by where it is: written live, ENGINE.md 235)
     d
@@ -852,6 +856,9 @@ fn h64<T: std::hash::Hash>(t: &T) -> u64 {
 /// field `payment` and `pay_options` show, objects by their public place.
 pub(crate) fn payment_view(g: &Game, viewer: PlayerId, v: &mut Vec<u64>) {
     let place = |c: CardIdx| -> u64 {
+        if c == CardIdx::NONE {
+            return u64::MAX - 9;
+        }
         // (A hand card: hidden unless the viewer knows it - its owner's place only.)
         match g.objs[c.i()].zone {
             Zone::Hand => h64(&("a hand card", g.objs[c.i()].owner, g.knows(viewer, c).then_some(g.objs[c.i()].def))),

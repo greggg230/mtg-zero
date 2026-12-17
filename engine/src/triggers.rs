@@ -692,6 +692,10 @@ impl Game {
             TrigPred::LeftTo(mask) => ev.kind == EventKind::LeavesBattlefield && self.leaving_to & mask != 0,
             // (The `CountersAdded` event carries who put the counters in a
             // game with such a trigger: EoE W6.)
+            TrigPred::ChosenPlayer => match ev.subject(Slot::Player) {
+                Subj::Player(q) => self.live(src.r) && self.objs[src.r.idx.i()].chosen_player == Some(q),
+                _ => false,
+            },
             TrigPred::CountersPutBy(you) => match ev.b {
                 Subj::Player(p) => ev.kind == EventKind::CountersAdded && (p == src.controller) == *you,
                 _ => false,

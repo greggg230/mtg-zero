@@ -73,6 +73,17 @@ impl Game {
     /// increases and reductions that apply (CR 601.2f).
     pub(crate) fn cost_with(&self, card: CardIdx, p: PlayerId, base: crate::mana::ManaCost) -> crate::mana::ManaCost {
         let mut cost = base;
+        // "Spend only <colour> mana on X" (ENGINE.md 290.3): the mana of X is
+        // in `base` as that colour's pips beyond the printed ones
+        // (`total_mana`). It is generic mana of the cost (CR 107.3a, 107.4b),
+        // so the reductions may take it, and take it first: what is left of
+        // the rest, any mana pays.
+        let def = self.def_of(card);
+        let x_pips = def.ac.x_color.map(|t| (t as usize, base.pips[t as usize].saturating_sub(def.cost.pips[t as usize])));
+        if let Some((t, x)) = x_pips {
+            cost.pips[t] -= x;
+            cost.generic = cost.generic.saturating_add(x);
+        }
         let ctx = Ctx { controller: p, source: None };
         for &c in &self.battlefield {
             for (f, n) in &self.abilities(c).spell_tax {
@@ -93,6 +104,7 @@ impl Game {
         cost.generic = cost.generic.saturating_add(self.other_spells_tax(p));
         // Then reductions (CR 601.2f: increases, then reductions; generic
         // mana only, not below zero).
+        let increased = cost.generic;
         for d in &self.def_of(card).discounts {
             let n = match d {
                 crate::db::Discount::IfTargets(f, n) => self.target_discount(card, p, f, *n) as u64,
@@ -131,6 +143,11 @@ impl Game {
             for c in self.permanents_of(p) {
                 cost.generic = cost.generic.saturating_sub(self.abilities(c).outside_hand_discount as u64);
             }
+        }
+        if let Some((t, x)) = x_pips {
+            let x = x.saturating_sub(increased - cost.generic);
+            cost.generic -= x;
+            cost.pips[t] += x;
         }
         cost
     }
@@ -320,7 +337,7 @@ impl Game {
         }
         // Activate mana abilities (CR 605.3a, 117.1d: any time the player
         // has priority; ENGINE.md 100.4.3).
-        if !self.mana_float_sources(p, &classes, sorcery_ok).is_empty() {
+        if self.life_for_mana_now(p) || !self.mana_float_sources(p, &classes, sorcery_ok).is_empty() {
             opts.push(Opt { action: act::YES, choice: Choice::Yes });
         }
         (opts, exile, gy)
@@ -423,6 +440,11 @@ impl Game {
                 g.targets_available(ab, p, Some(r))
                     && (!def.overload || alt_ok || ab.modes.as_ref().is_some_and(|m| g.targets_available(&m.list[0], p, Some(r))))
             };
+            if self.db.ac.mv_is_x && def.ac.mv_is_x {
+                // ("Target spell with mana value X": X is announced first,
+                // CR 601.2b-c; ENGINE.md 290.3.)
+                return self.x_target_castable(p, c, crate::game::CastFrom::Hand) || free && self.x_target_castable(p, c, crate::eoe_c::FREE_CAST);
+            }
             if !(if ab.has_targets() { self.as_cast(c, p, ok) } else { ok(self, self.obj_ref(c)) }) {
                 return false;
             }
@@ -439,6 +461,11 @@ impl Game {
         // "Each player can't cast more than one noncreature spell each
         // turn" (every cast's check passes here; ENGINE.md 99.4).
         if self.noncreature_spell_locked(p, card) {
+            return false;
+        }
+        // "Cast this spell only before the combat damage step" (CR 506.7;
+        // ENGINE.md 290.3).
+        if self.ac.combat_damage_point && self.def_of(card).ac.cast_before_combat_damage {
             return false;
         }
         // An additional cost that chooses (ENGINE.md 99.14): something to
@@ -917,6 +944,8 @@ impl Game {
         };
         match spell {
             None => true,
+            // (X announced before the targets: ENGINE.md 290.3.)
+            Some(_) if def.ac.mv_is_x => plain && self.x_target_castable(p, card, from) || free && self.x_target_castable(p, card, crate::eoe_c::FREE_CAST),
             Some(ab) => self.spell_targets_available(ab, p, card),
         }
     }
@@ -973,6 +1002,10 @@ impl Game {
         let Some(pos) = self.item_index(id) else { return };
         let p = self.stack[pos].controller;
         let Some((lo, hi)) = self.x_range(pos) else { return };
+        // ("Target spell with mana value X": only the values some target has,
+        // CR 601.2c; ENGINE.md 290.3.)
+        let among = self.x_target_values(pos, lo, hi);
+        let (lo, hi) = among.as_ref().map_or((lo, hi), |v| (0, v.last().copied().unwrap_or(0)));
         match self.answer.take() {
             Some(Choice::Number(k)) => match step.answer_amount(lo, hi, k) {
                 crate::decision::NumberAnswer::Next(s) => self.agenda.push(Task::ChooseX { id, step: s }),
@@ -983,7 +1016,10 @@ impl Game {
                 }
             },
             Some(other) => unreachable!("X answer {other:?}"),
-            None => self.ask_amount(Task::ChooseX { id, step }, step, p, DecisionKind::ChooseMode, lo, hi),
+            None => match among {
+                Some(v) => self.ask_amount_among(Task::ChooseX { id, step }, step, p, DecisionKind::ChooseMode, &v),
+                None => self.ask_amount(Task::ChooseX { id, step }, step, p, DecisionKind::ChooseMode, lo, hi),
+            },
         }
     }
 
@@ -991,7 +1027,7 @@ impl Game {
     /// 107.3): `None` when no X is announced (an unkicked kicker {X}). Any
     /// X a payment pays (the cost's parts are counts: ENGINE.md 100.4.8; a
     /// cost whose u8 generic part would pass 255 was not offered).
-    fn x_range(&self, pos: usize) -> Option<(u64, u64)> {
+    pub(crate) fn x_range(&self, pos: usize) -> Option<(u64, u64)> {
         let p = self.stack[pos].controller;
         if let StackKind::Ability { ability, source } = self.stack[pos].kind {
             // An activated ability's {X} (CR 602.2b): as much as can be paid,
@@ -1099,7 +1135,16 @@ impl Game {
             return 0;
         }
         let r = self.obj_ref(card);
-        match self.marks.iter().find_map(|&(o, m)| match m {
+        // ("X target <permanents>" of a spell: no more than it has targets,
+        // CR 601.2c, as an activated ability's X; ENGINE.md 290.3.)
+        let mut cap = u32::MAX as u64;
+        if let Some(ab) = &self.def_of(card).spell {
+            for tr in ab.targets.iter().filter(|t| t.max == crate::db::X_TARGETS) {
+                let ctx = Ctx { controller: item.controller, source: Some(r) };
+                cap = cap.min(self.target_candidates(tr, &ctx, &[Target::Stack(item.id)]).len() as u64);
+            }
+        }
+        let by_mv = match self.marks.iter().find_map(|&(o, m)| match m {
             crate::game::Mark::MvCap(n) if o == r => Some(n),
             _ => None,
         }) {
@@ -1108,7 +1153,8 @@ impl Game {
                 (n.saturating_sub(d.mana_value()) / d.x_pips.max(1)) as u64
             }
             None => u32::MAX as u64,
-        }
+        };
+        by_mv.min(cap)
     }
 
     /// Mana value (CR 202.3), with X on the stack (202.3e): exact (a card's
@@ -2330,7 +2376,17 @@ impl Game {
                 more = more.plus(&c.mana);
             }
         }
-        more.generic = more.generic.saturating_add(item.x as u64 * def.x_pips as u64);
+        let x = item.x as u64 * def.x_pips as u64;
+        match def.ac.x_color {
+            // ("Spend only <colour> mana on X": `cost_with`, ENGINE.md 290.3.)
+            Some(t) => more.pips[t as usize] = more.pips[t as usize].saturating_add(x),
+            None => more.generic = more.generic.saturating_add(x),
+        }
+        // "This spell costs {n} more to cast for each target beyond the first"
+        // (CR 601.2f, its targets chosen: 601.2c).
+        if def.ac.more_per_target > 0 {
+            more.generic = more.generic.saturating_add(item.targets.len().saturating_sub(1) as u64 * def.ac.more_per_target as u64);
+        }
         self.announced_cost(card, item, &more)
     }
 
@@ -2783,28 +2839,7 @@ impl Game {
             self.objs[card.i()].flashback = true;
         }
         let id = self.new_stack_id();
-        self.stack.push(StackItem {
-            id,
-            kind: StackKind::Spell { card },
-            controller: p,
-            targets: Vec::new(),
-            cost_option: 0,
-            modes: Vec::new(),
-            ev: Default::default(),
-            alt: forced_warp.map_or(0, |k| k as u8 + 1),
-            from,
-            delved: 0,
-            delve_floor: 0,
-            discarded_land: false,
-            x: 0,
-            division: Vec::new(),
-            attack_as: None,
-            noted: Vec::new(),
-            flips: 0,
-            origin,
-            times: 0,
-            spliced: Vec::new(),
-        });
+        self.stack.push(StackItem { alt: forced_warp.map_or(0, |k| k as u8 + 1), ..StackItem::announced(id, card, p, from, origin) });
         self.hist_item_pushed(id, crate::history::item_kind::SPELL);
         self.agenda.push(Task::CastDone { id });
         self.agenda.push(Task::CastPay { id });
@@ -2999,6 +3034,8 @@ impl Game {
             // "Up to X targets".
             _ if tr.max == crate::db::X_UP_TO => item.x,
             // "Up to X targets, X the times it was kicked" (its Enters note).
+            // "Any number of targets".
+            _ if tr.max == crate::db::ANY_NUMBER => u32::MAX,
             _ if tr.max == crate::db::KICKS_UP_TO => self.entered_counts(item.ev.amount, item.ev.obj).0,
             _ => tr.max as u32,
         };
@@ -3044,6 +3081,18 @@ impl Game {
                     g.stack[pos] = item.clone();
                     g.can_pay_spell(card, &item, &g.total_mana(card, &item))
                 });
+            }
+        }
+        // "This spell costs {n} more to cast for each target beyond the
+        // first": another only if its cost can still be paid (whichever it is:
+        // the number counts; ENGINE.md 290.3).
+        if let (StackKind::Spell { card }, Some(&t)) = (self.stack[pos].kind, cands.first()) {
+            if self.def_of(card).ac.more_per_target > 0 && !self.stack[pos].targets.is_empty() {
+                let mut item = self.stack[pos].clone();
+                item.targets.push((req, t));
+                if !self.can_pay_spell(card, &item, &self.total_mana(card, &item)) && !self.feed_completes_ahead(card, &item, false) {
+                    cands.clear();
+                }
             }
         }
         let mut opts: Vec<Opt> = Vec::new();
@@ -3573,6 +3622,10 @@ impl Game {
             Filter::MvAtMostX => {
                 let x = ctx.source.and_then(|s| self.stack.iter().find(|i| i.kind == StackKind::Spell { card: s.idx })).map_or(0, |i| i.x);
                 self.mana_value_of(c) <= x as u64
+            }
+            Filter::MvIsX => {
+                let x = ctx.source.and_then(|s| self.stack.iter().find(|i| i.kind == StackKind::Spell { card: s.idx })).map_or(0, |i| i.x);
+                self.mana_value_of(c) == x as u64
             }
             Filter::Harnessed => {
                 let r = self.obj_ref(c);

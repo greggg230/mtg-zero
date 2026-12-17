@@ -984,6 +984,7 @@ impl Game {
             let tap = ad.expect("the chosen permanent's ability that sacrifices it").cost.tap;
             self.note(|g| format!("P{p} activates {} sacrificing {} for mana", g.name(x), g.name(c)));
             if tap {
+                self.note_tapped_for_mana(x);
                 self.tap(x);
             }
         }

@@ -151,7 +151,7 @@ impl Game {
                     d.kind,
                     DecisionKind::PutOnTop | DecisionKind::PutOnBottom | DecisionKind::PutInGraveyard | DecisionKind::PutInHand | DecisionKind::PutOntoBattlefield
                 ) {
-                    for &c in &f.pile {
+                    for &c in f.pile.iter().chain(&f.discarding.cards) {
                         if self.hidden_obj(c) && self.knows(p, c) {
                             if self.objs[c.i()].zone == Zone::Library {
                                 library.push(c);

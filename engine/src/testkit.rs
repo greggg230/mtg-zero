@@ -372,6 +372,9 @@ impl Game {
     /// pending decision is asked again (ENGINE.md 270.2).
     pub fn move_to(&mut self, c: CardIdx, zone: Zone) {
         self.move_card(c, zone, crate::game::Pos::Top);
+        // (What the move by hand revealed is no chance outcome of the
+        // decision asked again: `refresh_pending` asserts there is none.)
+        self.keys.clear();
         self.refresh_pending();
     }
 
@@ -875,6 +878,30 @@ impl Game {
                 v.push(1 << 40);
             }
         }
+        // (Limited Edition Alpha's turn facts, ENGINE.md 290.3: only when kept.)
+        if !self.ac.is_default() {
+            let a = &self.ac;
+            v.extend([u64::MAX - 71, a.damage_taken[0] as u64, a.damage_taken[1] as u64, a.turn_untapped_lands as u64, a.combat_damage_point as u64, a.life_for_mana[0] as u64 | (a.life_for_mana[1] as u64) << 1]);
+            for &r in &a.no_regen {
+                v.push(live_place(r));
+            }
+        }
+        for tk in &self.agenda {
+            if let crate::flow::Task::ChooseUntaps { picked } = tk {
+                v.push(u64::MAX - 72);
+                v.extend(picked.iter().map(|&c| place(c)));
+            }
+            // (Cards being discarded: how many, the owner's own by card.)
+            if let crate::flow::Task::Run(f) = tk {
+                if !f.discarding.is_empty() {
+                    let of = |p: PlayerId| f.discarding.cards.iter().filter(move |&&c| self.objs[c.i()].owner == p);
+                    v.extend([u64::MAX - 73, of(0).count() as u64, of(1).count() as u64, f.discarding.done as u64]);
+                    let mut mine: Vec<u64> = of(viewer).map(|&c| self.objs[c.i()].def as u64).collect();
+                    mine.sort_unstable();
+                    v.extend(mine);
+                }
+            }
+        }
         for &c in &self.gy_exile {
             v.push(place(c));
         }
@@ -1075,6 +1102,10 @@ impl Game {
         self.marks.hash(&mut h);
         self.w3.hash(&mut h);
         self.w6.hash(&mut h);
+        // (Only when some card kept one: the digests of other games stay.)
+        if !self.ac.is_default() {
+            self.ac.hash(&mut h);
+        }
         self.face_down.hash(&mut h);
         self.face_down_ids.hash(&mut h);
         self.lki_power.hash(&mut h);
@@ -1221,6 +1252,15 @@ impl Game {
     pub fn add_effect_until_eot(&mut self, c: CardIdx, m: crate::db::Mod, controller: PlayerId) {
         let r = self.obj_ref(c);
         self.add_effect(crate::layers::Affected::Obj(r), m, crate::layers::Until::EndOfTurn, controller);
+        self.refresh_pending();
+    }
+
+    /// A regeneration shield on permanent `c` (CR 701.19a), as a resolved "regenerate" makes one; the pending
+    /// decision asked again (ENGINE.md 290.3's tests).
+    #[doc(hidden)]
+    pub fn regeneration_shield(&mut self, c: CardIdx) {
+        let r = self.obj_ref(c);
+        self.marks.push((r, crate::game::Mark::RegenShield));
         self.refresh_pending();
     }
 

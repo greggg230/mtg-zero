@@ -52,6 +52,11 @@ pub(crate) const POL_FOR: AbilitySlot = AbilitySlot::Trigger(u8::MAX - 4);
 
 /// A source's use of its card (`Class::res`): tapped, sacrificed (or
 /// exiled). Two sources of one card combine when they use different ones.
+/// "Any time you could activate a mana ability, you may pay 1 life. If you
+/// do, add {C}" (an effect until end of turn, CR 611.2; `AcState::life_for_mana`,
+/// ENGINE.md 290.3): the payment's source of that mana, of no card
+/// (`CardIdx::NONE`), used once per life.
+pub(crate) const LIFE_FOR: AbilitySlot = AbilitySlot::Trigger(u8::MAX - 5);
 pub(crate) const TAP: u8 = 1;
 pub(crate) const SAC: u8 = 2;
 
@@ -374,8 +379,11 @@ fn need_of(cost: &ManaCost, allow: crate::doomsday_b::Allow) -> (Tag, u8) {
     let pip = (0..6).find(|&t| cost.pips[t] > 0).map(|t| 1u8 << t);
     let hyb = (0..10).find(|&i| cost.hybrid[i] > 0).map(crate::mana::pair_mask);
     let generic = (cost.generic > 0).then_some(TYPES);
-    // (A mana ability's printed cost, which nothing increases: the lowering's
-    // bounds, {30} at most.)
+    // (One mana with "cost {n} more to activate", ENGINE.md 290.3: needs of two
+    // kinds, which a class doesn't keep. Loud, never a cheaper ability.)
+    assert!(pip.or(hyb).is_none() || cost.generic == 0, "a mana ability costing coloured mana and {{{}}} more", cost.generic);
+    // (A mana ability's printed cost, the lowering's bounds, {30} at most,
+    // and such increases.)
     let n = if pip.or(hyb).is_some() { 1 } else { u8::try_from(cost.generic).expect("a mana ability's printed {n}: a u8") };
     (pip.or(hyb).or(generic).map_or(0, |m| tag(m | crate::mana::NOT_MADE, crate::mana::allow_purposes(allow.bits))), n)
 }
@@ -758,10 +766,12 @@ fn one(t: usize, n: u8) -> [u8; 6] {
 /// `Game::damps`, ENGINE.md 270.3).
 pub(crate) fn productions(g: &Game, p: PlayerId, prod: &ManaProd, src: Option<CardIdx>, tap: bool) -> Vec<[u8; 6]> {
     let v = productions_raw(g, p, prod, src);
-    if g.damps(src, tap) {
-        Game::damped(v)
-    } else {
-        v
+    let v = if g.damps(src, tap) { Game::damped(v) } else { v };
+    // ("That player adds one mana of any type that land produced", a
+    // triggered mana ability: CR 605.4a, ENGINE.md 290.3.)
+    match g.flares(src, tap) {
+        0 => v,
+        n => crate::alpha_c::flared(v, n),
     }
 }
 
@@ -1317,6 +1327,9 @@ impl Game {
                     }
                 }
                 let src = Src::of(c, AbilitySlot::Activated(i as u8));
+                // ("Activated abilities of <permanents> cost {n} more to
+                // activate", mana abilities too: ENGINE.md 290.3.)
+                let tax = self.activation_tax(c);
                 // The additional mana tapping this source adds (its land
                 // subtypes; a creature's), which depends on the object.
                 let extra_of = |x: CardIdx| self.tap_bonus(x, ad.cost.tap, &bonus, &creature_bonus);
@@ -1334,6 +1347,10 @@ impl Game {
                         && (!bonuses || extra_of(cl.members[0].card) == extra)
                         // (A land tapped for two or more mana under a
                         // damping replacement makes {C}: ENGINE.md 270.3.)
+                        && (!self.db.ac.ability_tax || self.activation_tax(cl.members[0].card) == tax)
+                        // (A land's mana with what "adds one mana of any
+                        // type that land produced" adds: ENGINE.md 290.3.)
+                        && (!self.db.ac.mana_flare || self.flares(Some(cl.members[0].card), ad.cost.tap) == self.flares(Some(c), ad.cost.tap))
                         && (!self.db.lc.damp_lands || self.damps(Some(cl.members[0].card), ad.cost.tap) == self.damps(Some(c), ad.cost.tap))
                         && home.is_none_or(|(hd, hs)| {
                             let (d2, s2, _) = self.activated_home(cl.members[0].card, src.slot);
@@ -1352,7 +1369,9 @@ impl Game {
                 }
                 // ("{X}: add X mana in any combination of colors": the
                 // payment's mana may become any colours, `Class::convert`.)
-                let (need, need_n) = if ad.cost.mana.is_zero() { (0, 0) } else { need_of(&ad.cost.mana, self.ability_allow(c)) };
+                let mut k = ad.cost.mana;
+                k.generic = k.generic.saturating_add(tax);
+                let (need, need_n) = if k.is_zero() { (0, 0) } else { need_of(&self.spend_as(p, &k), self.ability_allow(c)) };
                 let yld = if ad.x {
                     Yield::Multi { prods: vec![[0; 6]], units: Some(Vec::new()) }
                 } else {
@@ -1461,6 +1480,15 @@ impl Game {
                     out.push(Class { dmg: m.damage_to_you, only: self.spend_of_source(c, m.only), ..Class::of(def, src, yld) });
                 }
             }
+        }
+        // "Any time you could activate a mana ability, you may pay 1 life. If
+        // you do, add {C}" (`LIFE_FOR`): last, {C} for each life they have
+        // (the budget keeps what the cost pays later, CR 119.4).
+        if self.life_for_mana_now(p) {
+            let life = self.players[p as usize].life as crate::num::Count;
+            let src = Src::of(CardIdx::NONE, LIFE_FOR);
+            let unit = Unit { life: 1, ..Unit::free(1u8 << crate::mana::C) };
+            out.push(Class { res: 0, reuse: life, ..Class::of(DefId::default(), src, Yield::One(unit)) });
         }
         out
     }
@@ -1614,6 +1642,18 @@ impl Game {
     }
 
     fn yield_of(&self, p: PlayerId, prod: &ManaProd, life: u8, src: Option<CardIdx>, tap: bool) -> Option<Yield> {
+        // "Whenever a player taps a land for mana, that player adds one mana
+        // of any type that land produced" (CR 605.4a; ENGINE.md 290.3): the
+        // productions with it, any of their amounts.
+        if self.flares(src, tap) > 0 {
+            assert!(life == 0, "a land's mana ability with a life cost and added mana (AcDb::check_flare)");
+            let prods = productions(self, p, prod, src, tap);
+            return match &prods[..] {
+                [] => None,
+                [v] => Some(Yield::Multi { units: Some(units_of(v).collect()), prods }),
+                _ => Some(Yield::Multi { prods, units: None }),
+            };
+        }
         // "If a land is tapped for two or more mana, it produces {C} instead"
         // (CR 106.12b; ENGINE.md 270.3): an ability of two or more mana makes
         // one {C}; one of one mana is unchanged.
@@ -2226,6 +2266,7 @@ impl Game {
                 if cost.is_zero() {
                     return true;
                 }
+                let cost = &self.spend_as(p, cost);
                 let (budget, dmg) = self.budget(p, keep, later);
                 let pay = |classes: &[Class], tapped: &[CardIdx]| {
                     // (An actor a later tap cost needs, tapped already: one
@@ -2280,7 +2321,7 @@ impl Game {
         }
         // (A life total past `i32::MAX` is the same budget: exact, above.)
         let life = self.players[p as usize].life.clamp(0, i32::MAX as i64) as i32;
-        cost.is_zero() || cands_payable(cost, &[], &[], plain, Budget { life, sac: i32::MAX })
+        cost.is_zero() || cands_payable(&self.spend_as(p, cost), &[], &[], plain, Budget { life, sac: i32::MAX })
     }
 
     /// [`can_pay`](Self::can_pay) for a payment that satisfies the spending
@@ -2591,6 +2632,11 @@ impl Game {
             }
             return;
         }
+        // "You may spend <colour> mana as though it were <colour> mana"
+        // (ENGINE.md 290.3; read once more it changes nothing).
+        if self.db.ac.spend_as {
+            pm.cost = self.spend_as(payer, &pm.cost);
+        }
         // Which permanent activates the shared source just picked (CR 602.2b:
         // which Gene Pollinator or Orcish Lumberjack taps, which Squandered
         // Resources sacrifices; docs/shortcuts.md N23): its class's actors not
@@ -2847,6 +2893,8 @@ impl Game {
                     pm.pool_page = page;
                     return ask_which(self, pm, card);
                 }
+                // 1 life for {C} (`LIFE_FOR`).
+                Choice::Number(_) => (CardIdx::NONE, (LIFE_FOR, 0)),
                 // The pool pays the rest (13.13).
                 Choice::Pass => {
                     pm.card_slots.clear();
@@ -3016,6 +3064,11 @@ impl Game {
                 // (Or a shared source of a permanent with another of its
                 // slot, of another group: ENGINE.md 100.4.7.)
                 let twin = || classes.iter().filter(|c| c.members.iter().any(|m| m.card == rep.card && m.slot == rep.slot)).count() > 1;
+                if rep.slot == LIFE_FOR {
+                    // (Pay 1 life: no permanent's, an id of its own.)
+                    opts.push(Opt { action: act::NUMBER, choice: Choice::Number(0) });
+                    continue;
+                }
                 let perm_id = by_perm(rep.slot) || (is_sac_slot(rep.slot) && (cl.slot_id >= 4 || twin()));
                 if perm_id {
                     match card_slots.iter_mut().find(|(c, _)| *c == rep.card) {
@@ -3374,7 +3427,7 @@ impl Game {
         // "That spell can't be countered" (Delighted Halfling): its mana
         // was spent on the spell (read before the sources are activated).
         if let Some(card) = pm.keep.spell {
-            let special = |s: &Src| s.slot == IMPROVISE || s.slot == TAP_FOR || s.slot == POL_FOR || is_sac_slot(s.slot);
+            let special = |s: &Src| s.slot == IMPROVISE || s.slot == LIFE_FOR || s.slot == TAP_FOR || s.slot == POL_FOR || is_sac_slot(s.slot);
             let uncounterable = pm
                 .chosen
                 .iter()
@@ -3396,11 +3449,14 @@ impl Game {
                 let why = if pm.convoke { "convoke" } else { "improvise" };
                 self.note(|g| format!("P{payer} taps {} for {why}", g.name(src.card)));
                 self.tap(src.card);
+            } else if src.slot == LIFE_FOR {
+                self.pay_life_for_mana(payer);
             } else if src.slot == POL_FOR {
                 // "{T}, Tap an untapped permanent you control": the
                 // Pollinator chosen and this permanent.
                 let actor = actor_of(&src).expect("the Pollinator chosen (PayMana::actors)");
                 self.note(|g| format!("P{payer} activates a mana ability of {}, tapping {}", g.name(actor), g.name(src.card)));
+                self.note_tapped_for_mana(actor);
                 self.tap(actor);
                 self.tap(src.card);
             } else if src.slot == TAP_FOR {
@@ -3416,6 +3472,9 @@ impl Game {
                         let r = self.obj_ref(src.card);
                         self.marks.push((r, crate::game::Mark::Exhausted(i))); // CR 702.177a
                     }
+                }
+                if self.db.ac.tapped_for_mana && self.src_ability(src.card, src.slot).cost.tap {
+                    self.note_tapped_for_mana(src.card);
                 }
                 self.activate_mana_costs(src);
             }
@@ -3474,7 +3533,7 @@ impl Game {
             if s.slot == IMPROVISE {
                 return (true, false, false, false);
             }
-            if s.slot == TAP_FOR || s.slot == POL_FOR {
+            if s.slot == TAP_FOR || s.slot == POL_FOR || s.slot == LIFE_FOR {
                 return (false, false, false, false);
             }
             if is_sac_slot(s.slot) {
@@ -3667,6 +3726,13 @@ impl Game {
         // one {C}.
         if self.damps(Some(src), tap) && a.iter().copied().max().unwrap_or(0) >= 2 && matches!(prod, ManaProd::SameTypeCounters { .. } | ManaProd::PerPermanent { .. }) {
             a = [0, 0, 0, 0, 0, 1];
+        }
+        // (The others read it from `productions`.)
+        if matches!(prod, ManaProd::SameTypeCounters { .. } | ManaProd::PerPermanent { .. }) {
+            let n = self.flares(Some(src), tap) as u64;
+            for x in a.iter_mut().filter(|x| **x > 0) {
+                *x += n;
+            }
         }
         let b = self.tap_bonus_wide(src, tap);
         (0..6).map(|t| a[t] + b[t]).max().unwrap_or(0)
@@ -4309,11 +4375,15 @@ fn cands(
                     Yield::Multi { .. } => SVec::new(),
                 };
                 let life = extra + if let Yield::One(u) = &cl.yld { u.life as i32 } else { 0 };
-                let free = life == 0 && sac == 0 && rsig == NO_POOL && cl.need == 0 && !units.is_empty();
+                let alone = sac == 0 && rsig == NO_POOL && cl.need == 0;
+                let free = life == 0 && alone && !units.is_empty();
                 for k in 0..n {
                     let k = k as u64;
                     if free {
                         out.fixed.extend(units.iter().copied());
+                    } else if let (true, Yield::One(u)) = (alone, &cl.yld) {
+                        // (One mana for life alone: the unit carries it.)
+                        out.fixed.push(Unit { mask: u.mask | restr, life: life as u8, sac: false });
                     } else if let Yield::Multi { prods, units: None } = &cl.yld {
                         let way = |p: &[u8; 6]| Way {
                             units: units_of(p).map(|u| Unit::free(chained(u.mask | made as Tag | restr, k))).collect(),

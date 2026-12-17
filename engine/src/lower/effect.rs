@@ -1020,6 +1020,7 @@ pub(crate) fn lower_effect(l: &mut Lowerer, b: &mut Builder, e: &cats::Effect) {
                 && !super::lands_a::lower_effect_lands_a(l, b, other)
                 && !super::lands_c::lower_effect_lands_c(l, b, other)
                 && !super::alpha_a::lower_effect_alpha_a(l, b, other)
+                && !super::alpha_c::lower_effect_alpha_c(l, b, other)
             {
                 l.unsupported(format!("Effect:{}", other.tag()))
             }

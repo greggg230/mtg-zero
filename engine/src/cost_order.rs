@@ -322,6 +322,7 @@ fn filter_reads(f: &Filter) -> Reads {
         | Filter::ManaValueAtLeast(_)
         | Filter::MvAtMostConverge
         | Filter::MvAtMostX
+        | Filter::MvIsX
         | Filter::MvAtMostSourceX
         | Filter::MvAtMostManaSpent
         | Filter::ManaCostIn(_)
@@ -608,7 +609,7 @@ impl Game {
     /// opponent's life gained, Phyrexian pips, life paid after the mana);
     /// with `delve`, the graveyard's cards it exiles (ENGINE.md 100.4.10).
     pub(crate) fn mana_writes(&self, pm: &crate::pay::PayMana, delve: bool) -> Writes {
-        use crate::pay::{is_sac_slot, IMPROVISE, POL_FOR, SQ_FOR, TAP_FOR};
+        use crate::pay::{is_sac_slot, IMPROVISE, LIFE_FOR, POL_FOR, SQ_FOR, TAP_FOR};
         let mut w = Writes { zones: delve, life: pm.cost.has_phyrexian() || pm.life_after > 0, ..Writes::default() };
         // (A payment of no mana: its convoke's and improvise's taps only,
         // ENGINE.md 220.1.)
@@ -622,6 +623,10 @@ impl Game {
             }
             for s in cl.members.iter() {
                 let c = s.card;
+                if s.slot == LIFE_FOR {
+                    w.life = true;
+                    continue;
+                }
                 if s.slot == IMPROVISE || s.slot == TAP_FOR || s.slot == POL_FOR {
                     w.tapped.push(c);
                 } else if is_sac_slot(s.slot) {
@@ -802,7 +807,7 @@ impl Game {
     fn cond_reads(&self, k: &Cond, s: CardIdx, w: &Writes) -> bool {
         let leave = !w.leave.is_empty();
         match k {
-            Cond::ControlAtLeast(f, _) | Cond::ControlAtMost(f, _) | Cond::OpponentsControlAtLeast(f, _) => {
+            Cond::ControlAtLeast(f, _) | Cond::ControlAtMost(f, _) | Cond::OpponentsControlAtLeast(f, _) | Cond::NoneOnBattlefield(f) => {
                 let r = filter_reads(f);
                 leave || (r.tapped && !w.tapped.is_empty()) || (r.counters && !w.counters.is_empty())
             }

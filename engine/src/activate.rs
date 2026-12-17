@@ -51,6 +51,10 @@ impl Game {
             }),
             Cond::GainedLifeThisTurn => pl.gained_life,
             Cond::ArtifactEnteredThisTurn => pl.artifact_entered,
+            Cond::NoneOnBattlefield(f) => {
+                let ctx = crate::cast::Ctx { controller: p, source };
+                !self.battlefield.iter().any(|&c| self.card_matches(f, c, &ctx))
+            }
             Cond::APlayerControlsNoCreatures => (0..2u8).any(|q| self.creatures_of(q).next().is_none()),
             Cond::GainedLifeAtLeast(n) => pl.life_gained >= *n as i64,
             Cond::OpponentHasMoreCards => self.players[crate::ids::opp(p) as usize].hand.len() > pl.hand.len(),
@@ -280,6 +284,9 @@ impl Game {
         if self.seen & crate::game::SEEN_NAMED_TAX != 0 && ad.mana().is_none() && ad.special.is_none() {
             m.generic = m.generic.saturating_add(self.named_tax(card, None));
         }
+        // "Activated abilities of <permanents> cost {n} more to activate"
+        // (ENGINE.md 290.3).
+        m.generic = m.generic.saturating_add(self.activation_tax(card));
         if m.is_zero() {
             return m;
         }
@@ -787,6 +794,12 @@ impl Game {
         // "The sacrificed permanent's mana value" (as it last existed, CR
         // 608.2h): an activated ability's item keeps it (`Amount::CostMvPlus`).
         if let (Some(&c), Some(pos)) = (sacs.first(), self.item_index(id)) {
+            if let StackKind::Spell { card } = self.stack[pos].kind {
+                // (A spell that says it: ENGINE.md 290.3.)
+                if self.def_of(card).ac.cost_mv {
+                    self.stack[pos].ev.amount = self.mana_value_of(c) as u64;
+                }
+            }
             if matches!(self.stack[pos].kind, StackKind::Ability { .. }) {
                 self.stack[pos].ev.amount = self.mana_value_of(c) as u64;
                 // (And the permanent, for its power: `Amount::CostPower`.)
@@ -1876,6 +1889,9 @@ impl Game {
             self.note(|g| format!("P{p} taps {} for a mana ability", g.name(c)));
             self.tap(c);
         }
+        if ad.cost.tap && !prods.is_empty() && (x > 0 || !matches!(prod, crate::db::ManaProd::ComboX { .. })) {
+            self.note_tapped_for_mana(src.card);
+        }
         self.activate_mana_costs(src);
         // Mana that gives haste to the creature spell it is spent on (Arena
         // of Glory: one fixed production, the lowering checks).
@@ -2281,7 +2297,10 @@ impl Game {
         let sorcery_ok = self.turn.active == p && self.turn.step.is_main() && self.stack.is_empty();
         let classes = self.mana_classes(p, None);
         let sources = self.mana_float_sources(p, &classes, sorcery_ok);
-        if sources.is_empty() {
+        // ("Any time you could activate a mana ability, you may pay 1 life. If
+        // you do, add {C}", ENGINE.md 290.3: an option of its own, `NUMBER`.)
+        let life = self.life_for_mana_now(p);
+        if sources.is_empty() && !life {
             // Only after an activation: nothing more to activate. Stopping is
             // still the player's decision, its one option `PASS`, asked - not
             // a silent return to priority: whether a source is left can read
@@ -2328,6 +2347,11 @@ impl Game {
         };
         match self.answer.take() {
             Some(Choice::Pass) => {}
+            Some(Choice::Number(_)) if card.is_none() => {
+                self.agenda.push(Task::ActivateMana { p, card: None, again: true });
+                self.agenda.push(Task::SbaCheck { keep: Vec::new() });
+                self.add_mana_for_life(p);
+            }
             Some(Choice::Card(c)) => {
                 let slots = slots_of(c);
                 if slots.len() == 1 {
@@ -2359,6 +2383,9 @@ impl Game {
                         _ => Opt { action: self.perm_action(p, *c), choice: Choice::Card(*c) },
                     })
                     .collect();
+                if life {
+                    opts.push(Opt { action: act::NUMBER, choice: Choice::Number(0) });
+                }
                 if again {
                     opts.push(Opt { action: act::PASS, choice: Choice::Pass });
                 }

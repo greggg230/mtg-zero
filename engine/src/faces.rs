@@ -134,8 +134,10 @@ impl Game {
                 let p = f.controller;
                 match self.answer.take() {
                     Some(Choice::Card(c)) => {
-                        self.discard(c);
                         f.i += 1;
+                        if self.discard_by_effect(f, c, false) {
+                            return Flow::Again;
+                        }
                     }
                     Some(Choice::Pass) => {
                         self.draw_n(p, f.i);
@@ -217,8 +219,10 @@ impl Game {
                         if !self.def_of(c).is(types::LAND) {
                             f.x += 1;
                         }
-                        self.discard(c);
                         f.i += 1;
+                        if self.discard_by_effect(f, c, false) {
+                            return Flow::Again;
+                        }
                     }
                     Some(other) => unreachable!("connive answer {other:?}"),
                     None => {}

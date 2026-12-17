@@ -206,6 +206,7 @@ pub fn fields() -> Vec<Field> {
         marks: Public "rare per-object facts (exhausted, a chosen colour, exerted, can't be countered, ...)",
         w3: Derived "EoE workstream W3's state: its fields are classified under W3State",
         w6: Derived "EoE workstream W6's state: its fields are classified under W6State",
+        ac: Derived "Limited Edition Alpha lane C's state: its fields are classified under AcState",
         known_pools: Derived "with hidden decks, the pool names each player knows of the other's: set by the match, fixed for the game",
         log: Derived "the human-readable log (tests and the viewer)",
         peeks: Hidden "which entries of a player's library cloud name a card its owner never saw (ENGINE.md 192): the viewer's own knowledge, redrawn in the owner's worlds",
@@ -239,6 +240,16 @@ pub fn fields() -> Vec<Field> {
             token_answer: Derived "transient: set and cleared around one op",
             token_frame: Derived "transient: set and cleared around one op",
             deferred_since: Derived "transient: the entering permanents waiting for their devour choice (Game.agenda), with their entries' first timestamps",
+        });
+    }
+    {
+        use crate::alpha_c::AcState;
+        classify!(v, AcState {
+            damage_taken: Derived "the damage dealt to each player this turn: the sum of the history's damage events of the turn (layout v9, ENGINE.md 286, 290.3)",
+            turn_untapped_lands: Derived "the active player's untapped lands as the turn began: kept during the untap step, whose start it counts, then the amount of the upkeep's beginning event (encoded with its triggers; ENGINE.md 290.3)",
+            combat_damage_point: Derived "the first combat damage step of the turn is past (CR 506.7d-e): the history's phase markers and combat events, and the step (ENGINE.md 290.3)",
+            life_for_mana: Derived "an effect until end of turn lets the player pay 1 life for {C}: the history's spell that resolved this turn (layout v9, ENGINE.md 290.3)",
+            no_regen: Derived "the objects an effect of this turn says can't be regenerated: the history's spell that did it and its targets (ENGINE.md 290.3)",
         });
     }
     classify!(v, Player {
@@ -1917,7 +1928,13 @@ pub fn perturbations() -> Vec<Perturbation> {
             // (Another of the ability's modes, none chosen already: the state stays one a
             // game reaches. The flip `^ 1` first, as before; else the first other mode.)
             let i = pick(&stack_slots(&a.g), r)?;
-            let n = a.g.item_ability(&a.g.stack[i]).and_then(|ar| a.g.db.ability(ar).modes.as_ref()).map_or(0, |m| m.list.len());
+            // (An item "another ability of its source" made one its source doesn't have has no modes.)
+            let has = |ar: &crate::db::AbilityRef| match ar.slot {
+                AbilitySlot::Trigger(i) => (i as usize) < a.g.db.def(ar.def).triggers.len(),
+                AbilitySlot::Activated(i) => (i as usize) < a.g.db.def(ar.def).activated.len(),
+                _ => true,
+            };
+            let n = a.g.item_ability(&a.g.stack[i]).filter(has).and_then(|ar| a.g.db.ability(ar).modes.as_ref()).map_or(0, |m| m.list.len());
             let s = &mut a.g.stack[i];
             let m = *s.modes.first()?;
             let free = |k: u8| (k as usize) < n && !s.modes.contains(&k);
@@ -2456,7 +2473,7 @@ fn pick_tasks(g: &Game) -> Vec<(usize, bool)> {
         .rev()
         .filter_map(|(i, t)| match t {
             Task::Run(f) => Some((i, !f.picked.is_empty() || !f.picked_defs.is_empty())),
-            Task::PayCosts { picked, .. } | Task::ConvokePay { picked, .. } | Task::OrderTimestamps { picked, .. } | Task::Devour { picked, .. } => Some((i, !picked.is_empty())),
+            Task::PayCosts { picked, .. } | Task::ConvokePay { picked, .. } | Task::OrderTimestamps { picked, .. } | Task::Devour { picked, .. } | Task::ChooseUntaps { picked } => Some((i, !picked.is_empty())),
             _ => None,
         })
         .collect()
@@ -2467,7 +2484,7 @@ fn task_picked(t: &mut crate::flow::Task) -> &mut Vec<CardIdx> {
     use crate::flow::Task;
     match t {
         Task::Run(f) => &mut f.picked,
-        Task::PayCosts { picked, .. } | Task::ConvokePay { picked, .. } | Task::OrderTimestamps { picked, .. } | Task::Devour { picked, .. } => picked,
+        Task::PayCosts { picked, .. } | Task::ConvokePay { picked, .. } | Task::OrderTimestamps { picked, .. } | Task::Devour { picked, .. } | Task::ChooseUntaps { picked } => picked,
         _ => unreachable!("not a task holding picks"),
     }
 }

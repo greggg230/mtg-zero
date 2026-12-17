@@ -308,7 +308,9 @@ impl Game {
                 } else {
                     // A card discarded at once (never hidden while another
                     // decision waits).
-                    self.discard(c);
+                    if self.discard_by_effect(f, c, false) {
+                        return Flow::Again;
+                    }
                 }
             }
             if f.i % 2 == 0 {
@@ -673,6 +675,8 @@ impl Game {
     /// Discard `c`; the card it became in the graveyard (none if it went
     /// elsewhere: madness).
     fn discard_to(&mut self, c: CardIdx) -> Option<CardIdx> {
+        // (`AcDb::check_discards`: no table has it and a replacement of where a
+        // discarded card goes.)
         self.discard(c);
         (self.objs[c.i()].zone == Zone::Graveyard).then_some(c)
     }

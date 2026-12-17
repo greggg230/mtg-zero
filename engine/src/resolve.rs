@@ -19,8 +19,8 @@ pub(crate) struct Frame {
     pub controller: PlayerId,
     /// (requirement index, target), as chosen.
     pub targets: Vec<(u8, Target)>,
-    /// Bit i: `targets[i]` was legal when resolution started (608.2b).
-    pub legal: u64,
+    /// `targets[i]` was legal when resolution started (608.2b).
+    pub legal: LegalTargets,
     /// Per-op loop counter (reset when `pc` moves; any count, ENGINE.md
     /// 100.2: docs/shortcuts.md 46.4).
     pub i: u32,
@@ -68,6 +68,9 @@ pub(crate) struct Frame {
     /// Where the current op's big number stands (`Game::ask_number`;
     /// ENGINE.md 100.2), reset when `pc` moves.
     pub step: crate::decision::NumberStep,
+    /// The cards an instruction discards whose owners may put them on top of
+    /// their library instead (`Game::discard_question`, ENGINE.md 290.3).
+    pub discarding: crate::alpha_c::Discarding,
 }
 
 pub(crate) enum Flow {
@@ -76,6 +79,53 @@ pub(crate) enum Flow {
     Jump(u16),
     /// The op pushed the frame back (and asked or pushed a sub-task).
     Suspend,
+    /// The op again, once the cards it discards are where they go
+    /// (`Frame::discarding`).
+    Again,
+}
+
+/// Which of a spell's or ability's targets are legal, by index, any number
+/// of them ("any number of targets", "X targets"; ENGINE.md 290.3). Hashed as
+/// the first 64's bits alone when no later one is legal.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct LegalTargets {
+    first: u64,
+    /// 64 more each; never ends with a 0.
+    more: Vec<u64>,
+}
+
+impl LegalTargets {
+    pub(crate) fn get(&self, i: usize) -> bool {
+        let w = if i < 64 { self.first } else { self.more.get(i / 64 - 1).copied().unwrap_or(0) };
+        w & (1 << (i % 64)) != 0
+    }
+    pub(crate) fn set(&mut self, i: usize) {
+        if i < 64 {
+            self.first |= 1 << i;
+            return;
+        }
+        let k = i / 64 - 1;
+        if self.more.len() <= k {
+            self.more.resize(k + 1, 0);
+        }
+        self.more[k] |= 1 << (i % 64);
+    }
+    /// The bits, 64 a word, the first always there.
+    pub(crate) fn words(&self) -> Vec<u64> {
+        std::iter::once(self.first).chain(self.more.iter().copied()).collect()
+    }
+    pub(crate) fn none(&self) -> bool {
+        self.first == 0 && self.more.is_empty()
+    }
+}
+
+impl std::hash::Hash for LegalTargets {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        self.first.hash(h);
+        if !self.more.is_empty() {
+            self.more.hash(h);
+        }
+    }
 }
 
 impl Game {
@@ -143,13 +193,13 @@ impl Game {
         let ab = self.db.ability(ar);
         let reqs = crate::resolve_tail3::item_reqs(self.db, &item, ar);
         let ctx = crate::cast::Ctx { controller: item.controller, source: Some(self.item_source(&item)) };
-        let mut legal = 0u64;
+        let mut legal = LegalTargets::default();
         for (i, &(req, t)) in item.targets.iter().enumerate() {
             if self.target_legal(reqs[req as usize], t, &ctx) {
-                legal |= 1 << i;
+                legal.set(i);
             }
         }
-        if !item.targets.is_empty() && legal == 0 {
+        if !item.targets.is_empty() && legal.none() {
             // CR 608.2b: every target is illegal; it doesn't resolve (a
             // spell goes to its owner's graveyard: an Adventure too, 715.3d
             // being about resolving).
@@ -177,7 +227,7 @@ impl Game {
             StackKind::Spell { card } => self.objs[card.i()].def,
             StackKind::Ability { ability, .. } => ability.def,
         };
-        let frame = |ability: AbilityRef, targets: Vec<(u8, Target)>, legal: u64| Frame {
+        let frame = |ability: AbilityRef, targets: Vec<(u8, Target)>, legal: LegalTargets| Frame {
             ability,
             pc: 0,
             source,
@@ -203,16 +253,17 @@ impl Game {
             flips: item.flips,
             page: crate::decision::Page::FIRST,
             step: crate::decision::NumberStep::FIRST,
+            discarding: Default::default(),
         };
         // The targets of requirements `offset..offset + n`, renumbered from 0,
         // with their legality bits.
         let part = |offset: u8, n: u8| {
             let mut ts = Vec::new();
-            let mut bits = 0u64;
+            let mut bits = LegalTargets::default();
             for (i, &(req, t)) in item.targets.iter().enumerate() {
                 if (offset..offset + n).contains(&req) {
-                    if legal & (1 << i) != 0 {
-                        bits |= 1 << ts.len();
+                    if legal.get(i) {
+                        bits.set(ts.len());
                     }
                     ts.push((req - offset, t));
                 }
@@ -238,7 +289,7 @@ impl Game {
                 self.agenda.push(Task::Run(f));
             }
             if item.spliced.is_empty() {
-                self.agenda.push(Task::Run(frame(ar, item.targets.clone(), legal)));
+                self.agenda.push(Task::Run(frame(ar, item.targets.clone(), legal.clone())));
             } else {
                 let (ts, bits) = part(0, ab.targets.len() as u8);
                 self.agenda.push(Task::Run(frame(ar, ts, bits)));
@@ -256,11 +307,11 @@ impl Game {
         for &m in &item.modes {
             let n = modes.list[m as usize].targets.len() as u8;
             let mut ts = Vec::new();
-            let mut bits = 0u64;
+            let mut bits = LegalTargets::default();
             for (i, &(req, t)) in item.targets.iter().enumerate() {
                 if (offset..offset + n).contains(&req) {
-                    if legal & (1 << i) != 0 {
-                        bits |= 1 << ts.len();
+                    if legal.get(i) {
+                        bits.set(ts.len());
                     }
                     ts.push((req - offset, t));
                 }
@@ -423,7 +474,23 @@ impl Game {
         }
         let db = self.db;
         let prog = &db.ability(f.ability).program;
-        while (f.pc as usize) < prog.len() {
+        while (f.pc as usize) < prog.len() || !f.discarding.is_empty() {
+            // (Cards being discarded: where they go before anything else, the
+            // hands of an "each player discards their hand" together.)
+            if !f.discarding.is_empty() && !matches!(prog.get(f.pc as usize), Some(Op::DiscardHand { .. })) {
+                let queued = self.agenda.len();
+                if self.discard_question(&mut f) {
+                    return;
+                }
+                self.new_event();
+                if self.agenda.len() > queued {
+                    let tasks = self.agenda.split_off(queued);
+                    self.agenda.push(Task::Run(f));
+                    self.agenda.extend(tasks);
+                    return;
+                }
+                continue;
+            }
             let op = &prog[f.pc as usize];
             let queued = self.agenda.len();
             // (A token replacement's question, before and after: EoE W6.)
@@ -470,6 +537,7 @@ impl Game {
                     self.new_event();
                 }
                 Flow::Suspend => return,
+                Flow::Again => continue,
             }
             if self.agenda.len() > queued {
                 // The op queued a task (an "as this enters" choice of a
@@ -499,7 +567,7 @@ impl Game {
             .enumerate()
             .filter(|&(i, &(r, t))| {
                 r == req
-                    && f.legal & (1 << i) != 0
+                    && f.legal.get(i)
                     && match t {
                         Target::Obj(o) => self.live(o),
                         Target::Player(_) => true,
@@ -631,6 +699,15 @@ impl Game {
             // An ability of a permanent: its current characteristics.
             return DamageSource { controller: f.controller, ..self.damage_source_of(f.source.idx) };
         }
+        // A permanent that left: as it last existed on the battlefield (CR
+        // 608.2h, 113.7a; `lki_qualities`, kept for the turn it left). Only in
+        // a table of lane C's cards: in the others the printed ones are still
+        // read, a bug whose fix moves a recorded digest (ENGINE.md 290.3).
+        if self.db.ac.gone_source_lki && f.ability.slot != crate::db::AbilitySlot::Spell {
+            if let Some(&(_, d)) = self.lki_qualities.iter().rev().find(|x| x.0 == f.source) {
+                return DamageSource { controller: f.controller, ..d };
+            }
+        }
         // A spell, or a source that left (last known information: printed).
         let d = self.db.def(f.source_def);
         DamageSource {
@@ -645,7 +722,7 @@ impl Game {
         }
     }
 
-    fn exec(&mut self, f: &mut Frame, op: &Op) -> Flow {
+    pub(crate) fn exec(&mut self, f: &mut Frame, op: &Op) -> Flow {
         match *op {
             Op::Ext(ref e) => self.exec_ext(f, e),
             Op::DealDamage { amount, to } => {
@@ -749,6 +826,20 @@ impl Game {
                 // (Tamiyo, Collector of Tales: an opponent's effect can't
                 // make this player discard.)
                 if let Some(p) = self.who(f, who).filter(|&p| !self.shielded_from(p, f.controller)) {
+                    if self.discards_replaced(p) {
+                        // (Chosen at random, seen by their owner alone, who
+                        // then says where each goes: ENGINE.md 290.3.)
+                        let mut hand = self.hand_sorted(p);
+                        for _ in 0..self.amount(f, n) {
+                            if hand.is_empty() {
+                                break;
+                            }
+                            let c = self.random_hand_card_unseen(p, &hand);
+                            hand.retain(|&x| x != c);
+                            f.discarding.cards.push(c);
+                        }
+                        return Flow::Next;
+                    }
                     for _ in 0..self.amount(f, n) {
                         let hand = &self.players[p as usize].hand;
                         if hand.is_empty() {
@@ -841,8 +932,10 @@ impl Game {
                 }
                 if let Some(ch) = self.answer.take() {
                     let Choice::Card(c) = ch else { unreachable!("discard answer {ch:?}") };
-                    self.discard(c);
                     f.i += 1;
+                    if self.discard_by_effect(f, c, false) {
+                        return Flow::Again;
+                    }
                 }
                 if f.i >= n as u32 || self.players[p as usize].hand.is_empty() {
                     return Flow::Next;
@@ -853,7 +946,12 @@ impl Game {
             }
             Op::DiscardHand { who } => {
                 if let Some(p) = self.who(f, who).filter(|&p| !self.shielded_from(p, f.controller)) {
-                    for c in self.hand_sorted(p) {
+                    let hand = self.hand_sorted(p);
+                    if self.discards_replaced(p) || self.discards_replaced(crate::ids::opp(p)) {
+                        f.discarding.cards.extend(hand);
+                        return Flow::Next;
+                    }
+                    for c in hand {
                         self.discard(c);
                     }
                 }
@@ -1184,7 +1282,7 @@ impl Game {
                 match self.answer.take() {
                     Some(Choice::Card(c)) => {
                         self.note(|g| format!("P{owner} discards {}", g.name(c)));
-                        self.discard(c);
+                        self.discard_by_effect(f, c, true);
                         f.x = 1;
                         Flow::Next
                     }

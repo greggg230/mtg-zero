@@ -225,7 +225,9 @@ impl Named<'_> {
             flips: _,
             page: _,
             step: _,
+            discarding,
         } = f;
+        self.cards(&discarding.cards);
         self.obj(*source);
         for (_, t) in targets {
             self.target(t);
@@ -299,6 +301,7 @@ impl Named<'_> {
                     self.card(*c);
                 }
             }
+            Task::ChooseUntaps { picked } => self.cards(picked),
             Task::Devour { card, picked } => {
                 self.card(*card);
                 self.cards(picked);
@@ -685,6 +688,7 @@ impl Game {
             marks,
             w3,
             w6,
+            ac,
             known_pools: _,
             log: _,
             peeks: _,
@@ -947,6 +951,10 @@ impl Game {
         }
         for &(c, _) in deferred_since {
             n.card(c);
+        }
+        let crate::alpha_c::AcState { damage_taken: _, turn_untapped_lands: _, combat_damage_point: _, no_regen, life_for_mana: _ } = ac;
+        for &r in no_regen {
+            n.obj(r);
         }
         let mut out = n.out;
         out.sort_unstable();

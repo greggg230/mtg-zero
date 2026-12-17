@@ -3,15 +3,18 @@ Ancestral Recall
 Animate Artifact
 Animate Dead
 Animate Wall
+Ankh of Mishra
 Armageddon
 Aspect of Wolf
 Badlands
 Balance
 Basalt Monolith
 Bayou
+Berserk
 Birds of Paradise
 Black Knight
 Black Lotus
+Black Vise
 Black Ward
 Blessing
 Blue Elemental Blast
@@ -20,21 +23,30 @@ Bog Wraith
 Braingeyser
 Burrowing
 Celestial Prism
+Channel
 Clone
 Consecrate Land
 Control Magic
+Copper Tablet
 Counterspell
 Craw Wurm
 Creature Bond
+Crystal Rod
 Cursed Land
 Dark Ritual
+Deathgrip
 Demonic Tutor
+Dingus Egg
 Disenchant
+Disintegrate
 Disrupting Scepter
+Drain Life
+Drain Power
 Dwarven Demolition Team
 Dwarven Warriors
 Earth Elemental
 Earthbind
+Earthquake
 Elvish Archers
 Evil Presence
 Farmstead
@@ -42,7 +54,9 @@ Fastbond
 Fear
 Feedback
 Fire Elemental
+Fireball
 Firebreathing
+Flashfires
 Flight
 Fog
 Forest
@@ -51,6 +65,7 @@ Fungusaur
 Giant Growth
 Giant Spider
 Glasses of Urza
+Gloom
 Goblin Balloon Brigade
 Granite Gargoyle
 Gray Ogre
@@ -60,24 +75,36 @@ Hill Giant
 Holy Armor
 Holy Strength
 Howl from Beyond
+Howling Mine
 Hurloon Minotaur
+Hurricane
 Ice Storm
 Icy Manipulator
 Instill Energy
 Invisibility
+Iron Star
 Ironroot Treefolk
 Island
+Ivory Cup
 Jayemdae Tome
 Jump
+Karma
 Kudzu
 Lance
 Ley Druid
+Library of Leng
+Lifeforce
+Lifetap
 Lightning Bolt
 Living Artifact
 Llanowar Elves
 Lure
 Mahamoti Djinn
+Mana Flare
+Mana Short
 Mana Vault
+Manabarbs
+Meekstone
 Merfolk of the Pearl Trident
 Mind Twist
 Mons's Goblin Raiders
@@ -87,16 +114,22 @@ Mox Jet
 Mox Pearl
 Mox Ruby
 Mox Sapphire
+Natural Selection
+Nevinyrral's Disk
 Northern Paladin
 Obsianus Golem
 Paralyze
 Pearled Unicorn
+Pestilence
 Phantasmal Terrain
 Phantom Monster
 Plains
 Plateau
 Power Leak
+Power Sink
+Power Surge
 Prodigal Sorcerer
+Psionic Blast
 Psychic Venom
 Raise Dead
 Red Elemental Blast
@@ -107,6 +140,7 @@ Resurrection
 Roc of Kher Ridges
 Rod of Ruin
 Royal Assassin
+Sacrifice
 Savannah
 Savannah Lions
 Scathe Zombies
@@ -116,23 +150,36 @@ Serra Angel
 Shanodin Dryads
 Shatter
 Shivan Dragon
+Simulacrum
 Sinkhole
+Smoke
 Sol Ring
+Soul Net
+Spell Blast
+Stasis
 Steal Artifact
 Stone Rain
+Stream of Life
+Sunglasses of Urza
 Swamp
 Swords to Plowshares
 Taiga
+Terror
+Throne of Bone
 Time Vault
 Time Walk
 Timetwister
 Tranquility
 Tropical Island
+Tsunami
 Tundra
+Tunnel
+Twiddle
 Underground Sea
 Unholy Strength
 Unsummon
 Verduran Enchantress
+Volcanic Eruption
 Wall of Air
 Wall of Fire
 Wall of Ice
@@ -150,4 +197,6 @@ Wheel of Fortune
 White Knight
 White Ward
 Wild Growth
+Winter Orb
+Wooden Sphere
 Wrath of God

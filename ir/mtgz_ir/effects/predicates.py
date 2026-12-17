@@ -354,6 +354,10 @@ class Event(str, Enum):
     # the player. "Whenever you're dealt damage" (Living Artifact). Data for
     # the card IR (mtg-zero, ENGINE.md 290.1): no dispatch site fires it here.
     PLAYER_DEALT_DAMAGE = "player_dealt_damage"
+    # "Whenever a player taps a land for mana" (Manabarbs, Mana Flare): a
+    # permanent was tapped for mana (CR 106.12). Subjects: the permanent, and
+    # the player who activated its mana ability.
+    TAPPED_FOR_MANA = "tapped_for_mana"
 
 
 # Subject-slot names per event. Used by the engine to validate that a
@@ -413,6 +417,7 @@ EVENT_SUBJECTS: dict[Event, tuple[str, ...]] = {
     Event.CLASS_LEVEL_GAINED: ("obj", "level"),
     Event.LEAVES_GRAVEYARD: ("player", "card"),
     Event.CARD_PUT_INTO_GRAVEYARD: ("player", "card"),
+    Event.TAPPED_FOR_MANA: ("obj", "player"),
 }
 
 

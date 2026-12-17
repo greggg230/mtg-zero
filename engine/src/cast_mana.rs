@@ -152,7 +152,15 @@ impl Game {
         // the option it searches from may be any.)
         let sources = self.cast_mana_sources(id, p, spell, self.oracle && self.answer.is_none() && card.is_none());
         let slots_of = |c: CardIdx| sources.iter().find(|(x, _)| *x == c).map(|(_, v)| v.clone()).unwrap_or_default();
+        // ("Any time you could activate a mana ability, you may pay 1 life. If you do, add {C}", ENGINE.md 290.3: an
+        // option of its own, `NUMBER`. Never a payment's missing part, castability counts it: not asked in the search.)
+        let life = self.life_for_mana_now(p);
         match self.answer.take() {
+            Some(Choice::Number(_)) if card.is_none() => {
+                self.lock_cast_cost(id);
+                self.agenda.push(Task::CastMana { id, card: None, again: true, after: after & SEARCH_NODE, sac: None });
+                self.add_mana_for_life(p);
+            }
             Some(Choice::Pass) => {
                 if self.oracle && !self.wild_any(p, id, &|g: &Game| g.cast_mana_pass_ok(id)) {
                     self.oracle_dead = true;
@@ -231,7 +239,7 @@ impl Game {
                     self.ask_completed(Task::CastMana { id, card: None, again, after, sac }, p, DecisionKind::CastMana, opts);
                     return;
                 }
-                if sources.is_empty() {
+                if sources.is_empty() && !life {
                     // (Nothing to activate: the cost is paid.)
                     return;
                 }
@@ -242,6 +250,9 @@ impl Game {
                         _ => Opt { action: self.perm_action(p, *c), choice: Choice::Card(*c) },
                     })
                     .collect();
+                if life {
+                    opts.push(Opt { action: act::NUMBER, choice: Choice::Number(0) });
+                }
                 opts.push(Opt { action: act::PASS, choice: Choice::Pass });
                 let task = Task::CastMana { id, card: None, again, after, sac };
                 // (The options that leave the payment completable, once; only `PASS`: no decision.)
@@ -254,16 +265,21 @@ impl Game {
         }
     }
 
-    /// Activate source `slot` of `c` in spell `id`'s 601.2g step: its total cost locked first (601.2f), the step asked
-    /// again after the ability's choices and costs (no state-based actions, no triggered ability put on the stack: no
-    /// player receives priority while a spell is cast, CR 601.2, 117.5).
-    fn cast_mana_run(&mut self, id: u32, p: PlayerId, c: CardIdx, slot: AbilitySlot, after: u32, sac: Option<CardIdx>) {
+    /// The total cost of spell `id` locked in (CR 601.2f), as its first mana ability is activated.
+    fn lock_cast_cost(&mut self, id: u32) {
         if self.locked_cost(id).is_none() {
             let pos = self.item_index(id).expect("the spell being cast");
             let StackKind::Spell { card } = self.stack[pos].kind else { unreachable!("a spell") };
             let cost = self.total_mana(card, &self.stack[pos]);
             self.cast_lock.push((id, cost));
         }
+    }
+
+    /// Activate source `slot` of `c` in spell `id`'s 601.2g step: its total cost locked first (601.2f), the step asked
+    /// again after the ability's choices and costs (no state-based actions, no triggered ability put on the stack: no
+    /// player receives priority while a spell is cast, CR 601.2, 117.5).
+    fn cast_mana_run(&mut self, id: u32, p: PlayerId, c: CardIdx, slot: AbilitySlot, after: u32, sac: Option<CardIdx>) {
+        self.lock_cast_cost(id);
         // (In the payment search: an ability that removes its own permanent when the spell's cost sacrifices
         // permanents and, without this one, has too few - a dead end before any of the ability's own cost is chosen,
         // ENGINE.md 254.1.)
@@ -397,7 +413,7 @@ impl Game {
             m.prod,
             ManaProd::One(_) | ManaProd::Fixed(_) | ManaProd::SameType { .. } | ManaProd::Combo { .. } | ManaProd::OneOf(_) | ManaProd::Chosen | ManaProd::ChosenN(_)
         );
-        tap_only && plain && fixed && m.damage_to_you == 0 && m.sac_if_no.is_none() && m.opp_life == 0 && self.tap_bonus_wide(c, true) == [0; 6]
+        tap_only && plain && fixed && m.damage_to_you == 0 && m.sac_if_no.is_none() && m.opp_life == 0 && self.tap_bonus_wide(c, true) == [0; 6] && self.flares(Some(c), true) == 0 && self.activation_tax(c) == 0
     }
 
     /// Would activating mana ability `slot` of permanent `c` in spell `id`'s 601.2g step leave the spell's cost fewer
@@ -542,7 +558,9 @@ impl Game {
     /// production says).
     fn prod_settled(&self, p: PlayerId, prod: &ManaProd, src: CardIdx, reach: &crate::cost_order::RestReach) -> bool {
         // (A land's production under a damping replacement that may leave: ENGINE.md 270.3.)
-        if self.damping_may_leave(src, reach) {
+        // (Nor with mana an "adds one mana of any type that land produced"
+        // ability adds: ENGINE.md 290.3.)
+        if self.damping_may_leave(src, reach) || self.flares(Some(src), true) > 0 {
             return false;
         }
         match prod {
@@ -949,7 +967,8 @@ impl Game {
         // the ones that leave meanwhile, which look back), the cards in graveyards (abilities that function there, "put
         // into a graveyard from anywhere"), the caster's hand (a card a cost discards), the spell itself; and the
         // waiting triggers and temporary ones.
-        let bit = 1u64 << EventKind::BecomesTapped as u32;
+        // (Nor to one tapped for mana: ENGINE.md 290.3.)
+        let bit = 1u64 << EventKind::BecomesTapped as u32 | 1u64 << EventKind::TappedForMana as u32;
         let mut defs: Vec<crate::ids::DefId> = Vec::new();
         for &c in self.battlefield.iter().chain(self.command.iter()) {
             defs.push(self.objs[c.i()].def);
@@ -983,7 +1002,7 @@ impl Game {
         defs.iter().all(|&d| {
             let def = self.db.def(d);
             // 2: nothing reacts to a permanent becoming tapped.
-            def.trig_mask & bit == 0 && def.triggers.iter().all(|t| t.event != EventKind::BecomesTapped && !self.pred_reads_tapped(&t.pred) && !Self::ability_reads_tapped(&t.ability))
+            def.trig_mask & bit == 0 && def.triggers.iter().all(|t| !matches!(t.event, EventKind::BecomesTapped | EventKind::TappedForMana) && !self.pred_reads_tapped(&t.pred) && !Self::ability_reads_tapped(&t.ability))
         })
     }
 
@@ -1035,6 +1054,7 @@ impl Game {
             | TrigPred::SpellMvParity
             | TrigPred::AttacksMonarch
             | TrigPred::LeftTo(_)
+            | TrigPred::ChosenPlayer
             | TrigPred::CountersPutBy(_) => false,
         }
     }
