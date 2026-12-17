@@ -51579,3 +51579,100 @@ The goal: every card of Limited Edition Alpha (LEA, 290 cards) played by the eng
   24 games each, history on -> off: alpha 77.3 -> 9.7 s, eoe 73.6 -> 21.6 s, the default pool 20.7 -> 4.3 s.
 * **Checks**: every behaviour digest equal (cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
   b7669c0704ab168b, driver 836b241287e47c5b); `FUZZ_POOL=alpha` 600 games clean with the history on.
+
+### 290.1 Lane A: the Auras, 41 cards (branch `alpha-a`, 2026-12-17)
+
+Animate Artifact, Animate Wall, Aspect of Wolf, the five Wards, Blessing, Burrowing, Consecrate Land, Control Magic, Steal
+Artifact, Creature Bond, Cursed Land, Earthbind, Evil Presence, Farmstead, Fear, Feedback, Firebreathing, Flight, Holy Armor,
+Holy Strength, Instill Energy, Invisibility, Kudzu, Lance, Living Artifact, Lure, Paralyze, Phantasmal Terrain, Power Leak,
+Psychic Venom, Regeneration, Unholy Strength, Wanderlust, Warp Artifact, Weakness, Web, Wild Growth. All 41 are supported:
+153 of the set's 290 cards. No entry in docs/shortcuts.md, no layout change, every digest equal.
+
+#### 290.1.1 What was built
+
+| Part | Where |
+|---|---|
+| The IR and the parser | `ir/mtgz_ir/effects/generic/alpha_auras.py` (the nodes), `ir/mtgz_ir/cards/parser/alpha_auras.py` (one recognizer per shape: "enchanted <permanent> ...", "at the beginning of the upkeep of enchanted <permanent>'s controller", ...), `tests/ir/test_alpha_auras.py` (67) |
+| Lowering | `engine/src/lower/alpha_a.rs`, hooks in `printing.rs`, `trigger.rs`, `activated.rs`, `eoe_a.rs` ("enchant land / enchantment / <subtype>") |
+| Rules | `engine/src/alpha_a.rs` (the printing's facts `AaDef`, the ops `AA`), `engine/src/lure.rs` (509.1c), `layers.rs`, `eoe_w2.rs` (land types), `combat.rs`, `pay.rs`, `activate.rs`, `resolve.rs`, `triggers.rs` |
+| The independent check | `rules_check.rs`: fear, "except by", haste and defender "as though", and the blocking requirements (every declaration tried, up to 20,000 of them) |
+| Tests | `engine/tests/cards_alpha_a.rs` (60), `tests/az.rs` (`alpha_a_positions`, `the_alpha_auras_facts_are_encoded`), `testkit.rs` `Scenario::attached` |
+| Rulings | `data/rulings/alpha.rulings.json` (the 41 cards' 31), `triage.tsv`; `tools/rulings_doc.py` reads the Alpha file too |
+
+Made general, for the other lanes to use: `Game::land_type_set` / `moon_def` (a land's basic type set by an effect, any of
+the five); `Kw::Fear`; `ActivatedDef::once_turn`; `TrigPred::ControlsHost` / `HostMatches`; `EventKind::PlayerDealtDamage`;
+`AaDef::host_tap_mana` (a triggered mana ability of an attached Aura); `AaDef::granted_to_host` (a triggered ability an Aura
+gives); `Game::block_requirements` / `most_requirements`; `On::Host`.
+
+#### 290.1.2 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| "protection from <colour>. This effect doesn't remove this Aura" | 702.16n, 704.5m | `AaDef::keeps_itself`: as `aura_enchants` asks whether a Ward may stay, its own effect's protection is left out (`protection_but`), every other source of it counts. Two White Wards remove each other; White Ward removes Black Ward (a white Aura); Black Ward leaves White Ward |
+| "can't be enchanted by other Auras" | 303.4c, g, 701.3a, 704.5m | `no_other_aura`: the land's other Auras go to graveyards, an Aura spell resolving at it is put into its owner's graveyard without entering, Kudzu can't be attached to it |
+| "enchanted land is a Swamp / the chosen type" | 305.7, 613.1d, 613.7 | the mechanism of "nonbasic lands are Mountains" (99.12), now for any basic type: of every such effect on the land the latest timestamp; the land's printed abilities go, the type's mana ability comes, an ability another effect gives it stays |
+| "as long as enchanted artifact isn't a creature, it's an artifact creature ..." | 613.1d, 613.4b, 613.6, 613.8 | it depends on the other layer 4 effects, so it applies after them; of two such Auras one applies |
+| "+X/+Y, half the number of Forests you control" | 107.1a, 611.3a, 613.4c | `Mod::PtHalfCount`, counted as it is read; "you" is the Aura's controller |
+| "as though it had haste / didn't have defender" | 609.4, 702.3b, 702.10b | flags read by the declaration of attackers only: no {T} ability of a new creature |
+| "activate only once each turn" | 602.5b | `Game::done_once` (already in the network's input) |
+| "when this Aura enters, if enchanted creature has flying" | 603.4, 608.3c | an Aura spell now enters attached (it was attached just after, so its own trigger saw no host); the condition is checked again as the ability resolves |
+| 'this Aura gains "enchanted creature loses flying"' | 613.1f, 613.7a | a latent static ability of the Aura; its timestamp is the later of the Aura's and of the effect's, so flying gained afterwards stays |
+| 'enchanted land has "at the beginning of your upkeep ..."' | 613.1f, 109.5, 113.7 | the land is the source, its controller the ability's, whoever controls the Aura |
+| "whenever enchanted land is tapped for mana, its controller adds an additional {G}" | 605.1b, 605.4a, 106.12 | added with the mana ability's mana, in a payment and with priority; it isn't what the land "could produce" |
+| "destroy it. That land's controller may attach this Aura to a land of their choice" | 701.3, 608.2c | any land the Aura can enchant, not targeted, or none; the controller of the Aura stays |
+| "that player may pay any amount of mana ... prevent X of that damage" | 118.12, 615.1a | every amount from 0 to the most they can pay, past the damage too, then the payment's own choices |
+| "whenever you're dealt damage" | 120.3, 603.2c | combat damage dealt at once is one event with the total |
+| "dies ... damage equal to that creature's toughness" | 603.10a, 608.2h | its last known toughness and controller |
+| "all creatures able to block enchanted creature do so" | 509.1c | 290.1.3 |
+
+An Aura that left before its ability resolves acts on what it last enchanted (608.2h, 113.7a), and the damage it deals is from
+a source with the qualities it last had (`last_known_damage_source`).
+
+#### 290.1.3 Blocking requirements
+
+A declaration of blockers is legal if it disobeys no restriction and obeys as many requirements as any such declaration
+(509.1c). Each Lure on an attacker is one requirement for each creature that could block it. Blockers are declared one per
+decision; an option is offered exactly when some way to declare the rest reaches the maximum. `most_requirements` computes
+that maximum exactly: the remaining blockers in turn, the state being the number of blockers of each attacker whose number is
+restricted (menace, "by no more than one creature"); any other attacker needs no state. So with a lured menace attacker and
+one able blocker, that creature may do as it likes, and with two lured attackers every split is offered.
+
+#### 290.1.4 Readings taken
+
+* An Aura spell may target a land that "can't be enchanted by other Auras" (that isn't "can't be the target"); as it
+  resolves it goes to its owner's graveyard (303.4g).
+* Two Lures on one creature are two requirements per blocker, so against a creature with one Lure the one with two is blocked.
+* "That player" of the upkeep Auras is the permanent's controller as the upkeep begins.
+* Power Leak's prevention is applied by its own instruction. Nothing else in the engine changes noncombat damage dealt to a
+  player by an amount; once prevention and redirection effects are ported (lane D), it has to be one of the effects the
+  player orders (616.1).
+
+#### 290.1.5 Found outside the cards, not changed
+
+`Game::frame_damage_source` gives the damage of an ability whose source left the battlefield the source's printed colours,
+types and keywords; 608.2h wants those it last had (`Game::lki_qualities` holds them for the turn). Using them moves one game of
+the cube's digest (`r 946`), so it was left for its own commit; the Auras' ops read the last known qualities already.
+
+#### 290.1.6 The encoding
+
+No layout change. The chosen land type, "once each turn" used, the counters, the ability Earthbind gained and every attachment
+were in the input already: checked by the public-state gate's two passes on the new positions and by
+`the_alpha_auras_facts_are_encoded`. `Kw::Fear` has no float of its own (`kw_float` is an `Option` now): a creature has fear
+exactly by a card's text or an attached Aura, both encoded, and the lowering refuses an effect that gives it until end of
+turn.
+
+#### 290.1.7 Limits (refused loudly)
+
+* An Aura that adds mana as its land is tapped, in a table with a land whose mana has a spending restriction, a rider or a life
+  cost (`alpha_a::table_refusals`): the payment would put them on the added mana, or drop it. No card of Alpha's table has one.
+* More than one "once each turn" ability on a card, or one beside granted activated abilities (`check_def`); a triggered
+  ability given by an Aura on another event than a step's beginning.
+
+#### 290.1.8 Results
+
+* The full suite (`cargo test --release -p engine -p card_ir`) green, cards_suite 1,745; `tests/ir` 2,825 passed; `card_ir.py
+  check` and `roundtrip` clean.
+* Digests equal: cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame b7669c0704ab168b, driver
+  836b241287e47c5b.
+* `FUZZ_POOL=alpha`, focused on the 41: 1,500 games clean, every supported card used; 150 with `--belief 2`, 150 with
+  `--chance 10`, 150 with `--hidden` clean. With the 509.1c step taken out, 200 games fail the independent check.
