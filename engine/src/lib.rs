@@ -60,6 +60,7 @@ pub mod doomsday_b;
 pub mod doomsday_c;
 pub mod sneak_show;
 pub mod lands_c;
+pub mod alpha_a;
 mod hogaak_a;
 mod lands_a;
 pub mod lands_b;

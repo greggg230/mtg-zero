@@ -1,7 +1,10 @@
 Air Elemental
 Ancestral Recall
+Animate Artifact
 Animate Dead
+Animate Wall
 Armageddon
+Aspect of Wolf
 Badlands
 Balance
 Basalt Monolith
@@ -9,13 +12,21 @@ Bayou
 Birds of Paradise
 Black Knight
 Black Lotus
+Black Ward
+Blessing
 Blue Elemental Blast
+Blue Ward
 Bog Wraith
 Braingeyser
+Burrowing
 Celestial Prism
 Clone
+Consecrate Land
+Control Magic
 Counterspell
 Craw Wurm
+Creature Bond
+Cursed Land
 Dark Ritual
 Demonic Tutor
 Disenchant
@@ -23,9 +34,16 @@ Disrupting Scepter
 Dwarven Demolition Team
 Dwarven Warriors
 Earth Elemental
+Earthbind
 Elvish Archers
+Evil Presence
+Farmstead
 Fastbond
+Fear
+Feedback
 Fire Elemental
+Firebreathing
+Flight
 Fog
 Forest
 Frozen Shade
@@ -36,18 +54,26 @@ Glasses of Urza
 Goblin Balloon Brigade
 Granite Gargoyle
 Gray Ogre
+Green Ward
 Grizzly Bears
 Hill Giant
+Holy Armor
+Holy Strength
 Howl from Beyond
 Hurloon Minotaur
 Ice Storm
 Icy Manipulator
+Instill Energy
+Invisibility
 Ironroot Treefolk
 Island
 Jayemdae Tome
 Jump
+Kudzu
+Lance
 Ley Druid
 Lightning Bolt
+Living Artifact
 Llanowar Elves
 Mahamoti Djinn
 Mana Vault
@@ -62,13 +88,19 @@ Mox Ruby
 Mox Sapphire
 Northern Paladin
 Obsianus Golem
+Paralyze
 Pearled Unicorn
+Phantasmal Terrain
 Phantom Monster
 Plains
 Plateau
+Power Leak
 Prodigal Sorcerer
+Psychic Venom
 Raise Dead
 Red Elemental Blast
+Red Ward
+Regeneration
 Regrowth
 Resurrection
 Roc of Kher Ridges
@@ -85,6 +117,7 @@ Shatter
 Shivan Dragon
 Sinkhole
 Sol Ring
+Steal Artifact
 Stone Rain
 Swamp
 Swords to Plowshares
@@ -96,6 +129,7 @@ Tranquility
 Tropical Island
 Tundra
 Underground Sea
+Unholy Strength
 Unsummon
 Verduran Enchantress
 Wall of Air
@@ -105,8 +139,14 @@ Wall of Stone
 Wall of Swords
 Wall of Water
 Wall of Wood
+Wanderlust
 War Mammoth
+Warp Artifact
 Water Elemental
+Weakness
+Web
 Wheel of Fortune
 White Knight
+White Ward
+Wild Growth
 Wrath of God

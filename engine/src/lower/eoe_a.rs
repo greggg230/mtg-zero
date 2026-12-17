@@ -83,6 +83,7 @@ pub(crate) fn station(l: &mut Lowerer, card_types: u16, threshold: i64, kws: &[c
         loyalty: None,
         discounts: Vec::new(),
         boast: false,
+        once_turn: false,
         x: false,
         special: None,
     };
@@ -437,12 +438,15 @@ pub(crate) fn aura_enchant(
     l: &mut Lowerer,
     card_types: u16,
     is_aura: bool,
-    kind: &card_ir::enums::EnchantKind,
+    (kind, subtype): (&card_ir::enums::EnchantKind, &str),
     yours: bool,
     aura_gy: bool,
     has_spell_effect: bool,
 ) -> Option<Filter> {
     use card_ir::enums::EnchantKind as K;
+    if !subtype.is_empty() && (aura_gy || !is_aura || *kind != K::Subtype) {
+        l.unsupported("CardPrinting.aura_enchant_subtype(without aura_enchant_type \"subtype\")");
+    }
     if aura_gy {
         l.deny("CardPrinting.aura_yours_only(creature card in a graveyard)", &yours);
         return None;
@@ -464,7 +468,12 @@ pub(crate) fn aura_enchant(
         // or creature" (ENGINE.md 99.11).
         K::CreatureOrSpacecraft => Filter::Or(vec![Filter::Type(types::CREATURE), Filter::Subtype(l.subtype("Spacecraft"))]),
         K::ArtifactOrCreature => Filter::Type(types::ARTIFACT | types::CREATURE),
-        K::Land | K::CreatureCardInGraveyard => {
+        // "Enchant land", "enchant enchantment", "enchant Wall" (ENGINE.md
+        // 290.1).
+        K::Land => Filter::Type(types::LAND),
+        K::Enchantment => Filter::Type(types::ENCHANTMENT),
+        K::Subtype if !subtype.is_empty() => and(Filter::Type(types::PERMANENT), Filter::Subtype(l.subtype(subtype))),
+        K::Subtype | K::CreatureCardInGraveyard => {
             l.unsupported(format!("CardPrinting.aura_enchant_type({kind:?})"));
             return None;
         }

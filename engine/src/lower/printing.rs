@@ -376,7 +376,6 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         l.deny("CardPrinting.suspend_cost_str", suspend_cost_str);
         l.deny("CardPrinting.has_no_mana_cost", has_no_mana_cost);
         l.deny("CardPrinting.exile_activated_abilities", exile_activated_abilities);
-        l.deny("CardPrinting.aura_enchant_subtype", aura_enchant_subtype);
         l.deny("CardPrinting.enchanted_land_adds_chosen_color", enchanted_land_adds_chosen_color);
         l.deny("CardPrinting.additional_cost_discard_x", additional_cost_discard_x);
         l.deny("CardPrinting.optional_sacrifice_any_number", optional_sacrifice_any_number);
@@ -440,7 +439,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         l,
         ty,
         subtypes.iter().any(|s| s == "Aura"),
-        aura_enchant_type,
+        (aura_enchant_type, aura_enchant_subtype),
         *aura_yours_only,
         aura_gy,
         spell_effect.is_some(),
@@ -635,6 +634,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
                 loyalty: None,
                 discounts: Vec::new(),
                 boast: false,
+                once_turn: false,
                 x: false,
                 special: None,
             },
@@ -646,10 +646,15 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     // ... This land is the chosen type" (CR 305.6: it has that type's mana
     // ability).
     let chooses_land_type = *enters_choosing_basic_land_type;
-    if chooses_land_type != *is_chosen_basic_land_type || chooses_land_type && ty & types::LAND == 0 {
+    // (Or the Aura's enchanted land is the chosen type, Phantasmal Terrain:
+    // its board rule, ENGINE.md 290.1; the Aura has no mana ability.)
+    let host_chosen = board_rules
+        .iter()
+        .any(|r| matches!(r, card_ir::slots::CardPrintingBoardRules::EnchantedLandIsType(nodes::EnchantedLandIsType { land_type }) if land_type.is_empty()));
+    if chooses_land_type != (*is_chosen_basic_land_type || host_chosen) || host_chosen && *is_chosen_basic_land_type || *is_chosen_basic_land_type && ty & types::LAND == 0 {
         l.unsupported("CardPrinting.enters_choosing_basic_land_type(without is_chosen_basic_land_type)");
     }
-    if chooses_land_type {
+    if *is_chosen_basic_land_type {
         activated.insert(
             0,
             ActivatedDef {
@@ -663,6 +668,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
                 loyalty: None,
                 discounts: Vec::new(),
                 boast: false,
+                once_turn: false,
                 x: false,
                 special: None,
             },
@@ -704,6 +710,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
                 loyalty: None,
                 discounts: Vec::new(),
                 boast: false,
+                once_turn: false,
                 x: false,
                 special: Some(crate::db::Special::Plot),
             });
@@ -1281,6 +1288,16 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         lc.granted_to_creatures.push(triggers.len() as u8);
         triggers.push(t);
     }
+    // Those about the enchanted permanent (ENGINE.md 290.1): the facts, the
+    // Aura's static abilities, and the triggered abilities it gives its host
+    // (`AaDef::granted_to_host`).
+    let (mut aa, host_statics, host_triggers) = super::alpha_a::printing_board_rules(l, board_rules, aura_bf.is_some());
+    statics.extend(host_statics);
+    for t in host_triggers {
+        aa.granted_to_host.push(triggers.len() as u8);
+        triggers.push(t);
+    }
+    aa.gained_loses = super::alpha_a::take_gained(l, aura_bf.is_some());
     let trig_mask = triggers.iter().fold(0u64, |m, t| m | 1 << t.event as u32);
     // Sagas (CR 714): the final chapter number is the greatest of its
     // chapter abilities' (714.2d); the IR also states it (`chapter_count`),
@@ -1424,6 +1441,8 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         for n in names {
             match super::effect_ext::kw_by_name(n) {
                 Some(k) => set.insert(k),
+                // (A static ability's: `Kw::Fear`.)
+                None if n == "fear" => set.insert(Kw::Fear),
                 None => l.unsupported(format!("CardPrinting.equipment_bonuses({n})")),
             }
         }
@@ -1949,6 +1968,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         unblockable_by,
         no_untap: *doesnt_untap_during_untap_step,
         lc,
+        aa,
         enters_counters,
         trig_mask,
         protection,
@@ -2743,6 +2763,8 @@ fn lower_keyword(l: &mut Lowerer, k: &cats::Keyword) -> Option<Kw> {
         K::Swampwalk => Kw::Swampwalk,
         K::Mountainwalk => Kw::Mountainwalk,
         K::Forestwalk => Kw::Forestwalk,
+        // Fear (CR 702.36; ENGINE.md 290.1).
+        K::Fear => Kw::Fear,
         other => {
             l.unsupported(format!("Keyword:{other:?}"));
             return None;

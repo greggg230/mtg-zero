@@ -42,6 +42,7 @@ pub mod hogaak_c;
 pub mod lands_a;
 pub mod lands_b;
 pub mod lands_c;
+pub mod alpha_a;
 pub mod printing;
 pub mod statics;
 pub mod support;
@@ -139,6 +140,9 @@ pub struct Lowerer<'a> {
     /// An effect of the card gives a basic land type in addition
     /// (`given_subtype`; `CardDef::gives_basic_land_type`).
     pub gives_basic: bool,
+    /// The keywords a static ability an effect gives the card itself makes
+    /// its enchanted creature lose (`AaDef::gained_loses`, ENGINE.md 290.1).
+    pub gained_loses: crate::db::KwSet,
 }
 
 /// Which face of a card a printing describes (ENGINE.md 25).
@@ -358,10 +362,12 @@ pub(crate) fn lower_card_in(
         spell_x: false,
         reanimates: false,
         gives_basic: false,
+        gained_loses: crate::db::KwSet::default(),
     };
     let mut def = printing::lower_printing(&mut l, p);
     def.converge = l.converge;
     hogaak_a::check_def(&mut l, &def);
+    alpha_a::check_def(&mut l, &def);
     def.gives_basic_land_type = l.gives_basic;
     if l.uses_prepare && def.prepare.is_none() {
         l.unsupported("Effect:SourceBecomesPrepared(without a prepare spell)");

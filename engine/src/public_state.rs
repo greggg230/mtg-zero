@@ -184,7 +184,8 @@ pub fn fields() -> Vec<Field> {
         lki_power: Public "the power of objects that left the battlefield as they last existed (CR 608.2h; ENGINE.md 226): layout v8's lki tokens (ENGINE.md 236)",
         loyalty: Public "loyalty abilities activated this turn (CR 606.3)",
         pool_restr: Public "the part of a pool's mana with a spending restriction other than the Workshop's (CR 106.6; ENGINE.md 99.12)",
-        moon_game: Derived "fast path: a card of the game says nonbasic lands are Mountains",
+        moon_game: Derived "fast path: a card of the game says nonbasic lands are Mountains, or sets its enchanted land's type",
+        aa_seen: Derived "fast path: the rules of Alpha's Auras a card of the game has (ENGINE.md 290.1)",
         lands_entered: Public "the lands that entered the battlefield under each player's control this turn (Bioengineered Future; ENGINE.md 99.12)",
         spell_lki: Public "spells that left the stack while an ability about them waited: their definition, item and mana value as they last existed there (CR 608.2h: \"copy it\"): layout v8's lki, lki_spells and lki_relations tokens (ENGINE.md 236)",
         entering_copy: Derived "transient: set and cleared around one move",
@@ -2770,12 +2771,15 @@ pub const MOD_PERTURBATIONS: [(&str, &str); 21] = [
 /// `StaticDef` only, and `Game::add_effect` refuses them loudly (`Mod::static_only`). A static
 /// ability is its source's printed text (its identity, encoded) applied to the encoded board, so
 /// what it does is a function of the row.
-pub const STATIC_ONLY_MODS: [(&str, &str); 5] = [
+pub const STATIC_ONLY_MODS: [(&str, &str); 8] = [
     ("PtPer", "an Equipment's or a static ability's \"+p/+t for each\" (lower/statics.rs, lower/printing.rs)"),
     ("PtPerSourceCounter", "\"+1/+1 for each +1/+1 counter on this Equipment\" (lower/printing.rs)"),
     ("PtPerGraveyardCards", "Dark Matter Manipulator's \"+2/+0 for every seven cards in your graveyard\" (lower/statics.rs; the graveyard is encoded)"),
     ("AttackDespiteDefender", "\"can attack as though it didn't have defender\" (Mechan Shieldmate; lower/statics.rs)"),
     ("PowerPlusGreatestMv", "Emissary Escort's \"+X/+0\" (lower/eoe_a.rs)"),
+    ("AttackAsThoughHaste", "\"enchanted creature can attack as though it had haste\" (Instill Energy; lower/alpha_a.rs)"),
+    ("PtHalfCount", "Aspect of Wolf's \"+X/+Y\", half the Forests (lower/alpha_a.rs)"),
+    ("ArtifactCreatureManaValuePt", "Animate Artifact's \"it's an artifact creature with power and toughness each equal to its mana value\" (lower/alpha_a.rs)"),
 ];
 
 /// The variant's name of a `Mod` ([`MOD_PERTURBATIONS`], [`STATIC_ONLY_MODS`]): an exhaustive
@@ -2808,6 +2812,9 @@ pub fn mod_variant(m: &Mod) -> &'static str {
         Mod::PreventCombatDamage => "PreventCombatDamage",
         Mod::MustAttackPlayer => "MustAttackPlayer",
         Mod::PowerPlusGreatestMv { .. } => "PowerPlusGreatestMv",
+        Mod::AttackAsThoughHaste => "AttackAsThoughHaste",
+        Mod::PtHalfCount { .. } => "PtHalfCount",
+        Mod::ArtifactCreatureManaValuePt => "ArtifactCreatureManaValuePt",
     }
 }
 
@@ -2841,6 +2848,9 @@ pub fn mod_samples() -> Vec<Mod> {
         Mod::PreventCombatDamage,
         Mod::MustAttackPlayer,
         Mod::PowerPlusGreatestMv { types: 0 },
+        Mod::AttackAsThoughHaste,
+        Mod::PtHalfCount { filter: Filter::Any, power_up: false, toughness_up: true },
+        Mod::ArtifactCreatureManaValuePt,
     ]
 }
 

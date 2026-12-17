@@ -27,7 +27,8 @@ pub(crate) fn printing_board_rules(
     let mut out = LcDef::default();
     let mut granted = Vec::new();
     // (A state trigger, Dark Depths', is lowered by `lands_a::lower_board_rules`, ENGINE.md 270.1, 270.4.)
-    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_))).count();
+    // (The rules about the enchanted permanent: `alpha_a::printing_board_rules`, ENGINE.md 290.1.)
+    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r)).count();
     if statics > 0 && ty & types::PERMANENT == 0 {
         l.unsupported("CardPrinting.board_rules(not a permanent)");
         return (out, granted);
@@ -81,6 +82,18 @@ pub(crate) fn printing_board_rules(
             }
             // A state-triggered ability (Dark Depths'): `lands_a::lower_board_rules`.
             R::StateTrigger(_) => {}
+            R::EnchantedHasProtection(_)
+            | R::EnchantedAttacksAsThoughHaste(_)
+            | R::EnchantedAttacksAsThoughNoDefender(_)
+            | R::EnchantedCantBeBlockedExceptBy(_)
+            | R::EnchantedMustBeBlockedByAllAble(_)
+            | R::EnchantedCantBeEnchantedByOtherAuras(_)
+            | R::EnchantedLandIsType(_)
+            | R::EnchantedIsArtifactCreatureWithManaValuePT(_)
+            | R::EnchantedGetsHalfCount(_)
+            | R::EnchantedHasTriggeredAbility(_)
+            | R::EnchantedTappedForManaAdds(_)
+            | R::EnchantedLosesKeyword(_) => {}
             R::CastOnlyBeforeStep(_) | R::UntapLimit(_) => {
                 l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
             }

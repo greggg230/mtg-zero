@@ -45,6 +45,7 @@ pub(crate) fn grant_control_ability(l: &mut Lowerer, def: &mut crate::db::CardDe
         loyalty: None,
         discounts: vec![crate::db::Discount::SourcePower],
         boast: false,
+        once_turn: false,
         x: false,
         special: None,
     };

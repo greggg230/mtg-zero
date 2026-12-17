@@ -362,6 +362,14 @@ impl Game {
                     }
                     continue;
                 }
+                // ('Enchanted land has "<triggered ability>"': the host's,
+                // not the Aura's; below.)
+                if !def.aa.granted_to_host.is_empty() && def.aa.granted_to_host.contains(&(i as u8)) {
+                    if t.event == ev.kind && !o.spell && !o.gy {
+                        self.fire_granted_to_host(o, i as u8, &ev, ctx);
+                    }
+                    continue;
+                }
                 if t.event != ev.kind
                     || def.gy_triggers && o.gy != in_graveyard(&t.pred)
                     || o.spell && !names_this_spell(&t.pred)
@@ -500,14 +508,28 @@ impl Game {
     /// controller's), in the battlefield's order (their order on the stack is
     /// the controller's choice, 603.3b).
     fn fire_granted_to_creatures(&mut self, g: Observer, slot: u8, ev: &Event, ctx: EvCtx) {
-        let ts = self.objs[g.r.idx.i()].timestamp;
         let creatures: Vec<CardIdx> = self
             .battlefield
             .iter()
             .copied()
-            .filter(|&c| self.is_creature(c) && self.loss_ts(c).is_none_or(|l| l < ts))
+            .filter(|&c| self.is_creature(c))
             .collect();
-        for c in creatures {
+        self.fire_granted(g, slot, ev, ctx, creatures);
+    }
+
+    /// 'Enchanted land has "<triggered ability>"' (Farmstead; ENGINE.md
+    /// 290.1): trigger `slot` of Aura `g`'s definition is an ability of the
+    /// permanent it is attached to, as for `fire_granted_to_creatures`.
+    fn fire_granted_to_host(&mut self, g: Observer, slot: u8, ev: &Event, ctx: EvCtx) {
+        let host = self.objs[g.r.idx.i()].attached.filter(|&h| self.live(h) && self.objs[h.idx.i()].zone == Zone::Battlefield);
+        self.fire_granted(g, slot, ev, ctx, host.into_iter().map(|h| h.idx).collect());
+    }
+
+    /// The permanents `to` have trigger `slot` of permanent `g`'s definition
+    /// but for those that lost their abilities after `g`'s timestamp.
+    fn fire_granted(&mut self, g: Observer, slot: u8, ev: &Event, ctx: EvCtx, to: Vec<CardIdx>) {
+        let ts = self.objs[g.r.idx.i()].timestamp;
+        for c in to.into_iter().filter(|&c| self.loss_ts(c).is_none_or(|l| l < ts)).collect::<Vec<_>>() {
             let o = &self.objs[c.i()];
             let r = ObjRef { idx: c, inc: o.inc };
             let controller = o.controller;
@@ -629,6 +651,17 @@ impl Game {
                 Subj::Obj(r) => self.objs[src.r.idx.i()].attached == Some(r) && self.live(r),
                 _ => false,
             },
+            // (The host's controller now: "enchanted creature's controller";
+            // ENGINE.md 290.1.)
+            TrigPred::ControlsHost(s) => match (ev.subject(*s), self.objs[src.r.idx.i()].attached) {
+                (Subj::Player(p), Some(h)) => self.live(src.r) && self.live(h) && self.objs[h.idx.i()].controller == p,
+                _ => false,
+            },
+            TrigPred::HostMatches(f) => {
+                let ctx = crate::cast::Ctx { controller: src.controller, source: Some(src.r) };
+                let host = self.objs[src.r.idx.i()].attached;
+                self.live(src.r) && host.is_some_and(|h| self.live(h) && self.subject_matches(f, h.idx, &ctx))
+            }
             TrigPred::HostAttacksWithAnother => {
                 let host = self.objs[src.r.idx.i()].attached;
                 host.is_some_and(|h| self.live(h) && self.objs[h.idx.i()].attacking) && self.attackers().len() >= 2

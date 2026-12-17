@@ -57,6 +57,7 @@ pub(crate) fn printing_w6_grants(def: &mut crate::db::CardDef, blue_to_artifacts
         loyalty: None,
         discounts: Vec::new(),
         boast: false,
+        once_turn: false,
         x: false,
         special: None,
     };

@@ -266,7 +266,9 @@ fn mod_change(m: &Mod) -> u8 {
         | Mod::PtPerSourceCounter { .. }
         | Mod::PtPerGraveyardCards { .. }
         | Mod::SwitchPt
+        | Mod::PtHalfCount { .. }
         | Mod::PowerPlusGreatestMv { .. } => PT,
+        Mod::ArtifactCreatureManaValuePt => TYPES | PT,
         Mod::Types { .. } | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } => TYPES,
         Mod::Colors(_) => COLORS,
         Mod::Keywords(_) | Mod::Protection(_) | Mod::GainSacMana(_) | Mod::GainLatent(_) => ABILITIES,
@@ -279,6 +281,7 @@ fn mod_change(m: &Mod) -> u8 {
         | Mod::CantBeBlocked
         | Mod::MustAttack
         | Mod::AttackDespiteDefender
+        | Mod::AttackAsThoughHaste
         | Mod::Goad
         | Mod::PreventCombatDamage
         | Mod::MustAttackPlayer => 0,
@@ -735,7 +738,7 @@ impl Game {
                         || matches!(&st.scope, Scope::Matching { filter, .. } if reads_w(filter));
                     for m in &st.mods {
                         let amount = match m {
-                            Mod::PtPer { filter, .. } => !w.leave.is_empty() || reads_w(filter),
+                            Mod::PtPer { filter, .. } | Mod::PtHalfCount { filter, .. } => !w.leave.is_empty() || reads_w(filter),
                             Mod::PtPerSourceCounter { .. } => w.counters.contains(&s),
                             // (A card put into or taken from a graveyard, a
                             // permanent sacrificed into one: Dark Matter
@@ -765,8 +768,13 @@ impl Game {
             if w.leave.iter().any(|&c| self.abilities(c).grants_equipped.is_some()) {
                 out.0 |= kind::ABILITIES;
             }
+            // (A gained "enchanted creature loses flying"; ENGINE.md 290.1.)
+            if w.leave.iter().any(|&c| !self.def_of(c).aa.gained_loses.is_empty()) {
+                out.0 |= kind::ABILITIES;
+            }
             let on_bf = |f: &dyn Fn(&crate::db::CardDef) -> bool| self.battlefield.iter().any(|&c| f(self.def_of(c)));
-            let moon = if public { on_bf(&|d| d.nonbasic_lands_are_mountains) } else { self.moon_game };
+            // ("Enchanted land is a Swamp" sets a land's type too, ENGINE.md 290.1.)
+            let moon = if public { on_bf(&|d| d.nonbasic_lands_are_mountains || d.aa.land_type.is_some()) } else { self.moon_game };
             let w3 = if public { self.battlefield.iter().fold(0, |a, &c| a | self.def_of(c).w3.seen) } else { self.w3.seen };
             if moon {
                 out.0 |= kind::TYPES | kind::ABILITIES;

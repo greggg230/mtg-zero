@@ -739,7 +739,7 @@ impl PayMana {
 
 /// A mana ability's life cost, one unit's (`Unit::life`): at most 99 (the
 /// lowering's bound on a printed life cost).
-fn mana_life(ad: &ActivatedDef) -> u8 {
+pub(crate) fn mana_life(ad: &ActivatedDef) -> u8 {
     u8::try_from(ad.cost.life).expect("a mana ability's life: at most 99, lowering")
 }
 
@@ -1062,6 +1062,12 @@ impl Game {
                 extra[t] = extra[t].saturating_add(creature_bonus[t]);
             }
         }
+        if tap && self.aa_seen & crate::alpha_a::SEEN_TAP_MANA != 0 {
+            let host = self.host_tap_bonus(x);
+            for t in 0..6 {
+                extra[t] = extra[t].saturating_add(u8::try_from(host[t]).unwrap_or(u8::MAX));
+            }
+        }
         extra
     }
 
@@ -1070,7 +1076,7 @@ impl Game {
     /// mana, add an additional" abilities add when `x` is tapped for mana by
     /// an ability with {T} (`tap`), per type, with no bound.
     pub(crate) fn tap_bonus_wide(&self, x: CardIdx, tap: bool) -> [u64; 6] {
-        let mut extra = [0u64; 6];
+        let mut extra = if tap { self.host_tap_bonus(x) } else { [0u64; 6] };
         let land = self.is_type(x, crate::db::types::LAND);
         let creature = tap && self.is_creature(x);
         if !land && !creature {
@@ -1160,6 +1166,14 @@ impl Game {
             if !self.players.iter().any(|pl| pl.attacked_with.contains(&r))
                 || self.marks.iter().any(|&(o, m)| o == r && m == crate::game::Mark::Boasted(turn))
             {
+                return false;
+            }
+        }
+        // "Activate only once each turn" (CR 602.5b; ENGINE.md 290.1: the
+        // permanent's one such ability, `alpha_a::check_def`).
+        if ad.once_turn {
+            let r = self.obj_ref(card);
+            if self.done_once.iter().any(|x| x.0 == r && x.1 & crate::alpha_a::ACTIVATED_ONCE != 0) {
                 return false;
             }
         }
@@ -1307,7 +1321,7 @@ impl Game {
                 // subtypes; a creature's), which depends on the object.
                 let extra_of = |x: CardIdx| self.tap_bonus(x, ad.cost.tap, &bonus, &creature_bonus);
                 let extra = extra_of(c);
-                let bonuses = !bonus.is_empty() || creature_bonus != [0; 6];
+                let bonuses = !bonus.is_empty() || creature_bonus != [0; 6] || self.aa_seen & crate::alpha_a::SEEN_TAP_MANA != 0;
                 // Same definition and ability: the same yield (it depends on
                 // the controller only; the linked colours on the source; the
                 // additional mana of the object: an animated land of a
@@ -4779,6 +4793,7 @@ mod tests {
                 loyalty: None,
                 discounts: Vec::new(),
                 boast: false,
+                once_turn: false,
                 x: false,
                 special: None,
             };
@@ -4817,6 +4832,7 @@ mod tests {
                 loyalty: None,
                 discounts: Vec::new(),
                 boast: false,
+                once_turn: false,
                 x: false,
                 special: None,
             };
@@ -5127,6 +5143,7 @@ mod tests {
                 loyalty: None,
                 discounts: Vec::new(),
                 boast: false,
+                once_turn: false,
                 x: false,
                 special: None,
             };

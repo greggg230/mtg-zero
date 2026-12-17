@@ -1270,7 +1270,7 @@ fn type_mask(out: &mut [f32], t: u16) {
 
 /// A keyword's index among `encode::KWS` then `encode::KWS_V7` (`ef::KWS`, `ct::KW`).
 fn kw_index(k: crate::db::Kw) -> usize {
-    let f = encode::kw_float(k);
+    let f = encode::kw_float(k).unwrap_or_else(|| panic!("{k:?} has no float: no effect may give it (encode::kw_float)"));
     if f >= encode::perm::KW_V7 {
         encode::KWS.len() + f - encode::perm::KW_V7
     } else {
@@ -1305,7 +1305,14 @@ pub fn mod_index(m: &crate::db::Mod) -> usize {
         M::ControlFrom(_) => 18,
         M::PreventCombatDamage => 19,
         M::MustAttackPlayer => 20,
-        M::PtPer { .. } | M::PtPerSourceCounter { .. } | M::PtPerGraveyardCards { .. } | M::AttackDespiteDefender | M::PowerPlusGreatestMv { .. } => {
+        M::PtPer { .. }
+            | M::PtPerSourceCounter { .. }
+            | M::PtPerGraveyardCards { .. }
+            | M::AttackDespiteDefender
+            | M::PowerPlusGreatestMv { .. }
+            | M::AttackAsThoughHaste
+            | M::PtHalfCount { .. }
+            | M::ArtifactCreatureManaValuePt => {
             unreachable!("a static ability's mod {m:?} in an effect (Game::add_effect refuses it)")
         }
     }
@@ -1432,7 +1439,14 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
             | M::ExileIfLeaves
             | M::PreventCombatDamage
             | M::MustAttackPlayer => {}
-            M::PtPer { .. } | M::PtPerSourceCounter { .. } | M::PtPerGraveyardCards { .. } | M::AttackDespiteDefender | M::PowerPlusGreatestMv { .. } => {
+            M::PtPer { .. }
+            | M::PtPerSourceCounter { .. }
+            | M::PtPerGraveyardCards { .. }
+            | M::AttackDespiteDefender
+            | M::PowerPlusGreatestMv { .. }
+            | M::AttackAsThoughHaste
+            | M::PtHalfCount { .. }
+            | M::ArtifactCreatureManaValuePt => {
                 unreachable!("a static ability's mod in an effect")
             }
         }

@@ -445,6 +445,10 @@ impl Game {
             let r = self.obj_ref(card);
             self.marks.push((r, crate::game::Mark::Boasted(self.turn.number as u16)));
         }
+        if let (true, AbilitySlot::Activated(i)) = (ad.once_turn, slot) {
+            let r = self.obj_ref(card);
+            self.done_once.push((r, crate::alpha_a::ACTIVATED_ONCE | i));
+        }
         if ad.mana().is_some() {
             self.agenda.push(Task::ManaNow { src: Src::of(card, slot), step: crate::decision::NumberStep::FIRST });
             return;
@@ -1843,6 +1847,11 @@ impl Game {
                     }
                 }
             }
+            // ("Whenever enchanted land is tapped for mana, its controller
+            // adds an additional {G}": ENGINE.md 290.1.)
+            for (m, n) in more.iter_mut().zip(self.host_tap_bonus(src.card)) {
+                *m = m.saturating_add(u8::try_from(n).unwrap_or(u8::MAX));
+            }
             if more != [0; 6] {
                 for v in prods.iter_mut() {
                     for t in 0..6 {
@@ -2024,7 +2033,10 @@ impl Game {
                 Some(Choice::Number(k)) => {
                     const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
                     self.marks.push((r, crate::game::Mark::ChosenColor(k)));
-                    if let Some(s) = self.db.subtype_id(BASICS[k as usize]) {
+                    // ("Enchanted land is the chosen type", an Aura's:
+                    // `Game::land_type_set` reads the mark; ENGINE.md 290.1.)
+                    let own = self.def_of(card).aa.land_type.is_none();
+                    if let Some(s) = self.db.subtype_id(BASICS[k as usize]).filter(|_| own) {
                         let m = crate::db::Mod::Types { add: 0, subtypes: vec![s], replace: false };
                         self.add_effect(crate::layers::Affected::Obj(r), m, crate::layers::Until::Forever, p);
                     }

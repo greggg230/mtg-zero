@@ -664,6 +664,7 @@ impl Game {
             pool_restr: _,
             lands_entered: _,
             moon_game: _,
+            aa_seen: _,
             spell_lki,
             entering_copy: _,
             entering_times: _,

@@ -438,6 +438,17 @@ pub(crate) fn lower_static(l: &mut Lowerer, s: &cats::StaticAbility, repl: &mut 
     Some(StaticDef { scope, cond, mods })
 }
 
+/// A predicate on permanents counted by a static ability (its filter one the
+/// layers read, `Game::scope_matches`).
+pub(crate) fn scope_filter(l: &mut Lowerer, p: &cats::ObjectPredicate) -> Option<Filter> {
+    let f = lower_pred(l, p)?;
+    if !scope_filter_ok(&f) {
+        l.unsupported("a count of permanents (not a static scope filter)");
+        return None;
+    }
+    Some(f)
+}
+
 fn lower_scope(l: &mut Lowerer, s: &cats::StaticScope) -> Option<Scope> {
     let cats::StaticScope::StaticScope(nodes::StaticScope { kind, subtype, other, card_type }) = s;
     use enums::ScopeKind as K;

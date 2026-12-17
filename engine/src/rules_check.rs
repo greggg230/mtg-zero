@@ -569,7 +569,7 @@ fn may_attack(g: &Game, c: CardIdx, tapped: bool) -> Result<(), String> {
     // turn began (control_since: the turn control began; last_turn: the
     // number of that player's most recent turn).
     let since_turn_began = o.control_since < g.players[o.controller as usize].last_turn;
-    if !since_turn_began && !g.has_kw(c, Kw::Haste) {
+    if !since_turn_began && !g.has_kw(c, Kw::Haste) && !g.flags_of(c).attack_as_though_haste {
         return Err("summoning sick and no haste".into());
     }
     if g.has_kw(c, Kw::Defender) && !g.flags_of(c).attack_despite_defender {
@@ -593,6 +593,22 @@ fn may_block_pair(g: &Game, b: CardIdx, a: CardIdx) -> Result<(), String> {
     }
     if !ka.has(Kw::Shadow) && kb.has(Kw::Shadow) {
         return Err("a blocker with shadow (702.28b)".into());
+    }
+    // 702.36b: fear.
+    if ka.has(Kw::Fear) && g.types_of(b) & types::ARTIFACT == 0 && g.colors_of(b) & 0b100 == 0 {
+        return Err("fear (702.36b)".into());
+    }
+    // "Enchanted creature can't be blocked except by ..." (509.1b).
+    for &x in &g.battlefield {
+        if g.objs[x.i()].attached != Some(g.obj_ref(a)) {
+            continue;
+        }
+        if let Some(f) = &g.abilities(x).aa.blocked_only_by {
+            let ctx = crate::cast::Ctx { controller: g.objs[x.i()].controller, source: Some(g.obj_ref(x)) };
+            if !g.card_matches(f, b, &ctx) {
+                return Err(format!("{} (509.1b)", describe(g, x)));
+            }
+        }
     }
     let dp = g.objs[b.i()].controller;
     for (k, land) in [(Kw::Plainswalk, "Plains"), (Kw::Islandwalk, "Island"), (Kw::Swampwalk, "Swamp"), (Kw::Mountainwalk, "Mountain"), (Kw::Forestwalk, "Forest")] {

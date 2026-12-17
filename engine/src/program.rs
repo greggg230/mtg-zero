@@ -299,6 +299,10 @@ pub enum On {
     /// Every token the last `CreateToken` made that is still that
     /// permanent ("they gain haste").
     MadeAll,
+    /// The permanent the ability's source is attached to ("enchanted
+    /// creature"): now, or (the source left) as it last was (CR 608.2h), if
+    /// it is still that permanent (`Game::host_of_source`, ENGINE.md 290.1).
+    Host,
 }
 
 /// Effect instructions added after the network layout v1 fixed the list of
@@ -1016,6 +1020,8 @@ pub enum Ext {
     DelverSb(crate::delver_sb::DelverSb),
     /// Legacy Lands, lane C (ENGINE.md 270.3).
     LandsC(crate::lands_c::LC),
+    /// Limited Edition Alpha, lane A: the Auras (ENGINE.md 290.1).
+    AlphaA(crate::alpha_a::AA),
 }
 
 /// What a delayed trigger is about ("that card", "that much").
@@ -1332,6 +1338,7 @@ impl Op {
             Op::Ext(Ext::SnS(x)) => x.uses_event(),
             Op::Ext(Ext::DelverSb(x)) => x.uses_event(),
             Op::Ext(Ext::LandsC(x)) => x.uses_event(),
+            Op::Ext(Ext::AlphaA(x)) => x.uses_event(),
             Op::DealDamage { amount, .. } | Op::DamageAll { amount, .. } => amt(amount),
             Op::DamagePlayer { amount, who: w } => amt(amount) || who(w),
             Op::Draw { who: w, n } | Op::GainLife { who: w, n } | Op::LoseLife { who: w, n } | Op::DiscardRandom { who: w, n } => {
@@ -1370,6 +1377,7 @@ impl Op {
             Op::Ext(Ext::EoeW6(x)) => x.jump_target(),
             Op::Ext(Ext::DdA(x)) => x.jump_target(),
             Op::Ext(Ext::DoomsdayB(x)) => x.jump_target(),
+            Op::Ext(Ext::AlphaA(x)) => x.jump_target(),
             _ => None,
         }
     }

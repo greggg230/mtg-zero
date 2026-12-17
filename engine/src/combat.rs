@@ -88,7 +88,7 @@ impl Game {
     pub(crate) fn can_attack(&self, c: CardIdx) -> bool {
         self.is_creature(c)
             && !self.objs[c.i()].tapped
-            && (!self.is_sick(c) || self.has_kw(c, Kw::Haste))
+            && (!self.is_sick(c) || self.has_kw(c, Kw::Haste) || self.flags_of(c).attack_as_though_haste)
             && (!self.has_kw(c, Kw::Defender) || self.flags_of(c).attack_despite_defender)
     }
 
@@ -107,6 +107,13 @@ impl Game {
         }
         // CR 702.14c: landwalk (ENGINE.md 124.3).
         if self.landwalk_unblockable(ka, b) {
+            return false;
+        }
+        // CR 702.36b: fear.
+        if ka.has(Kw::Fear) && self.fear_stops(b) {
+            return false;
+        }
+        if self.aura_blocked_only(b, a) {
             return false;
         }
         if self.flags_of(a).cant_be_blocked || self.protected_from(a, &self.damage_source_of(b)) {
@@ -504,6 +511,17 @@ impl Game {
             let mut ev = Event::obj(EventKind::DealtDamage, o);
             ev.amount = self.exact_count(n, "combat damage dealt to one recipient");
             self.event(ev);
+        }
+        // (And each player in all: "whenever you're dealt damage", ENGINE.md
+        // 290.1.)
+        if self.db.aa.player_damage {
+            for p in 0..2 {
+                let n: crate::num::Wide = to_players.iter().filter(|x| x.1 == p).map(|x| x.2 as crate::num::Wide).sum();
+                if n > 0 {
+                    let amount = self.exact_count(n, "combat damage dealt to one player");
+                    self.event(Event { kind: EventKind::PlayerDealtDamage, a: Subj::Player(p), b: Subj::None, amount });
+                }
+            }
         }
         for (r, n) in by_source {
             let amount = self.exact_count(n, "combat damage dealt by one source");

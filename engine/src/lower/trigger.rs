@@ -110,6 +110,8 @@ pub(crate) fn lower_trigger(l: &mut Lowerer, t: &cats::TriggeredAbility, card_ty
         // "Whenever one or more permanent cards are put into your graveyard
         // from anywhere" (Moonshadow; ENGINE.md 220.3).
         Some(E::CardPutIntoGraveyard) => Some(EventKind::PutIntoGraveyard),
+        // "Whenever you're dealt damage" (ENGINE.md 290.1).
+        Some(E::PlayerDealtDamage) => Some(EventKind::PlayerDealtDamage),
         Some(other) => {
             l.unsupported(format!("Event:{other:?}"));
             None
@@ -224,6 +226,19 @@ pub(crate) fn lower_trigger(l: &mut Lowerer, t: &cats::TriggeredAbility, card_ty
             ability.program = b.program;
         }
     }
+    // "If enchanted creature has flying" (CR 603.4): checked again as the
+    // ability resolves. (At the top level only.)
+    if needs(&pred, &|p| matches!(p, TrigPred::HostMatches(_))) {
+        match host_condition(&pred) {
+            Some(filter) if ability.modes.is_none() => {
+                let mut b = crate::program::Builder { program: std::mem::take(&mut ability.program), ..Default::default() };
+                b.insert(0, crate::program::Op::Ext(crate::program::Ext::AlphaA(crate::alpha_a::AA::JumpUnlessHost { filter, to: 0 })));
+                b.patch(0);
+                ability.program = b.program;
+            }
+            _ => l.unsupported("TriggerPredicate:HostMatches(not an intervening if)"),
+        }
+    }
     // "Return this card from your graveyard ..." (Sword of the Meek): the
     // ability functions in the graveyard only.
     if *functions_in_graveyard {
@@ -272,6 +287,15 @@ fn source_condition(p: &TrigPred) -> Option<Filter> {
     }
 }
 
+/// A condition on the source's host at the top level of a predicate.
+fn host_condition(p: &TrigPred) -> Option<Filter> {
+    match p {
+        TrigPred::HostMatches(f) => Some(f.clone()),
+        TrigPred::And(a, b) => host_condition(a).or_else(|| host_condition(b)),
+        _ => None,
+    }
+}
+
 /// Does some part of the predicate satisfy `f`?
 fn needs(p: &TrigPred, f: &dyn Fn(&TrigPred) -> bool) -> bool {
     f(p)
@@ -296,13 +320,15 @@ fn slots_used(p: &TrigPred) -> Vec<Slot> {
         | TrigPred::Controlled(s, _)
         | TrigPred::FormerHost(s)
         | TrigPred::Granted(s)
-        | TrigPred::IsHost(s) => {
+        | TrigPred::IsHost(s)
+        | TrigPred::ControlsHost(s) => {
             vec![*s]
         }
         TrigPred::Always
         | TrigPred::If(_)
         | TrigPred::State(_)
         | TrigPred::Source(_)
+        | TrigPred::HostMatches(_)
         | TrigPred::Chapter(_)
         | TrigPred::Level(_)
         | TrigPred::TimesPerSubject(..)
@@ -369,6 +395,11 @@ fn lower_trig_pred(l: &mut Lowerer, p: &cats::TriggerPredicate) -> Option<TrigPr
         // "Enchanted creature" / "equipped creature" as the subject: the
         // permanent the source is attached to now (ENGINE.md 99.2).
         P::IsHost(nodes::IsHost { subject }) => Some(TrigPred::IsHost(slot(l, subject)?)),
+        // "At the beginning of the upkeep of enchanted creature's
+        // controller" (ENGINE.md 290.1): the event's player.
+        P::EventPlayerControlsHost(nodes::EventPlayerControlsHost {}) => Some(TrigPred::ControlsHost(Slot::Player)),
+        // "If enchanted creature has flying": an intervening "if" (603.4).
+        P::HostMatches(nodes::HostMatches { inner }) => Some(TrigPred::HostMatches(lower_pred(l, inner)?)),
         // "Whenever you cast or copy": a copy of a spell counts too (CR
         // 707.10; `TrigPred::OrCopy`).
         P::CastOrCopy(nodes::CastOrCopy {}) => Some(TrigPred::OrCopy),

@@ -341,7 +341,29 @@ impl Game {
                             let r = self.obj_ref(card);
                             self.marks.contains(&(r, crate::game::Mark::HasteMana))
                         };
-                        let entered = self.put_onto_battlefield(card, item.controller);
+                        // CR 608.3c: a bestowed Aura or an Aura spell
+                        // enters attached to the permanent it targeted
+                        // (checked as it began resolving), seen so by what
+                        // triggers as it enters ("when this Aura enters, if
+                        // enchanted creature has flying", ENGINE.md 290.1).
+                        let host = (bestowed || self.def_of(card).aura_spell).then(|| match item.targets.first() {
+                            Some(&(_, Target::Obj(h))) => Some(h),
+                            _ => None,
+                        });
+                        let host = host.flatten();
+                        // "Can't be enchanted by other Auras": it can't enter
+                        // attached to that (303.4c, 101.2), and a spell is
+                        // put into its owner's graveyard instead (303.4g).
+                        if host.is_some_and(|h| self.no_other_aura(card, h.idx)) {
+                            self.clear_entering();
+                            self.entering_cast = false;
+                            self.note(|g| format!("{} can't enchant that: put into its owner's graveyard", g.name(card)));
+                            self.move_card(card, Zone::Graveyard, Pos::Top);
+                            self.turn.priority = self.turn.active;
+                            self.turn.passes = 0;
+                            return;
+                        }
+                        let entered = self.put_onto_battlefield_attached(card, item.controller, host);
                         if haste && self.objs[card.i()].zone == Zone::Battlefield {
                             let mut k = crate::db::KwSet::default();
                             k.insert(crate::db::Kw::Haste);
@@ -362,14 +384,6 @@ impl Game {
                         if let Some((def, slot)) = grant {
                             if self.live(entered) && self.objs[card.i()].zone == Zone::Battlefield {
                                 self.marks.push((entered, crate::game::Mark::LeaveTrigger { def, slot, exile: false }));
-                            }
-                        }
-                        // CR 608.3c: a bestowed Aura enters attached to the
-                        // creature it targeted (checked as it began
-                        // resolving).
-                        if (bestowed || self.def_of(card).aura_spell) && self.objs[card.i()].zone == Zone::Battlefield {
-                            if let Some(&(_, Target::Obj(h))) = item.targets.first() {
-                                self.objs[card.i()].attached = Some(h);
                             }
                         }
                     } else if self.def_of(card).buyback && item.cost_option == 1 {

@@ -30,14 +30,17 @@ impl Game {
     /// Could Aura `aura` (its controller `p`) enchant permanent `h` (CR
     /// 303.4a, 702.5a): what its enchant ability allows (its spell's target
     /// filter, "you" its controller), not itself, not protected from it
-    /// (702.16c)?
+    /// (702.16c; "this effect doesn't remove this Aura": the protection the
+    /// Aura itself gives aside, 702.16n), no other Aura on it keeping it out
+    /// ("can't be enchanted by other Auras", 303.4c; ENGINE.md 290.1)?
     pub(crate) fn aura_enchants(&self, aura: CardIdx, p: PlayerId, h: CardIdx) -> bool {
         let Some(req) = self.def_of(aura).spell.as_ref().and_then(|s| s.targets.first()) else { return false };
         let ctx = crate::cast::Ctx { controller: p, source: Some(self.obj_ref(aura)) };
         h != aura
             && self.objs[h.i()].zone == Zone::Battlefield
             && self.card_matches(&req.filter, h, &ctx)
-            && !self.protected_from(h, &self.damage_source_of(aura))
+            && !self.protected_by(self.protection_but(h, Some(aura)), h, &self.damage_source_of(aura))
+            && !self.no_other_aura(aura, h)
     }
 
     /// CR 704.5m for an Aura that enchants a permanent: attached to nothing,

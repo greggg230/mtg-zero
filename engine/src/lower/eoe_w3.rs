@@ -72,6 +72,7 @@ pub(crate) fn printing_w3(l: &mut Lowerer, def: &mut crate::db::CardDef, food_ty
             loyalty: None,
             discounts: Vec::new(),
             boast: false,
+            once_turn: false,
             x: false,
             special: None,
         };

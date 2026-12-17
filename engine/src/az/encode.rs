@@ -1939,7 +1939,7 @@ impl Game {
         st[perm::BLOCKERS] = squash(self.battlefield.iter().filter(|&&x| self.objs[x.i()].blocking == Some(c)).count() as f32 / 4.0);
         let kws = self.keywords_of(c);
         for kw in KWS.iter().chain(KWS_V7.iter()) {
-            st[kw_float(*kw)] = kws.has(*kw) as u8 as f32;
+            st[kw_float(*kw).expect("a keyword with a float")] = kws.has(*kw) as u8 as f32;
         }
         st[perm::TOKEN] = self.is_token(c) as u8 as f32;
         st[perm::NEW] = (ob.control_since == self.turn.number) as u8 as f32;
@@ -3744,9 +3744,12 @@ impl Game {
 /// Every keyword's float in a permanent's status: v4's 15 (`KWS`, at
 /// `perm::KEYWORDS`) and layout v7's 7 (`KWS_V7`, at `perm::KW_V7`; ENGINE.md
 /// 125). Exhaustive: a new keyword is a compile error here until it has a
-/// float (a new layout).
-pub fn kw_float(kw: Kw) -> usize {
-    match kw {
+/// float (a new layout), or a reason to have none. `Kw::Fear` has none: only
+/// a card's printed text or an attached Aura's static ability gives it (the
+/// lowering refuses an effect that does), each encoded with its identity and
+/// its attachment (ENGINE.md 290.1).
+pub fn kw_float(kw: Kw) -> Option<usize> {
+    Some(match kw {
         Kw::Flying => perm::KEYWORDS,
         Kw::Reach => perm::KEYWORDS + 1,
         Kw::FirstStrike => perm::KEYWORDS + 2,
@@ -3769,7 +3772,8 @@ pub fn kw_float(kw: Kw) -> usize {
         Kw::Swampwalk => perm::KW_V7 + 4,
         Kw::Mountainwalk => perm::KW_V7 + 5,
         Kw::Forestwalk => perm::KW_V7 + 6,
-    }
+        Kw::Fear => return None,
+    })
 }
 
 /// Layout v7's keywords outside `KWS` (ENGINE.md 125), in `perm::KW_V7`'s order.

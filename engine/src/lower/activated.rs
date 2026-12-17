@@ -36,6 +36,7 @@ pub(crate) fn lower_activated(l: &mut Lowerer, a: &cats::ActivatedAbility, from:
         activate_only_during_your_turn,
         exhaust,
         boast,
+        activate_only_once_each_turn,
     }) = a;
     l.deny("ActivatedAbility.room_half", room_half);
     l.deny("ActivatedAbility.tier_threshold", tier_threshold);
@@ -196,6 +197,10 @@ pub(crate) fn lower_activated(l: &mut Lowerer, a: &cats::ActivatedAbility, from:
     if *boast && (from != From::Battlefield || walker || matches!(effect, ActEffect::Mana(_))) {
         l.unsupported("ActivatedAbility.boast(not a creature's ability)");
     }
+    // "Activate only once each turn" (CR 602.5b; `alpha_a::check_def`).
+    if *activate_only_once_each_turn && (from != From::Battlefield || walker || *boast || matches!(effect, ActEffect::Mana(_))) {
+        l.unsupported("ActivatedAbility.activate_only_once_each_turn(a mana, loyalty or boast ability, or not on the battlefield)");
+    }
     // "This ability costs {1} less to activate for each legendary creature
     // you control" (CR 602.2b, 601.2f); a mana ability pays no mana here.
     let discounts = super::printing::lower_discounts(l, cost_reductions);
@@ -216,6 +221,7 @@ pub(crate) fn lower_activated(l: &mut Lowerer, a: &cats::ActivatedAbility, from:
         loyalty,
         discounts,
         boast: *boast && from == From::Battlefield && !walker,
+        once_turn: *activate_only_once_each_turn,
         x,
         special: None,
     })

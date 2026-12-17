@@ -92,6 +92,12 @@ pub enum Kw {
     Swampwalk,
     Mountainwalk,
     Forestwalk,
+    /// Fear (CR 702.36): can't be blocked except by artifact creatures and/or
+    /// black creatures (`Game::fear_stops`, ENGINE.md 290.1). (No float of its
+    /// own in the encoding: only a card's printed text or an attached Aura's
+    /// static ability gives it here, both encoded; the lowering refuses an
+    /// effect that gives it.)
+    Fear,
 }
 
 impl Kw {
@@ -257,6 +263,19 @@ pub enum Mod {
     /// controls (a static ability of the permanent itself; Emissary Escort,
     /// ENGINE.md 99.2).
     PowerPlusGreatestMv { types: u16 },
+    /// "Can attack as though it had haste" (CR 609.4, 702.10b): its attack
+    /// declaration only, not its {T} abilities (Instill Energy; a static
+    /// ability only, ENGINE.md 290.1).
+    AttackAsThoughHaste,
+    /// Layer 7c: +X/+Y, each half the number of permanents matching the
+    /// filter (relative to the static ability's controller), rounded up or
+    /// down (Aspect of Wolf; a static ability only, ENGINE.md 290.1).
+    PtHalfCount { filter: Filter, power_up: bool, toughness_up: bool },
+    /// Layers 4 and 7b: as long as it isn't a creature, it's an artifact
+    /// creature with power and toughness each equal to its mana value
+    /// (Animate Artifact; a static ability only; `Game::animator_of`,
+    /// ENGINE.md 290.1).
+    ArtifactCreatureManaValuePt,
 }
 
 impl Mod {
@@ -266,7 +285,14 @@ impl Mod {
     pub fn static_only(&self) -> bool {
         matches!(
             self,
-            Mod::PtPer { .. } | Mod::PtPerSourceCounter { .. } | Mod::PtPerGraveyardCards { .. } | Mod::AttackDespiteDefender | Mod::PowerPlusGreatestMv { .. }
+            Mod::PtPer { .. }
+                | Mod::PtPerSourceCounter { .. }
+                | Mod::PtPerGraveyardCards { .. }
+                | Mod::AttackDespiteDefender
+                | Mod::PowerPlusGreatestMv { .. }
+                | Mod::AttackAsThoughHaste
+                | Mod::PtHalfCount { .. }
+                | Mod::ArtifactCreatureManaValuePt
         )
     }
 
@@ -736,6 +762,11 @@ pub enum EventKind {
     /// left the stack since (`Game::check_state_triggers`; ENGINE.md
     /// 270.1).
     State,
+    /// A player was dealt damage, combat or not (CR 120.1; not life loss):
+    /// one event for the damage dealt to them at once, with the total
+    /// (510.2; "whenever you're dealt damage", Living Artifact, ENGINE.md
+    /// 290.1). Subject: the player.
+    PlayerDealtDamage,
 }
 
 /// When a delayed triggered ability triggers (CR 603.7).
@@ -791,6 +822,7 @@ impl EventKind {
             | E::BeginningOfCombat
             | E::BeginningOfEndStep
             | E::CreatureTokensCreated
+            | E::PlayerDealtDamage
             | E::ExiledFromLibGy => (&[Slot::Player], &[]),
             E::ToGraveyard | E::CountersAdded => (&[Slot::Obj], &[]),
             E::CardsPutIntoLibrary => (&[Slot::Player], &[]),
@@ -859,6 +891,14 @@ pub enum TrigPred {
     /// The subject is the permanent this source (an Equipment) is attached
     /// to now (a triggered ability it grants, CR 301.5c-like).
     IsHost(Slot),
+    /// The subject player controls the permanent this source is attached to
+    /// ("at the beginning of the upkeep of enchanted creature's
+    /// controller"; ENGINE.md 290.1).
+    ControlsHost(Slot),
+    /// The permanent this source is attached to matches the filter (an
+    /// intervening "if enchanted creature has flying", CR 603.4: its
+    /// ability's program checks it again, `AA::JumpUnlessHost`).
+    HostMatches(Filter),
     /// An intervening "if" (CR 603.4): checked when the event happens and
     /// again on resolution.
     If(Cond),
@@ -1502,6 +1542,9 @@ pub struct ActivatedDef {
     /// Boast (CR 702.142a): "activate only if this creature attacked this
     /// turn and only once each turn" (`Mark::Boasted`).
     pub boast: bool,
+    /// "Activate only once each turn" (CR 602.5b; `Game::done_once`, the
+    /// object's: a new controller doesn't reset it; ENGINE.md 290.1).
+    pub once_turn: bool,
     /// Its mana cost has {X} (CR 107.3, 602.2b: X announced as it is
     /// activated; the stack item's `x`).
     pub x: bool,
@@ -2026,6 +2069,8 @@ pub struct CardDef {
     /// The printing facts of the Legacy Lands cards of lane C (ENGINE.md
     /// 270.3).
     pub lc: crate::lands_c::LcDef,
+    /// The printing facts of Alpha's Auras (ENGINE.md 290.1).
+    pub aa: crate::alpha_a::AaDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
     /// `Game::moon_on`, ENGINE.md 99.12).
     pub nonbasic_lands_are_mountains: bool,
@@ -2254,11 +2299,15 @@ pub struct CardDb {
     /// activated abilities its own variant (the Mountain's ability, then
     /// those latent abilities: an effect may have given them, layer 6 after
     /// layer 4), as definitions (`Game::moon_def`; ENGINE.md 99.12).
-    pub(crate) moon_base: DefId,
-    pub(crate) moon_of: Vec<(DefId, DefId)>,
-    /// The interned land types (CR 205.3i) and "Mountain".
+    /// By basic land type (W U B R G): "nonbasic lands are Mountains" needs
+    /// the Mountain's only, "enchanted land is a <basic land type>" all five
+    /// (ENGINE.md 290.1).
+    pub(crate) moon_base: [DefId; 5],
+    pub(crate) moon_of: Vec<(DefId, u8, DefId)>,
+    /// The interned land types (CR 205.3i).
     pub(crate) land_subtypes: Vec<u16>,
-    pub(crate) mountain: Option<u16>,
+    /// The basic land types', W U B R G.
+    pub(crate) basic_subs: [Option<u16>; 5],
     /// A card of the table counts the lands that entered under a player's
     /// control this turn (`CardDef::etb_counter_per_land_entered`): the game
     /// keeps the count (`Game::lands_entered`).
@@ -2294,6 +2343,8 @@ pub struct CardDb {
     /// Which of the Legacy Lands lane C rules the table has (ENGINE.md
     /// 270.3).
     pub(crate) lc: crate::lands_c::LcDb,
+    /// Which of the rules of Alpha's Auras the table has (ENGINE.md 290.1).
+    pub(crate) aa: crate::alpha_a::AaDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2512,7 +2563,7 @@ impl CardDb {
         db.hand_alt_grants = db.defs.iter().any(|d| !d.casting.hand_alt_grants.is_empty());
         // (Cards W6 refuses for what else the table holds: out of the table,
         // listed with their blockers.)
-        for (name, why) in crate::eoe_w6::table_refusals(&db.defs) {
+        for (name, why) in crate::eoe_w6::table_refusals(&db.defs).into_iter().chain(crate::alpha_a::table_refusals(&db.defs)) {
             if db.by_name.remove(&name).is_some() {
                 db.unsupported.insert(name, vec![why]);
             }
@@ -2524,12 +2575,17 @@ impl CardDb {
         db.spend_kinds = crate::eoe_w2::spend_kinds(&db.defs);
         db.eldrazi = db.subtype_id("Eldrazi");
         db.moon = db.defs.iter().any(|d| d.nonbasic_lands_are_mountains);
-        if db.moon {
-            let base = crate::eoe_w2::mountain_def().clone();
+        let types: &[usize] = match (db.defs.iter().any(|d| d.aa.land_type.is_some()), db.moon) {
+            (true, _) => &[crate::mana::W, crate::mana::U, crate::mana::B, crate::mana::R, crate::mana::G],
+            (false, true) => &[crate::mana::R],
+            (false, false) => &[],
+        };
+        let cards = db.defs.len();
+        for &t in types {
+            let base = crate::eoe_w2::basic_land_def(t);
             let n = db.defs.len();
-            db.moon_base = n as DefId;
-            let variants: Vec<(DefId, CardDef)> = db
-                .defs
+            db.moon_base[t] = n as DefId;
+            let variants: Vec<(DefId, CardDef)> = db.defs[..cards]
                 .iter()
                 .enumerate()
                 .filter(|(_, d)| d.latent > 0)
@@ -2542,15 +2598,15 @@ impl CardDb {
                 .collect();
             db.defs.push(base);
             for (i, v) in variants {
-                db.moon_of.push((i, db.defs.len() as DefId));
+                db.moon_of.push((i, t as u8, db.defs.len() as DefId));
                 db.defs.push(v);
             }
         }
         db.land_subtypes = crate::eoe_w2::LAND_TYPES.iter().filter_map(|n| db.subtype_id(n)).collect();
-        db.mountain = db.subtype_id("Mountain");
+        db.basic_subs = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| db.subtype_id(n));
         db.watch_lands_entered = db.defs.iter().any(|d| d.etb_counter_per_land_entered);
         db.dredge = db.defs.iter().any(|d| d.lands_b.dredge > 0);
-        db.watch_lki_controller = db.defs.iter().any(crate::eoe_w2::reads_lki_controller);
+        db.watch_lki_controller = db.defs.iter().any(|d| crate::eoe_w2::reads_lki_controller(d) || crate::alpha_a::reads_dead_toughness(d));
         if db.defs.iter().any(|d| d.gives_basic_land_type) {
             for (name, t) in [("Plains", crate::mana::W), ("Island", crate::mana::U), ("Swamp", crate::mana::B), ("Mountain", crate::mana::R), ("Forest", crate::mana::G)] {
                 if let Some(sub) = db.subtype_id(name) {
@@ -2563,6 +2619,7 @@ impl CardDb {
         db.w6.kept = kept;
         db.state_triggers = db.defs.iter().any(|d| d.trig_mask & (1u64 << EventKind::State as u32) != 0);
         db.lc = crate::lands_c::LcDb::of(&db.defs);
+        db.aa = crate::alpha_a::AaDb::of(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);
@@ -2577,7 +2634,11 @@ impl CardDb {
         self.tap_bonus_max = self
             .defs
             .iter()
-            .map(|d| d.extra_mana_on_tap.len() as u32 + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32)
+            .map(|d| {
+                d.extra_mana_on_tap.len() as u32
+                    + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32
+                    + d.aa.host_tap_mana.iter().copied().max().unwrap_or(0) as u32
+            })
             .max()
             .unwrap_or(0);
     }
@@ -2891,6 +2952,7 @@ fn face_down_def() -> CardDef {
             loyalty: None,
             discounts: Vec::new(),
             boast: false,
+            once_turn: false,
             x: false,
             special: Some(Special::TurnFaceUp),
         }],

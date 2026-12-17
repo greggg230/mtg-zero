@@ -588,9 +588,9 @@ impl Game {
         }
         if !self.db.basic_abilities.is_empty() && self.is_type(c, crate::db::types::LAND) && !self.lost_abilities(c) {
             let printed = &self.abilities(c).subtypes;
-            let moon = self.moon_game && self.moon_on(c);
+            let set = if self.moon_game { self.land_type_set(c).and_then(|(_, t)| self.db.basic_subs[t as usize]) } else { None };
             for &(sub, def) in &self.db.basic_abilities {
-                if self.has_subtype(c, sub) && !printed.contains(&sub) && !(moon && Some(sub) == self.db.mountain) {
+                if self.has_subtype(c, sub) && !printed.contains(&sub) && set != Some(sub) {
                     out.push(Grant { def, slot: 0, equipment: None });
                 }
             }

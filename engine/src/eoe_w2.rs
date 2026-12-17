@@ -247,13 +247,6 @@ pub(crate) const LAND_TYPES: [&str; 18] = [
     "Cave", "Cloud", "Desert", "Forest", "Gate", "Island", "Lair", "Locus", "Mine", "Mountain", "Plains", "Planet", "Power-Plant", "Sphere", "Swamp", "Tower", "Town", "Urza's",
 ];
 
-/// The abilities of a nonbasic land that is a Mountain (CR 305.7): its rules
-/// text's are gone, and it has "{T}: Add {R}" (305.6).
-pub(crate) fn mountain_def() -> &'static CardDef {
-    static M: std::sync::OnceLock<CardDef> = std::sync::OnceLock::new();
-    M.get_or_init(|| basic_land_def(crate::mana::R))
-}
-
 /// A definition holding the intrinsic mana ability of a basic land type
 /// that makes mana of type `t`: "{T}: Add <t>" (CR 305.6).
 pub(crate) fn basic_land_def(t: usize) -> CardDef {
@@ -278,6 +271,7 @@ pub(crate) fn basic_land_def(t: usize) -> CardDef {
             loyalty: None,
             discounts: Vec::new(),
             boast: false,
+            once_turn: false,
             x: false,
             special: None,
         }],
@@ -290,8 +284,9 @@ impl Game {
     /// lost its abilities still does: its effect sets land types, layer 4,
     /// which applies before abilities are removed, layer 6 (CR 613.1d,
     /// 613.1f, 613.5; Magus of the Moon's ruling cd000dac, ENGINE.md 123).
+    /// Or an Aura sets its land's type (ENGINE.md 290.1).
     pub(crate) fn moon_source(&self) -> bool {
-        self.moon_source_before(u32::MAX)
+        self.moon_source_before(u32::MAX) || self.battlefield.iter().any(|&x| self.db.def(self.objs[x.i()].def).aa.land_type.is_some())
     }
 
     /// [`moon_source`](Self::moon_source) among the permanents with a
@@ -319,11 +314,52 @@ impl Game {
         types & types::LAND != 0 && d.supertypes & crate::db::supertypes::BASIC == 0 && self.moon_source_before(since)
     }
 
-    /// The definition of a Mountain's abilities for `c` (`CardDb::moon_of`:
-    /// its latent abilities kept).
+    /// The definition of the abilities of `c`, a land whose type an effect
+    /// set (`moon_on`): the basic land type's (`CardDb::moon_of`: its latent
+    /// abilities kept).
     pub(crate) fn moon_def(&self, c: CardIdx) -> crate::ids::DefId {
         let d = self.objs[c.i()].def;
-        self.db.moon_of.iter().find(|x| x.0 == d).map_or(self.db.moon_base, |x| x.1)
+        let t = self.land_type_set(c).expect("a land whose type is set").1;
+        self.db.moon_of.iter().find(|x| x.0 == d && x.1 == t).map_or(self.db.moon_base[t as usize], |x| x.2)
+    }
+
+    /// The basic land type (W U B R G) an effect sets permanent `c`'s land
+    /// types to, and that effect's timestamp (CR 305.7, layer 4: the latest
+    /// of them, 613.7): "nonbasic lands are Mountains", an attached Aura's
+    /// "enchanted land is a Swamp" or "is the chosen type" (ENGINE.md 290.1;
+    /// an Aura's as its definition says, even if it lost its abilities,
+    /// 613.6; its chosen type once chosen as it enters). No such effect
+    /// changes what another one applies to (a land's supertypes and what is
+    /// attached to it stay), so their timestamps order them (613.8). (A land
+    /// by its card types and a copy's: an effect that takes a permanent's
+    /// land type leaves nothing to enchant as a land, 704.5m.)
+    pub(crate) fn land_type_set(&self, c: CardIdx) -> Option<(u32, u8)> {
+        if self.objs[c.i()].zone != crate::ids::Zone::Battlefield {
+            return None;
+        }
+        let d = self.def_of(c);
+        let land = (d.types | self.exc(c).map_or(0, |e| e.types)) & types::LAND != 0;
+        if !land {
+            return None;
+        }
+        let moon = self.moon_land(c, u32::MAX).then(|| (self.moon_ts(), crate::mana::R as u8));
+        if !self.db.aa.land_type {
+            return moon;
+        }
+        let auras = self.attached_to(c).filter_map(|x| {
+            let t = match self.db.def(self.objs[x.i()].def).aa.land_type? {
+                crate::alpha_a::LandType::Fixed(t) => t,
+                crate::alpha_a::LandType::Chosen => {
+                    let r = self.obj_ref(x);
+                    self.marks.iter().find_map(|&(o, m)| match m {
+                        crate::game::Mark::ChosenColor(k) if o == r => Some(k),
+                        _ => None,
+                    })?
+                }
+            };
+            Some((self.objs[x.i()].timestamp, t))
+        });
+        auras.chain(moon).max_by_key(|x| x.0)
     }
 
     /// The timestamp of the latest permanent saying "nonbasic lands are
@@ -349,17 +385,19 @@ impl Game {
         }
     }
 
-    /// Is permanent `c` a nonbasic land that is a Mountain now (every such
-    /// permanent on the battlefield)?
+    /// Is permanent `c` a land whose land type an effect sets now (a nonbasic
+    /// land that is a Mountain, every such permanent on the battlefield; an
+    /// enchanted land: `land_type_set`)? Its rules text's abilities are gone
+    /// and it has that basic land type's (CR 305.7).
     pub(crate) fn moon_on(&self, c: CardIdx) -> bool {
-        self.objs[c.i()].zone == crate::ids::Zone::Battlefield && self.moon_land(c, u32::MAX)
+        self.land_type_set(c).is_some()
     }
 }
 
 impl Game {
     /// The definition whose activated abilities a mana source's slot names
     /// (`pay::Src`): its own, or a Mountain's abilities while it is one
-    /// (`mountain_def`; ENGINE.md 99.12).
+    /// (`Game::moon_def`; ENGINE.md 99.12).
     pub(crate) fn source_def(&self, c: CardIdx) -> &'static CardDef {
         if self.moon_game && self.moon_on(c) {
             self.db.def(self.moon_def(c))

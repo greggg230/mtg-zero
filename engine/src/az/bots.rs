@@ -277,6 +277,9 @@ fn mods_aim(mods: &[Mod]) -> Option<Aim> {
             | Mod::CantBeBlocked
             | Mod::GainSacMana(_)
             | Mod::AttackDespiteDefender
+            | Mod::AttackAsThoughHaste
+            | Mod::PtHalfCount { .. }
+            | Mod::ArtifactCreatureManaValuePt
             | Mod::GainLatent(_)
             | Mod::PowerPlusGreatestMv { .. } => {
                 help = true;
@@ -544,7 +547,7 @@ fn host_op_aim(op: &Op) -> Option<Aim> {
     use crate::eoe_w1::EoeW1;
     use crate::eoe_w3::W3;
     use crate::eoe_w6::W6;
-    let host = |on: &On| matches!(on, On::Each(Filter::HostOfSource));
+    let host = |on: &On| matches!(on, On::Each(Filter::HostOfSource) | On::Host);
     match op {
         Op::Ext(e) => match e {
             Ext::EoeW6(W6::TapHost) => Some(Aim::Harm),
@@ -552,7 +555,9 @@ fn host_op_aim(op: &Op) -> Option<Aim> {
             // controller's gain.
             Ext::EoeW1(EoeW1::HostFights { .. }) | Ext::EoeW3(W3::HostDamagesPower { .. }) => Some(Aim::Help),
             Ext::CreateTokenCopy { of: CopyOf::SourceHost, .. } => Some(Aim::Help),
-            Ext::EoeW3(W3::PhaseOut { on }) | Ext::Untap { on } if host(on) => Some(Aim::Help),
+            Ext::EoeW3(W3::PhaseOut { on }) | Ext::EoeW3(W3::Regenerate { on }) | Ext::Untap { on } if host(on) => Some(Aim::Help),
+            // (ENGINE.md 290.1.)
+            Ext::AlphaA(crate::alpha_a::AA::DamageHost { .. }) => Some(Aim::Harm),
             Ext::Tap { on } if host(on) => Some(Aim::Harm),
             Ext::Apply { on, mods, .. } if host(on) => mods_aim(mods),
             Ext::PutCounters { on, counter, .. } if host(on) => Some(Aim::of(matches!(counter, Counter::M1M1 | Counter::Stun))),
@@ -579,6 +584,12 @@ fn host_aim(def: &crate::db::CardDef) -> Option<Aim> {
     }
     let mut harm = def.w6.aura_control || def.w6.aura_no_untap;
     let mut help = def.attached_max_one_blocker || def.w6.token_copies;
+    // Alpha's Auras (ENGINE.md 290.1): what they do to the enchanted
+    // permanent beside their static abilities' modifications. (A land type
+    // set takes the land's own abilities: harm.)
+    let aa = &def.aa;
+    harm |= aa.land_type.is_some();
+    help |= aa.no_other_auras || aa.blocked_only_by.is_some() || aa.lure || !aa.granted_to_host.is_empty() || aa.host_tap_mana != [0; 6];
     let mut note = |a: Option<Aim>| match a {
         Some(Aim::Harm) => harm = true,
         Some(_) => help = true,

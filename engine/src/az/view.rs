@@ -24,7 +24,7 @@ pub const VIEW_VERSION: u32 = 1;
 /// state k's new lines are the last `log_n[k] - log_n[k-1]` of its tail.
 const LOG_TAIL: usize = 40;
 
-pub(crate) const KWS: [(Kw, &str); 22] = [
+pub(crate) const KWS: [(Kw, &str); 23] = [
     (Kw::Flying, "flying"),
     (Kw::Reach, "reach"),
     (Kw::FirstStrike, "first strike"),
@@ -47,6 +47,7 @@ pub(crate) const KWS: [(Kw, &str); 22] = [
     (Kw::Swampwalk, "swampwalk"),
     (Kw::Mountainwalk, "mountainwalk"),
     (Kw::Forestwalk, "forestwalk"),
+    (Kw::Fear, "fear"),
 ];
 
 pub(crate) const TYPES: [(u16, &str); 9] = [

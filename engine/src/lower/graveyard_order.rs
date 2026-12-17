@@ -372,6 +372,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::SnS(e) => sns(e),
         E::DelverSb(e) => delver_sb(e),
         E::LandsC(e) => lands_c(e),
+        E::AlphaA(e) => alpha_a(e),
     }
 }
 
@@ -545,6 +546,21 @@ fn lands_c(x: &crate::lands_c::LC) -> Option<&Filter> {
     use crate::lands_c::LC as E;
     match x {
         E::DestroySource => None,
+    }
+}
+
+/// Alpha, lane A (ENGINE.md 290.1): what is done to or about the enchanted permanent reads no graveyard (the host a
+/// player chooses is a permanent).
+fn alpha_a(x: &crate::alpha_a::AA) -> Option<&Filter> {
+    use crate::alpha_a::AA as E;
+    match x {
+        E::JumpUnlessHost { .. } => None,
+        E::DamageHost { .. } => None,
+        E::DamageEventObjController { .. } => None,
+        E::ToughnessDamageToEventObjController => None,
+        E::EventObjControllerMayAttachSource { .. } => None,
+        E::PayAnyAmountPreventDamage { .. } => None,
+        E::MayRemoveCounter { .. } => None,
     }
 }
 

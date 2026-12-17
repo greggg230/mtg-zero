@@ -40,6 +40,7 @@ impl Game {
                 _ => Vec::new(),
             },
             On::MadeAll => f.made_all.iter().copied().filter(|&c| self.objs[c.i()].zone == Zone::Battlefield).collect(),
+            On::Host => self.host_of_source(f).into_iter().collect(),
             On::Each(filter) => {
                 let ctx = crate::cast::Ctx { controller: f.controller, source: Some(f.source) };
                 self.battlefield.iter().copied().filter(|&c| self.card_matches(filter, c, &ctx)).collect()
@@ -1717,6 +1718,7 @@ impl Game {
             Ext::SnS(x) => self.exec_sns(f, x),
             Ext::DelverSb(x) => self.exec_delver_sb(f, x),
             Ext::LandsC(x) => self.exec_lands_c(f, x),
+            Ext::AlphaA(x) => self.exec_alpha_a(f, x),
             Ext::CreateTokenCopy { .. }
             | Ext::BecomeCopy { .. }
             | Ext::CopySpell { .. }

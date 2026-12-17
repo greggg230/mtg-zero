@@ -80,6 +80,8 @@ pub struct Flags {
     pub prevent_combat_damage_to: bool,
     /// It can attack as though it didn't have defender (CR 702.3b).
     pub attack_despite_defender: bool,
+    /// It can attack as though it had haste (CR 702.10b, 609.4).
+    pub attack_as_though_haste: bool,
 }
 
 impl Game {
@@ -232,6 +234,18 @@ impl Game {
 
     /// Card types (layer 4).
     pub fn types_of(&self, c: CardIdx) -> u16 {
+        let t = self.types_unanimated(c);
+        if self.aa_seen & crate::alpha_a::SEEN_ANIMATES != 0 && t & types::CREATURE == 0 && self.animator_ts(c).is_some() {
+            return t | types::ARTIFACT | types::CREATURE;
+        }
+        t
+    }
+
+    /// [`types_of`](Self::types_of) but for "as long as it isn't a creature,
+    /// it's an artifact creature": whether that applies reads whether the
+    /// other layer 4 effects make it a creature, so it depends on them and
+    /// applies after them whatever the timestamps (CR 613.8a-b).
+    fn types_unanimated(&self, c: CardIdx) -> u16 {
         let d = self.def_of(c);
         let mut base = d.types;
         // Reconfigure (CR 702.151b): attached, it isn't a creature.
@@ -267,15 +281,35 @@ impl Game {
             })
     }
 
+    /// The timestamp of the attached Aura whose "as long as enchanted
+    /// artifact isn't a creature, it's an artifact creature ..." would apply
+    /// to permanent `c`: of several, each depends on the others (a loop), so
+    /// the earliest applies (CR 613.8b) and the others' conditions fail. Read
+    /// from its definition: applied in layer 4, it applies in 7b too even if
+    /// the Aura loses its abilities (613.6).
+    fn animator_ts(&self, c: CardIdx) -> Option<u32> {
+        if self.objs[c.i()].zone != Zone::Battlefield {
+            return None;
+        }
+        self.attached_to(c).filter(|&x| self.db.def(self.objs[x.i()].def).aa.animates).map(|x| self.objs[x.i()].timestamp).min()
+    }
+
+    /// [`animator_ts`](Self::animator_ts) if it applies.
+    fn animated_since(&self, c: CardIdx) -> Option<u32> {
+        (self.types_unanimated(c) & types::CREATURE == 0).then(|| self.animator_ts(c)).flatten()
+    }
+
     /// Does `c` have subtype `s` (layer 4: an effect that sets creature
     /// types replaces the printed ones, CR 205.1b; the latest wins)?
     pub fn has_subtype(&self, c: CardIdx, s: u16) -> bool {
         // A nonbasic land that is a Mountain: its land type is Mountain only
         // (CR 305.7; ENGINE.md 99.12).
-        if self.moon_game && self.db.land_subtypes.contains(&s) && self.moon_on(c) {
+        // (Or the type an Aura sets, ENGINE.md 290.1: `Game::land_type_set`.)
+        let set = if self.moon_game && self.db.land_subtypes.contains(&s) { self.land_type_set(c) } else { None };
+        if let Some((ts, t)) = set {
             // (Then the land-type effects with later timestamps, CR 613.7.)
-            let (r, ts) = (self.obj_ref(c), self.moon_ts());
-            let mut has = Some(s) == self.db.mountain;
+            let r = self.obj_ref(c);
+            let mut has = Some(s) == self.db.basic_subs[t as usize];
             // (Static abilities that give it the type, EoE W3, by timestamp
             // among the effects.)
             let grants = if self.w3.seen & crate::eoe_w3::SEEN_W3_SUBTYPE != 0 { self.granted_subtype_ts(c, s) } else { Vec::new() };
@@ -465,10 +499,19 @@ impl Game {
                 }
             }
         }
+        // "Enchanted creature loses <keyword>" (CR 613.1f), in timestamp
+        // order with the grants (613.7): one gained later survives it
+        // (Earthbind's ruling 084d7559, ENGINE.md 290.1). (A keyword counter
+        // has a timestamp of its own, 613.7c, which the engine doesn't keep:
+        // no table has both, `Game::add_counters` refuses it loudly.)
+        let losses = if self.aa_seen & crate::alpha_a::SEEN_LOSES != 0 { self.gained_losses(c) } else { Vec::new() };
+        for x in &losses {
+            k.0 &= !x.1 .0;
+        }
         for (ts, m) in self.mods_on(c) {
             if let Mod::Keywords(add) = m {
                 if loss.is_none_or(|l| ts > l) {
-                    k.0 |= add.0;
+                    k.0 |= losses.iter().filter(|x| x.0 > ts).fold(add.0, |a, x| a & !x.1 .0);
                 }
             }
         }
@@ -481,6 +524,13 @@ impl Game {
 
     /// Protection (layer 6; CR 702.16).
     pub fn protection_of(&self, c: CardIdx) -> Prot {
+        self.protection_but(c, None)
+    }
+
+    /// [`protection_of`](Self::protection_of) without what attached Aura
+    /// `aura` gives it if that "effect doesn't remove this Aura" (CR
+    /// 702.16n; ENGINE.md 290.1).
+    pub(crate) fn protection_but(&self, c: CardIdx, aura: Option<CardIdx>) -> Prot {
         let mut p = self.def_of(c).protection;
         if self.printed_only(c) {
             return p;
@@ -489,7 +539,13 @@ impl Game {
         if loss.is_some() {
             p = Prot::default();
         }
-        for (ts, m) in self.mods_on(c) {
+        let aura = aura.filter(|&a| self.def_of(a).aa.keeps_itself);
+        let fx = self.effects_on(c).map(|e| (e.ts, &e.m));
+        let st = self
+            .statics_on(c)
+            .filter(|(s, _)| Some(*s) != aura)
+            .flat_map(|(s, st)| st.mods.iter().map(move |m| (self.objs[s.i()].timestamp, m)));
+        for (ts, m) in fx.chain(st) {
             if let Mod::Protection(x) = m {
                 if loss.is_none_or(|l| ts > l) {
                     p.union(x);
@@ -553,6 +609,7 @@ impl Game {
                     f.prevent_combat_damage_to = true;
                 }
                 Mod::AttackDespiteDefender => f.attack_despite_defender = true,
+                Mod::AttackAsThoughHaste => f.attack_as_though_haste = true,
                 _ => {}
             }
         }
@@ -649,6 +706,14 @@ impl Game {
                         dp += *a as Wide * n;
                         dt += *b as Wide * n;
                     }
+                    // "+X/+Y, each half the number of Forests you control"
+                    // (Aspect of Wolf; 613.4c, counted now).
+                    Mod::PtHalfCount { filter, power_up, toughness_up } => {
+                        let ctl = self.objs[s.i()].controller;
+                        let n = self.battlefield.iter().filter(|&&x| self.scope_matches(filter, x, ctl)).count() as Wide;
+                        dp += (n + *power_up as Wide) / 2;
+                        dt += (n + *toughness_up as Wide) / 2;
+                    }
                     Mod::PowerPlusGreatestMv { types } => {
                         let ctl = self.objs[s.i()].controller;
                         dp += self
@@ -661,6 +726,15 @@ impl Game {
                     }
                     _ => {}
                 }
+            }
+        }
+        // "It's an artifact creature with power and toughness each equal to
+        // its mana value" (613.4b, at its timestamp; ENGINE.md 290.1).
+        if self.aa_seen & crate::alpha_a::SEEN_ANIMATES != 0 {
+            if let Some(ts) = self.animated_since(c).filter(|&ts| set.is_none_or(|x| ts >= x.0)) {
+                let mv = self.mana_value_of(c) as Wide;
+                let mv = i64::try_from(mv).expect("a mana value");
+                set = Some((ts, mv, mv));
             }
         }
         if let Some((_, a, b)) = set {
@@ -801,6 +875,11 @@ impl Game {
         if n == 0 || !matches!(self.objs[c.i()].zone, Zone::Battlefield | Zone::Exile) {
             return;
         }
+        // (A keyword counter's timestamp, CR 613.7c, isn't kept: `keywords_of`.)
+        assert!(
+            !matches!(k, Counter::Kw(kw) if self.db.aa.loses.has(kw)),
+            "a keyword counter of a keyword a static ability removes: their timestamps (CR 613.7c) aren't built"
+        );
         // (Replacement effects that multiply counters: EoE W6.)
         let n: Wide = if self.w6.seen & crate::eoe_w6::SEEN_W6_COUNTERS != 0 { self.w6_counters_put(c, n) } else { n as Wide };
         let before = self.counters_on(c, k);

@@ -124,6 +124,14 @@ pub(crate) fn kw_by_name(s: &str) -> Option<Kw> {
         "hexproof" => Kw::Hexproof,
         "shroud" => Kw::Shroud,
         "indestructible" => Kw::Indestructible,
+        // Landwalk of a basic land type (CR 702.14; ENGINE.md 290.1). (Not
+        // "fear", which has no float: only a printed keyword or an attached
+        // Aura's static ability gives it, `printing.rs`.)
+        "plainswalk" => Kw::Plainswalk,
+        "islandwalk" => Kw::Islandwalk,
+        "swampwalk" => Kw::Swampwalk,
+        "mountainwalk" => Kw::Mountainwalk,
+        "forestwalk" => Kw::Forestwalk,
         _ => return None,
     })
 }

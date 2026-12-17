@@ -985,9 +985,13 @@ pub struct Game {
     /// 99.12).
     pub(crate) lands_entered: (u32, [u32; 2]),
     /// A card of this game says "nonbasic lands are Mountains" (its faces
-    /// included; a copy copies a card of the game): the layers look
+    /// included; a copy copies a card of the game), or sets its enchanted
+    /// land's type (ENGINE.md 290.1): the layers look
     /// (`Game::moon_on`; ENGINE.md 99.12).
     pub(crate) moon_game: bool,
+    /// The rules of Alpha's Auras some card of this game has (bits of
+    /// `alpha_a::SEEN_*`; ENGINE.md 290.1): the hot paths look only then.
+    pub(crate) aa_seen: u8,
     /// Spells that left the stack while a triggered ability about them
     /// waited: their definition and item (CR 608.2h: "copy it"), and their
     /// mana value as they last existed there ("that spell's mana value":
@@ -1466,6 +1470,7 @@ impl Game {
             pool_restr: Vec::new(),
             lands_entered: (0, [0; 2]),
             moon_game: false,
+            aa_seen: 0,
             spell_lki: Vec::new(),
             entering_copy: None,
             entering_times: 0,
@@ -1526,9 +1531,11 @@ impl Game {
         if d.miracle.is_some() {
             self.seen |= SEEN_MIRACLE_P0 << owner;
         }
-        if d.nonbasic_lands_are_mountains || d.back.is_some_and(|b| self.db.def(b).nonbasic_lands_are_mountains) {
+        let sets_land_type = |d: &CardDef| d.nonbasic_lands_are_mountains || d.aa.land_type.is_some();
+        if sets_land_type(d) || d.back.is_some_and(|b| sets_land_type(self.db.def(b))) {
             self.moon_game = true;
         }
+        self.aa_seen |= d.aa.seen_bits() | d.back.map_or(0, |b| self.db.def(b).aa.seen_bits());
         self.objs.push(Obj {
             def,
             owner,
@@ -2110,7 +2117,7 @@ impl Game {
 
     /// Forget what the effect putting a card onto the battlefield set up
     /// (it doesn't enter after all).
-    fn clear_entering(&mut self) {
+    pub(crate) fn clear_entering(&mut self) {
         self.entering_copy = None;
         self.entering_counters.clear();
         let _ = std::mem::take(&mut self.entering_dash);
@@ -2390,7 +2397,7 @@ impl Game {
             st.mods.iter().any(|m| {
                 matches!(
                     m,
-                    Mod::SetPt(..) | Mod::SwitchPt | Mod::Types { replace: true, .. } | Mod::BecomeTypes { .. } | Mod::LoseAllAbilities | Mod::Colors(_) | Mod::ControlFrom(_)
+                    Mod::SetPt(..) | Mod::ArtifactCreatureManaValuePt | Mod::SwitchPt | Mod::Types { replace: true, .. } | Mod::BecomeTypes { .. } | Mod::LoseAllAbilities | Mod::Colors(_) | Mod::ControlFrom(_)
                 )
             })
         }) || maybe && self.def_of(c).enters_as_copy.is_some() && !self.is_copy(c)
@@ -3718,6 +3725,13 @@ impl Game {
                     self.sub_life(p, amount);
                     self.players[p as usize].lost_life = true;
                 }
+                // "Whenever you're dealt damage" (either result is damage
+                // dealt, CR 120.3a-b; combat damage: one event for the whole
+                // step, `combat.rs`; ENGINE.md 290.1).
+                if self.db.aa.player_damage && !self.combat_damage_now {
+                    let amt = self.exact_count(amount, "damage");
+                    self.event(Event { kind: EventKind::PlayerDealtDamage, a: crate::triggers::Subj::Player(p), b: crate::triggers::Subj::None, amount: amt });
+                }
             }
             Target::Obj(r) => {
                 if !self.live(r) || self.objs[r.idx.i()].zone != Zone::Battlefield {
@@ -3860,7 +3874,11 @@ impl Game {
     /// Does permanent `c` have protection from a source with these
     /// characteristics (CR 702.16)?
     pub(crate) fn protected_from(&self, c: CardIdx, src: &DamageSource) -> bool {
-        let p = self.protection_of(c);
+        self.protected_by(self.protection_of(c), c, src)
+    }
+
+    /// Does protection `p` of permanent `c` protect it from such a source?
+    pub(crate) fn protected_by(&self, p: crate::db::Prot, c: CardIdx, src: &DamageSource) -> bool {
         if p.is_empty() {
             return false;
         }
