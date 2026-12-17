@@ -309,11 +309,11 @@ fn priority_now(g: &Game) -> Checked {
     if let Some(w) = g.waiting.first() {
         return fail("117.5, 603.3", format!("a triggered ability of {} waits while P{} has priority", g.db.def(w.source_def).name, g.turn.priority));
     }
-    // 704.5a-c: losing the game. (No effect of the engine's cards says a
-    // player can't lose the game or can't lose for having 0 life, 104.3b:
-    // there is no such exception to model.)
+    // 704.5a-c: losing the game. (A permanent may say that its controller
+    // doesn't lose for having 0 or less life, 104.3b: ENGINE.md 290.4.)
     for (p, pl) in g.players.iter().enumerate() {
-        if pl.life <= 0 {
+        let survives = g.battlefield.iter().any(|&c| g.objs[c.i()].controller as usize == p && g.abilities(c).ad.no_life_is_no_loss);
+        if pl.life <= 0 && !survives {
             return fail("704.5a", format!("P{p} has {} life", pl.life));
         }
         if pl.drew_from_empty {
@@ -575,7 +575,20 @@ fn may_attack(g: &Game, c: CardIdx, tapped: bool) -> Result<(), String> {
     if g.has_kw(c, Kw::Defender) && !g.flags_of(c).attack_despite_defender {
         return Err("defender".into());
     }
+    // 508.1c: the defending player can't be attacked by it, and controls no
+    // planeswalker it could attack.
+    let dp = opp(o.controller);
+    let walker = g.battlefield.iter().any(|&w| g.objs[w.i()].controller == dp && g.is_type(w, types::PLANESWALKER));
+    if !walker && player_barred(g, c, dp) {
+        return Err("the defending player can't be attacked by it".into());
+    }
     Ok(())
+}
+
+/// 508.1c: does an effect say `p` can't be attacked except by creatures with
+/// abilities `c` has none of?
+fn player_barred(g: &Game, c: CardIdx, p: PlayerId) -> bool {
+    g.ad.no_attack.iter().filter(|x| x.player == p).any(|x| x.by.iter().all(|&k| !g.has_kw(c, k)))
 }
 
 /// Can `b` block `a` by the restrictions of 509.1b that concern the pair:
@@ -1437,6 +1450,9 @@ fn attacks_made(g: &Game) -> Checked {
             if !(g.live(r) && g.objs[r.idx.i()].zone == Zone::Battlefield && g.objs[r.idx.i()].controller == dp && g.is_type(r.idx, types::PLANESWALKER)) {
                 return fail("508.1b", format!("{} attacks {}, not the defending player or one of their planeswalkers", describe(g, c), describe(g, r.idx)));
             }
+        }
+        if o.attacks.is_none() && player_barred(g, c, dp) {
+            return fail("508.1c", format!("{} attacks P{dp}, whom it can't attack", describe(g, c)));
         }
         if o.blocking.is_some() {
             return fail("508.1", format!("attacker {} is also blocking", describe(g, c)));

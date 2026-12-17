@@ -640,6 +640,53 @@ impl Game {
         out
     }
 
+    fn damage_to_text(&self, t: Target) -> String {
+        match t {
+            Target::Player(p) => format!("P{}", p + 1),
+            Target::Obj(r) => self.name(r.idx).to_string(),
+            Target::Stack(_) => unreachable!("damage to an ability"),
+        }
+    }
+
+    /// Option `k` of "which effect applies next" in words (the viewer's).
+    pub(crate) fn damage_option_text(&self, a: &DamageAsk, k: u32) -> String {
+        let DamageQuestion::Which { options } = &a.question else { return format!("Effect {}", k + 1) };
+        match options.get(k as usize) {
+            Some(&m) => self.modifier_text(a, m),
+            None => format!("Effect {}", k + 1),
+        }
+    }
+
+    /// The damage a share is asked of, and by which effect.
+    pub(crate) fn damage_share_text(&self, a: &DamageAsk) -> String {
+        let DamageQuestion::Share { by, hit, .. } = a.question else { return "the damage".into() };
+        let h = &a.state.hits[hit as usize];
+        let by_src = h.src.obj.map_or(String::new(), |r| format!(" by {}", self.name(r.idx)));
+        format!("the {} damage{by_src} to {}: {}", h.n, self.damage_to_text(h.to), self.modifier_text(a, by))
+    }
+
+    fn modifier_text(&self, a: &DamageAsk, m: Modifier) -> String {
+        match m {
+            Modifier::Prevented(t) => format!("All damage to {} prevented", self.damage_to_text(t)),
+            Modifier::Counters(r) => format!("{}: a counter removed for each damage", self.name(r.idx)),
+            Modifier::Guard(r) => format!("{} is dealt it instead", self.name(r.idx)),
+            Modifier::Shield(i) => {
+                let s = &a.state.shields[i as usize];
+                let to = self.damage_to_text(s.to);
+                let of = |r: ObjRef| self.name(r.idx).to_string();
+                match s.kind {
+                    ShieldKind::PreventNext { n } => format!("Prevent the next {n} damage to {to}"),
+                    ShieldKind::PreventNextTime { src, gain, .. } => {
+                        format!("Prevent {}'s damage to {to}{}", of(src), if gain { " and gain that much life" } else { "" })
+                    }
+                    ShieldKind::PreventAllBut { src, left } => format!("Prevent all but {left} of {}'s damage to {to}", of(src)),
+                    ShieldKind::RedirectNextTime { src } => format!("{}'s damage to {to} is dealt to P{} instead", of(src), s.controller + 1),
+                    ShieldKind::RedirectNextToOwner { n } => format!("The next {n} damage to {to} is dealt to its owner instead"),
+                }
+            }
+        }
+    }
+
     /// The objects this module's public state refers to (as
     /// `for_each_public_ref`'s others).
     pub(crate) fn ad_refs(&self) -> Vec<ObjRef> {
