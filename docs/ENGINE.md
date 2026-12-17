@@ -51579,3 +51579,93 @@ The goal: every card of Limited Edition Alpha (LEA, 290 cards) played by the eng
   24 games each, history on -> off: alpha 77.3 -> 9.7 s, eoe 73.6 -> 21.6 s, the default pool 20.7 -> 4.3 s.
 * **Checks**: every behaviour digest equal (cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
   b7669c0704ab168b, driver 836b241287e47c5b); `FUZZ_POOL=alpha` 600 games clean with the history on.
+
+### 290.3 Lane C: artifacts, triggered and taxing enchantments, X spells and other spells (49 cards; branch `alpha-c`)
+
+Ankh of Mishra, Berserk, Black Vise, Channel, Copper Tablet, Crystal Rod, Deathgrip, Dingus Egg, Disintegrate, Drain Life,
+Drain Power, Earthquake, Fireball, Flashfires, Gloom, Howling Mine, Hurricane, Iron Star, Ivory Cup, Karma, Library of Leng,
+Lifeforce, Lifetap, Mana Flare, Mana Short, Manabarbs, Meekstone, Natural Selection, Nevinyrral's Disk, Pestilence, Power
+Sink, Power Surge, Psionic Blast, Sacrifice, Simulacrum, Smoke, Soul Net, Spell Blast, Stasis, Stream of Life, Sunglasses of
+Urza, Terror, Throne of Bone, Tsunami, Tunnel, Twiddle, Volcanic Eruption, Winter Orb, Wooden Sphere. All 49 are in
+`alpha_supported.txt` (112 -> 161). docs/shortcuts.md is unchanged, no encoding layout changed.
+
+#### 290.3.1 What was built
+
+| Part | Where |
+|---|---|
+| The IR | `ir/mtgz_ir/cards/parser/alpha_c.py` (the last builder: it sees only what every other one declined), `effects/generic/alpha_c.py`, `Event.TAPPED_FOR_MANA`; `data/cards/*`, `generated.rs` re-exported, no card of another pool changed |
+| Lowering | `lower/alpha_c.rs` (the printing's board rules into `AcDef`, the effects into `AC` ops), hooks in `lower/printing.rs`, `lower/effect.rs`, `lower/trigger.rs`; `lower/lands_c.rs` leaves lane C's board rules to it |
+| Rules | `alpha_c.rs`: `AcDef` (printing facts), `AcDb` (table facts: every hook is behind one, so other tables run as before), `AcState` (turn facts), `AC` (instructions) and their `impl Game`; hooks where each rule acts |
+| Tests | `tests/cards_alpha_c.rs` (64), `tests/ir/test_alpha_c.py` (9 functions, 13 cases), `tests/az.rs` (`alpha_c_positions`, `the_alpha_c_facts_are_encoded`) |
+| Rulings | `data/rulings/alpha.rulings.json` (77 rulings), `triage.tsv`, `docs/rulings.md`; `tools/rulings_doc.py` reads the Alpha file too |
+
+#### 290.3.2 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| "Players can't untap more than one <permanent> during their untap steps" (Winter Orb, Smoke), with Meekstone's "don't untap" and Stasis | 502.3, 614.10 | `Game::untap_step`: the permanents that could untap; if the limits leave a choice, the active player picks them one at a time (`Task::ChooseUntaps`, `ChoosePermanent`), each pick only if it keeps every limit, until none more can; what no limit counts untaps anyway; all at once. A permanent two limits count (a land creature) uses both. Whether Winter Orb is untapped is read as the step begins. Stasis: no untap step, so no day/night check and an exerted permanent keeps its mark |
+| Mana Flare | 605.1b, 605.4a, 106.12a | a triggered mana ability: each production of a land tapped for mana becomes itself and one more mana of each type it made, a choice each (`Game::flares`, `flared`), in `pay::productions`, so the payment search, the floating and the options all know it. One per Mana Flare, whoever controls it |
+| Manabarbs, "whenever a player taps a land for mana" | 106.12a, 603.3 | `EventKind::TappedForMana`, noted as a mana ability with {T} of a permanent is activated, in payments too; the triggers wait until the spell or ability is on the stack |
+| Channel | 605.3a, 119.4, 611.2 | `AcState::life_for_mana` until end of turn: a payment class of its own (1 life -> {C}, as many as there is life for), and an option wherever mana abilities may be activated: with priority, in a cast's 601.2g step, in a payment during a resolution |
+| Sunglasses of Urza | 609.4b | the red pips of a cost their controller pays are white-or-red hybrid pips (`Game::spend_as`) |
+| Gloom | 601.2f, 602.2b | spells by the spell tax there was; activated abilities by `Game::activation_tax`, mana abilities included |
+| Fireball | 601.2f, 601.2c, 608.2b | any number of targets (`db::ANY_NUMBER`; `LegalTargets` in place of a 64-bit mask); another target is offered only while the cost with it can be paid; divided as it resolves among those still legal |
+| Drain Life | 107.3, 601.2f | X is black pips of the total cost, which a cost reduction may take first (ruling 85991384); the life gained is the damage dealt, at most the target's life or toughness before |
+| Disintegrate, Terror, Tunnel | 701.19c, 614.1a | "can't be regenerated this turn" of one object (`AcState::no_regen`) |
+| Spell Blast | 601.2b-c, 202.3 | X is announced before the target, so only an X with a target that can be paid is offered (`Game::x_target_values`, `ask_amount_among`) |
+| Volcanic Eruption | 601.2c, 701.8 | X at most the Mountains there are; the damage counts the targets put into a graveyard |
+| Power Sink | 118.12 | an offer of {X}; else the spell is countered, every land with a mana ability is tapped (not for mana) and the pool empties |
+| Drain Power | 608.2f, 605.3b | the spell's controller picks the order of the lands (one player acts on several objects: the resolving spell's controller chooses the order); the target player picks which of each land's mana abilities and that ability's choices (`AC::ActivateManaOfEachLand`); then the pool moves, what floated before included |
+| Library of Leng | 614.1a, 701.9c, 101.4 | an instruction's discards are held (`Frame::discarding`) while each player who may puts some of theirs on top of the library, one after the other, or passes; then the rest are discarded. "Each player discards their hand" is one discard: nothing of one hand shows before the other player has chosen. Random discards are picked unseen by the other player. Costs (118.12 too) and the cleanup step aren't effects |
+| Natural Selection | 701.24a | `AC::LookTopOf`, the pile put back one at a time, then the shuffle offered; the library's owner no longer knows the order |
+| Berserk | 506.7 | castable until the first combat damage step of the turn begins, or a combat without attackers ends (`AcState::combat_damage_point`) |
+| Simulacrum, Power Surge, Howling Mine | 608.2h, 603.4 | the damage dealt to the player this turn; the untapped lands as the turn began, the upkeep event's amount; a source that left, tapped or not as it last was |
+
+#### 290.3.3 Readings
+
+* **Power Sink taps the lands of the spell's controller with any mana ability**, activated or triggered, its own or given
+  (ruling 32f14609).
+* **Drain Power** asks for each land with a mana ability its controller can activate now; one that can't be activated is
+  passed over (101.3: the impossible part of an instruction is ignored).
+* **Library of Leng**: what "unless" and "if you do" ask for is a cost (118.12), so a discard paid that way goes to the
+  graveyard.
+* **Gloom** makes the abilities of white enchantments on the battlefield cost more, not those of cards elsewhere.
+
+#### 290.3.4 A bug outside the cards, left as it is
+
+**Damage from an ability whose source has left uses the source's printed qualities** (its colour, lifelink, deathtouch), not
+those it last had (CR 608.2h, 113.7a). `Game::frame_damage_source` now reads the last known ones, but only in a table with an
+instruction of lane C's (`AcDb::gone_source_lki`): read in every table it moves one game of the cube digest (random game
+946 of 2,500). Fixing it for every format is a digest change for the maintainer to decide: drop that one condition.
+
+#### 290.3.5 Encoding
+
+No layout change. The turn facts of `AcState` are classified as derived from layout v9's game history; the layouts without a
+history (v7, v8, the EoE layout 6) have no input for them. Channel's option is `NUMBER` + 0 in the three mana decisions;
+Library of Leng's question is `PutOnTop` with the cards being discarded as its list. An owner's knowledge of its own library
+stays "exact or nothing" (section 10): after an opponent's Natural Selection an owner who knew its top cards knows nothing
+of them, though it could still infer which three they are among.
+
+#### 290.3.6 Limits, each refused loudly as the table loads
+
+Alpha has none of these; a table with both halves doesn't load: Mana Flare with a mana ability that has {T} and costs life,
+a sacrifice or another permanent's tap, has {X}, or makes restricted mana (`AcDb::check_flare`); two colours spent as one
+third, a hybrid cost of the colour, or a mana ability that sacrifices another permanent, with Sunglasses of Urza
+(`check_spend_as`); Library of Leng with an instruction that goes on with the card it discarded (`Ext::LootMayCastFree`).
+
+#### 290.3.7 Results
+
+* **Tests**: `cards_alpha_c` 64, `tests/ir` 2,771 (13 of them `test_alpha_c.py`), the full engine and card_ir suites green
+  (`cards_suite` 1,749, `rules_suite` 510, `az` 61). Every ruling of the 49 cards is tagged on a test or classed in `triage.tsv`
+  (five need cards Alpha doesn't have); `tools/rulings_doc.py`: none untested.
+* **Digests**, all equal: cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
+  b7669c0704ab168b, driver 836b241287e47c5b.
+* **Fuzz** (`--pool alpha`, focus the 49 cards): 1,500 games clean, all 161 supported Alpha cards played in every shard; 150 games each
+  with `--belief 2`, `--chance 10`, `--hidden` and `--history`, all clean.
+* **Payment cost in other formats**: the metagame digest's games, base d10e525b against this branch, interleaved, process
+  cycles, 12 runs each beside other work: median 48.1 -> 47.9 G, minimum 39.0 -> 40.3 G, mean +0.9%: no difference past
+  the noise (runs of one build differ by up to 25%).
+* **The gates' positions**: `tests/az.rs` was run once on a denser sample of these positions (939 with the other sets'), and keeps a thinner one.
+  Two perturbations needed care: "a spell's mode is another" skips an ability "another ability of its source" made one the
+  source doesn't have, and mana restricted by hand in the middle of a payment (which can make that payment impossible) is
+  left out of the hidden-information test for these positions.
