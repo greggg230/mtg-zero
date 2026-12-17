@@ -52158,7 +52158,8 @@ Where two lanes wrote to the same rule, there is one mechanism:
   prevents or redirects it as it is dealt is lane d's (`settle_damage`). A division looks at no prevention (510.1c).
 * **A spell's colour as a source of damage** is the one it has (290.6), so a Circle of Protection sees a Lace (290.4.6).
 * **Tokens of the `delayed` segment** (both kind floats set), by `SLOT`: a fact (kind + 1) / 8, below 2 (asserted), lane d's
-  2 + kind / 32, lane f's controls 3 and owed mana 3 + 1 / 32.
+  2 + kind / 32, lane f's controls 3, owed mana 3 + 1 / 32, and 3 + 2 / 32 for
+  a control of the whole turn beside one while something resolves (no card of Alpha makes one; the gate's combinations do).
 
 The Alpha fuzz's random players (`alpha_priority`): an even pick among a board's actions taps every land for mana in the
 player's own upkeep, so hardly anything was cast on the other player's turn and Righteousness never in 2,000 games. They make

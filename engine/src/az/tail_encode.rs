@@ -1260,6 +1260,11 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
     for c in &g.af.controls {
         put(3.0, c.of, Some(c.item), false, 0);
     }
+    // (2: their control ends with the item, the one of the whole turn (CR 722.1) doesn't: the
+    // globals' one flag, `g6::CONTROLLED`, can't tell whether both are there.)
+    if let Some(q) = g.turn_controller().filter(|_| !g.af.controls.is_empty()) {
+        put(3.0 + 2.0 / 32.0, crate::ids::opp(q), None, false, 0);
+    }
     if let Some(x) = &g.af.play {
         put(3.0 + 1.0 / 32.0, x.p, None, x.paying, 0);
         for t in 0..6 {
