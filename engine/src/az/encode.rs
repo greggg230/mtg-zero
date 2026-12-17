@@ -1441,6 +1441,8 @@ fn task_code(t: &Task) -> usize {
         Task::ManaNowPick { .. } => 15,
         Task::AsEnters { .. }
         | Task::Devour { .. }
+        // (The permanents that untap, CR 502.3: ENGINE.md 290.3.)
+        | Task::ChooseUntaps { .. }
         | Task::MaySkipTurn { .. }
         | Task::MiracleReveal { .. }
         | Task::Opening { .. }

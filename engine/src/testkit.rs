@@ -864,6 +864,20 @@ impl Game {
                 v.push(1 << 40);
             }
         }
+        // (Limited Edition Alpha's turn facts, ENGINE.md 290.3: only when kept.)
+        if !self.ac.is_default() {
+            let a = &self.ac;
+            v.extend([u64::MAX - 71, a.damage_taken[0] as u64, a.damage_taken[1] as u64, a.turn_untapped_lands as u64, a.combat_damage_point as u64]);
+            for &r in &a.no_regen {
+                v.push(live_place(r));
+            }
+        }
+        for tk in &self.agenda {
+            if let crate::flow::Task::ChooseUntaps { picked } = tk {
+                v.push(u64::MAX - 72);
+                v.extend(picked.iter().map(|&c| place(c)));
+            }
+        }
         for &c in &self.gy_exile {
             v.push(place(c));
         }
@@ -1064,6 +1078,10 @@ impl Game {
         self.marks.hash(&mut h);
         self.w3.hash(&mut h);
         self.w6.hash(&mut h);
+        // (Only when some card kept one: the digests of other games stay.)
+        if !self.ac.is_default() {
+            self.ac.hash(&mut h);
+        }
         self.face_down.hash(&mut h);
         self.face_down_ids.hash(&mut h);
         self.lki_power.hash(&mut h);

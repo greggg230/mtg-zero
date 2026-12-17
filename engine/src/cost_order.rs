@@ -319,6 +319,7 @@ fn filter_reads(f: &Filter) -> Reads {
         | Filter::ManaValueAtLeast(_)
         | Filter::MvAtMostConverge
         | Filter::MvAtMostX
+        | Filter::MvIsX
         | Filter::MvAtMostSourceX
         | Filter::MvAtMostManaSpent
         | Filter::ManaCostIn(_)
@@ -794,7 +795,7 @@ impl Game {
     fn cond_reads(&self, k: &Cond, s: CardIdx, w: &Writes) -> bool {
         let leave = !w.leave.is_empty();
         match k {
-            Cond::ControlAtLeast(f, _) | Cond::ControlAtMost(f, _) | Cond::OpponentsControlAtLeast(f, _) => {
+            Cond::ControlAtLeast(f, _) | Cond::ControlAtMost(f, _) | Cond::OpponentsControlAtLeast(f, _) | Cond::NoneOnBattlefield(f) => {
                 let r = filter_reads(f);
                 leave || (r.tapped && !w.tapped.is_empty()) || (r.counters && !w.counters.is_empty())
             }

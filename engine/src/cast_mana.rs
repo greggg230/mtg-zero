@@ -1034,6 +1034,7 @@ impl Game {
             | TrigPred::SpellMvParity
             | TrigPred::AttacksMonarch
             | TrigPred::LeftTo(_)
+            | TrigPred::ChosenPlayer
             | TrigPred::CountersPutBy(_) => false,
         }
     }

@@ -649,7 +649,7 @@ impl Describer<'_> {
             // (v6 engines: transient or derived - public_state.rs - or EoE-only, checked below)
             page, releasing, gy_arrivals, oracle: _, oracle_dead: _, leaving_to: _, leaving_choice: _, leaving_card: _, resolving_adventure: _,
             held, void_turn, next_turn_controller, turn_controller, lki_attached: _, lki_toughness: _, lki_power: _, loyalty: _,
-            pool_restr, lands_entered: _, moon_game: _, entries, loop_taken: _, w3, w6: _,
+            pool_restr, lands_entered: _, moon_game: _, entries, loop_taken: _, w3, w6: _, ac,
             // (layout v7 engines, ENGINE.md 95.11: the hidden decklists' sightings and a search's finds - kept only
             // where whole-deck clouds are -, the last known identities of gone objects - described with each stale
             // reference, `obj` -, a loop action's activation in progress)
@@ -657,6 +657,9 @@ impl Describer<'_> {
             // (ENGINE.md 180: the forced find's records, a self-play setting's; a described position's game has none)
             ff: _,
         } = g;
+        if !ac.is_default() {
+            return unsupported("Limited Edition Alpha's turn facts (ENGINE.md 290.3)");
+        }
         let empty = |n: usize, what: &str| if n == 0 { Ok(()) } else { unsupported(what) };
         empty(face_down.len() + face_down_ids.len(), "face-down cards (exiled face down, face-down permanents)")?;
         empty(waiting.len(), "triggered abilities waiting to be put on the stack")?;

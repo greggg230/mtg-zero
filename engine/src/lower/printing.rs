@@ -1277,6 +1277,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     // the card gives every creature ("All creatures have ..."), its
     // definition's triggers that aren't its own (`LcDef::granted_to_creatures`).
     let (mut lc, granted) = super::lands_c::printing_board_rules(l, board_rules, ty);
+    let ac = super::alpha_c::printing_board_rules(l, board_rules, ty);
     for t in granted {
         lc.granted_to_creatures.push(triggers.len() as u8);
         triggers.push(t);
@@ -1949,6 +1950,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         unblockable_by,
         no_untap: *doesnt_untap_during_untap_step,
         lc,
+        ac,
         enters_counters,
         trig_mask,
         protection,

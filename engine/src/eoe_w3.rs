@@ -411,10 +411,10 @@ impl Game {
     /// or blocking creature, remove it from combat"), using the shield up;
     /// not if it can't be regenerated (701.19c). Did one?
     pub(crate) fn regenerated(&mut self, c: CardIdx) -> bool {
-        if self.w3.no_regen {
+        let r = self.obj_ref(c);
+        if self.w3.no_regen || self.ac.no_regen.contains(&r) {
             return false;
         }
-        let r = self.obj_ref(c);
         let Some(i) = self.marks.iter().position(|&(o, m)| o == r && m == Mark::RegenShield) else { return false };
         self.marks.remove(i);
         // (Damage marked, not 704.5h's record of deathtouch damage dealt

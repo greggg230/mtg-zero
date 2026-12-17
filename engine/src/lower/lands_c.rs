@@ -27,7 +27,22 @@ pub(crate) fn printing_board_rules(
     let mut out = LcDef::default();
     let mut granted = Vec::new();
     // (A state trigger, Dark Depths', is lowered by `lands_a::lower_board_rules`, ENGINE.md 270.1, 270.4.)
-    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_))).count();
+    // (Limited Edition Alpha's: `alpha_c::printing_board_rules`, ENGINE.md 290.3.)
+    let alpha_c = |r: &R| {
+        matches!(
+            r,
+            R::CastOnlyBeforeStep(_)
+                | R::UntapLimit(_)
+                | R::PlayersSkipUntapSteps(_)
+                | R::ChooseOpponentAsEnters(_)
+                | R::ActivatedAbilitiesCostMore(_)
+                | R::SpendManaAsThoughAnotherColor(_)
+                | R::DiscardToTopOfLibraryInstead(_)
+                | R::CostsMorePerTargetBeyondFirst(_)
+                | R::SpendOnlyColorOnX(_)
+        )
+    };
+    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !alpha_c(r)).count();
     if statics > 0 && ty & types::PERMANENT == 0 {
         l.unsupported("CardPrinting.board_rules(not a permanent)");
         return (out, granted);
@@ -81,9 +96,15 @@ pub(crate) fn printing_board_rules(
             }
             // A state-triggered ability (Dark Depths'): `lands_a::lower_board_rules`.
             R::StateTrigger(_) => {}
-            R::CastOnlyBeforeStep(_) | R::UntapLimit(_) => {
-                l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
-            }
+            R::CastOnlyBeforeStep(_)
+            | R::UntapLimit(_)
+            | R::PlayersSkipUntapSteps(_)
+            | R::ChooseOpponentAsEnters(_)
+            | R::ActivatedAbilitiesCostMore(_)
+            | R::SpendManaAsThoughAnotherColor(_)
+            | R::DiscardToTopOfLibraryInstead(_)
+            | R::CostsMorePerTargetBeyondFirst(_)
+            | R::SpendOnlyColorOnX(_) => {}
         }
     }
     (out, granted)

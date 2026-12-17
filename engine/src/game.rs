@@ -1054,6 +1054,8 @@ pub struct Game {
     pub(crate) w3: crate::eoe_w3::W3State,
     /// EoE workstream W6's state (ENGINE.md 99.16).
     pub(crate) w6: crate::eoe_w6::W6State,
+    /// Limited Edition Alpha, lane C's state (ENGINE.md 290.3).
+    pub(crate) ac: crate::alpha_c::AcState,
     /// With hidden decks (`GameSpec::hidden_decks`, ENGINE.md 36.11): per
     /// player, the card names of their pool the other player knows (the pool
     /// but the first picks not seen in earlier games, and the basic lands),
@@ -1485,6 +1487,7 @@ impl Game {
             marks: Vec::new(),
             w3: Default::default(),
             w6: Default::default(),
+            ac: Default::default(),
             known_pools: [None, None],
             batching: false,
             releasing: Vec::new(),
@@ -2267,6 +2270,10 @@ impl Game {
         {
             self.agenda.push(Task::AsEnters { card: idx, page: crate::decision::Page::FIRST });
         }
+        // "As this enters, choose an opponent" (CR 614.12a): the one there is.
+        if self.def_of(idx).ac.chooses_opponent {
+            self.objs[idx.i()].chosen_player = Some(crate::ids::opp(self.objs[idx.i()].controller));
+        }
         // "This creature enters prepared" (CR 722.3a).
         if self.def_of(idx).enters_prepared {
             self.become_prepared(idx);
@@ -2645,6 +2652,9 @@ impl Game {
             self.event(Event::obj(EventKind::LeavesBattlefield, old));
             self.leaving_to = 0;
             self.leaving_choice = 0;
+        }
+        if from == Zone::Battlefield && self.db.ac.source_tapped {
+            self.ac_source_leaves(old, self.objs[idx.i()].tapped);
         }
         // (Last known power: a stored amount, ENGINE.md 100.7.)
         let lki_power = if from == Zone::Battlefield {
@@ -3784,6 +3794,10 @@ impl Game {
                     self.event(ev);
                 }
             }
+        }
+        if let (true, Target::Player(p)) = (self.db.ac.damage_taken, t) {
+            let n = self.ac.damage_taken[p as usize] as crate::num::Wide + amount;
+            self.ac.damage_taken[p as usize] = self.exact(n, "the damage dealt to a player this turn");
         }
         // (ENGINE.md 286: after the results it had - life lost, counters, damage marked.)
         {

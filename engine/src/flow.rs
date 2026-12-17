@@ -116,6 +116,9 @@ pub(crate) enum Task {
     /// next ones in increasing card order, ENGINE.md 231.4; 0 otherwise. `sac`: then, the permanent that card's
     /// activations sacrificed last - its next ones sacrifice a later one, ENGINE.md 247.1; `None` otherwise.)
     CastMana { id: u32, card: Option<CardIdx>, again: bool, after: u32, sac: Option<CardIdx> },
+    /// The active player determines which of their permanents untap (CR
+    /// 502.3): those picked so far, in the order picked (ENGINE.md 290.3).
+    ChooseUntaps { picked: Vec<CardIdx> },
     /// Devour land (CR 702.82a): the lands chosen so far, in battlefield
     /// order (ENGINE.md 99.12).
     Devour { card: CardIdx, picked: Vec<CardIdx> },
@@ -535,6 +538,7 @@ impl Game {
             Task::AsEnters { card, page } => self.as_enters(card, page),
             Task::ChooseCreatureType { card, step } => self.choose_creature_type(card, step),
             Task::Devour { card, picked } => self.devour(card, picked),
+            Task::ChooseUntaps { picked } => self.choose_untaps(picked),
             Task::Delve { id } => self.delve(id),
             Task::EnterByDiscard { id } => self.enter_by_discard(id),
             Task::EnterByDiscardAny { card, controller, tapped } => self.enter_by_discard_any(card, controller, tapped),
@@ -776,7 +780,9 @@ impl Game {
         pl.turns += 1;
         pl.lands_played = 0;
         self.note(|_| format!("turn {n}: P{next}"));
-        if let (Some(spells), Some(_)) = (prev_spells, self.day) {
+        self.ac_turn_begins();
+        // (A part of the untap step, CR 502.2: not when it is skipped.)
+        if let (Some(spells), Some(_), false) = (prev_spells, self.day, self.untap_step_skipped()) {
             self.day_night_turn(spells);
         }
         self.agenda.push(Task::BeginStep);
@@ -801,6 +807,12 @@ impl Game {
         match self.turn.step {
             Step::Setup => unreachable!("setup is not a step"),
             Step::Untap => {
+                self.agenda.push(Task::NextStep);
+                // "Players skip their untap steps" (CR 614.10): none of it
+                // happens (ENGINE.md 290.3).
+                if self.untap_step_skipped() {
+                    return;
+                }
                 // CR 502.1: first, phasing (EoE W3).
                 if !self.w3.phased.is_empty() {
                     self.phase_in_untap(ap);
@@ -808,28 +820,12 @@ impl Game {
                 // CR 502.3; no player gets priority (502.4). "Doesn't untap
                 // during your untap step"; a stun counter is removed instead
                 // of untapping (122.1d).
-                let mine: Vec<CardIdx> = self.permanents_of(ap).collect();
-                for c in mine {
-                    // CR 701.39b: an exerted permanent doesn't untap during
-                    // its controller's next untap step.
-                    if !self.marks.is_empty() {
-                        let r = self.obj_ref(c);
-                        if let Some(i) = self.marks.iter().position(|&m| m == (r, crate::game::Mark::Exerted)) {
-                            self.marks.remove(i);
-                            continue;
-                        }
-                    }
-                    // ("<Permanents> don't untap during their controllers'
-                    // untap steps", Choke: ENGINE.md 270.3.)
-                    if self.objs[c.i()].tapped
-                        && !self.abilities(c).no_untap
-                        && !(self.w6.seen & crate::eoe_w6::SEEN_W6_NO_UNTAP != 0 && self.w6_no_untap(c))
-                        && !self.untap_prevented(c)
-                    {
-                        self.untap(c);
-                    }
+                if self.db.ac.untap_limits {
+                    // (The active player determines which untap.)
+                    self.agenda.push(Task::ChooseUntaps { picked: Vec::new() });
+                } else {
+                    self.untap_all(None);
                 }
-                self.agenda.push(Task::NextStep);
             }
             Step::Draw => {
                 // CR 504.1; the starting player skips their first draw (103.8a).
@@ -894,7 +890,13 @@ impl Game {
                     self.lore_turn_action(ap);
                 }
                 if let Some(k) = kind {
-                    self.event(Event::player(k, ap));
+                    let mut ev = Event::player(k, ap);
+                    if self.turn.step == Step::Upkeep && self.db.ac.turn_untapped_lands {
+                        // ("The number of untapped lands they controlled at
+                        // the beginning of this turn": ENGINE.md 290.3.)
+                        ev.amount = std::mem::take(&mut self.ac.turn_untapped_lands) as u64;
+                    }
+                    self.event(ev);
                 }
                 // CR 725.2: "at the beginning of the upkeep of the player who
                 // has the initiative, that player ventures into Undercity".
@@ -999,6 +1001,7 @@ impl Game {
                 }
             }
         };
+        self.ac_step_changes(self.turn.step, next);
         self.turn.step = next;
         self.agenda.push(Task::BeginStep);
     }

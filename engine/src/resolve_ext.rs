@@ -217,6 +217,10 @@ impl Game {
                     // has left (CR 608.2h; Caustic Bronco, ruling ed19c884).
                     let t = self.turn.number as u16;
                     self.marks.contains(&(f.source, crate::game::Mark::Saddled(t)))
+                } else if let Some(ok) = self.ac_gone_source_matches(filter, f) {
+                    // (Tapped or not as it last existed on the battlefield:
+                    // CR 603.4, 608.2h; ENGINE.md 290.3.)
+                    ok
                 } else {
                     self.live(f.source) && self.objs[f.source.idx.i()].zone == Zone::Battlefield && self.card_matches(filter, f.source.idx, &ctx)
                 };
@@ -1717,6 +1721,7 @@ impl Game {
             Ext::SnS(x) => self.exec_sns(f, x),
             Ext::DelverSb(x) => self.exec_delver_sb(f, x),
             Ext::LandsC(x) => self.exec_lands_c(f, x),
+            Ext::AlphaC(x) => self.exec_alpha_c(f, x),
             Ext::CreateTokenCopy { .. }
             | Ext::BecomeCopy { .. }
             | Ext::CopySpell { .. }

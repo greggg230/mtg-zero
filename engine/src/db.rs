@@ -441,6 +441,8 @@ pub enum Filter {
     /// Mana value at most the X of the resolving spell that is the context's
     /// source (CR 107.3).
     MvAtMostX,
+    /// Mana value exactly the spell's X (CR 107.3, 202.3; ENGINE.md 290.3).
+    MvIsX,
     /// Mana value at most the X its source paid as it was cast (kicker {X};
     /// `Mark::KickerX` of the source permanent).
     MvAtMostSourceX,
@@ -931,6 +933,9 @@ pub enum TrigPred {
     /// more +1/+1 counters on ..." (CR 122.6, 122.6a; EoE W6: the event
     /// carries the player, `SEEN_W6_PUTTER`).
     CountersPutBy(bool),
+    /// The event's player is the player chosen as the source entered (CR
+    /// 607.2d; `Obj::chosen_player`; ENGINE.md 290.3).
+    ChosenPlayer,
 }
 
 /// The zone a permanent left the battlefield for (`Game::leaving_to`,
@@ -1049,6 +1054,9 @@ pub enum Cond {
     /// A player controls no creatures (Sothera, the Supervoid; ENGINE.md
     /// 99.11).
     APlayerControlsNoCreatures,
+    /// No permanents matching the filter are on the battlefield (ENGINE.md
+    /// 290.3).
+    NoneOnBattlefield(Filter),
     /// You gained n or more life this turn (EoE lane D).
     GainedLifeAtLeast(u16),
     /// An opponent has more cards in hand than you.
@@ -1120,6 +1128,7 @@ pub(crate) fn cond_reads_source(c: &Cond) -> bool {
         | Cond::GainedLifeThisTurn
         | Cond::ArtifactEnteredThisTurn
         | Cond::APlayerControlsNoCreatures
+        | Cond::NoneOnBattlefield(_)
         | Cond::GainedLifeAtLeast(_)
         | Cond::OpponentHasMoreCards
         | Cond::SpellsCastThisTurn { .. }
@@ -1165,6 +1174,7 @@ impl Cond {
             | Cond::GainedLifeThisTurn
             | Cond::ArtifactEnteredThisTurn
             | Cond::APlayerControlsNoCreatures
+            | Cond::NoneOnBattlefield(_)
             | Cond::GainedLifeAtLeast(_)
             | Cond::SpellsCastThisTurn { .. }
             | Cond::YourTurn
@@ -2026,6 +2036,8 @@ pub struct CardDef {
     /// The printing facts of the Legacy Lands cards of lane C (ENGINE.md
     /// 270.3).
     pub lc: crate::lands_c::LcDef,
+    /// Limited Edition Alpha, lane C (ENGINE.md 290.3).
+    pub ac: crate::alpha_c::AcDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
     /// `Game::moon_on`, ENGINE.md 99.12).
     pub nonbasic_lands_are_mountains: bool,
@@ -2294,6 +2306,8 @@ pub struct CardDb {
     /// Which of the Legacy Lands lane C rules the table has (ENGINE.md
     /// 270.3).
     pub(crate) lc: crate::lands_c::LcDb,
+    /// Limited Edition Alpha, lane C's rules present (ENGINE.md 290.3).
+    pub(crate) ac: crate::alpha_c::AcDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2550,7 +2564,7 @@ impl CardDb {
         db.mountain = db.subtype_id("Mountain");
         db.watch_lands_entered = db.defs.iter().any(|d| d.etb_counter_per_land_entered);
         db.dredge = db.defs.iter().any(|d| d.lands_b.dredge > 0);
-        db.watch_lki_controller = db.defs.iter().any(crate::eoe_w2::reads_lki_controller);
+        db.watch_lki_controller = db.defs.iter().any(|d| crate::eoe_w2::reads_lki_controller(d) || crate::alpha_c::reads_lki_controller(d));
         if db.defs.iter().any(|d| d.gives_basic_land_type) {
             for (name, t) in [("Plains", crate::mana::W), ("Island", crate::mana::U), ("Swamp", crate::mana::B), ("Mountain", crate::mana::R), ("Forest", crate::mana::G)] {
                 if let Some(sub) = db.subtype_id(name) {
@@ -2563,6 +2577,7 @@ impl CardDb {
         db.w6.kept = kept;
         db.state_triggers = db.defs.iter().any(|d| d.trig_mask & (1u64 << EventKind::State as u32) != 0);
         db.lc = crate::lands_c::LcDb::of(&db.defs);
+        db.ac = crate::alpha_c::AcDb::of(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

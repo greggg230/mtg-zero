@@ -51,6 +51,10 @@ impl Game {
             }),
             Cond::GainedLifeThisTurn => pl.gained_life,
             Cond::ArtifactEnteredThisTurn => pl.artifact_entered,
+            Cond::NoneOnBattlefield(f) => {
+                let ctx = crate::cast::Ctx { controller: p, source };
+                !self.battlefield.iter().any(|&c| self.card_matches(f, c, &ctx))
+            }
             Cond::APlayerControlsNoCreatures => (0..2u8).any(|q| self.creatures_of(q).next().is_none()),
             Cond::GainedLifeAtLeast(n) => pl.life_gained >= *n as i64,
             Cond::OpponentHasMoreCards => self.players[crate::ids::opp(p) as usize].hand.len() > pl.hand.len(),
@@ -280,6 +284,9 @@ impl Game {
         if self.seen & crate::game::SEEN_NAMED_TAX != 0 && ad.mana().is_none() && ad.special.is_none() {
             m.generic = m.generic.saturating_add(self.named_tax(card, None));
         }
+        // "Activated abilities of <permanents> cost {n} more to activate"
+        // (ENGINE.md 290.3).
+        m.generic = m.generic.saturating_add(self.activation_tax(card));
         if m.is_zero() {
             return m;
         }

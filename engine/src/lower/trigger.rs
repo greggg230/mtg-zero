@@ -320,6 +320,7 @@ fn slots_used(p: &TrigPred) -> Vec<Slot> {
         | TrigPred::SpellMvParity
         | TrigPred::AttacksMonarch
         | TrigPred::LeftTo(_)
+        | TrigPred::ChosenPlayer
         | TrigPred::CountersPutBy(_) => Vec::new(),
     }
 }
@@ -471,6 +472,8 @@ fn lower_trig_pred(l: &mut Lowerer, p: &cats::TriggerPredicate) -> Option<TrigPr
         }
         // "Whenever you put one or more +1/+1 counters on ..." (CR 122.6;
         // EoE W6): who put them.
+        // "At the beginning of the chosen player's upkeep" (ENGINE.md 290.3).
+        P::IsChosenPlayer(nodes::IsChosenPlayer {}) => Some(TrigPred::ChosenPlayer),
         P::CountersPutBy(nodes::CountersPutBy { by }) => Some(TrigPred::CountersPutBy(*by == enums::Controller::You)),
         other => {
             l.unsupported(format!("TriggerPredicate:{}", other.tag()));
@@ -523,6 +526,9 @@ pub(crate) fn lower_state_pred(l: &mut Lowerer, p: &cats::StatePredicate) -> Opt
         // "If a player controls no creatures" (Sothera, the Supervoid; an
         // intervening "if", CR 603.4; ENGINE.md 99.11).
         S::AnyPlayerControlsNoCreatures(nodes::AnyPlayerControlsNoCreatures {}) => (Cond::APlayerControlsNoCreatures, true),
+        // "If no <permanents> are on the battlefield" (an intervening "if",
+        // CR 603.4; ENGINE.md 290.3).
+        S::NoneOnTheBattlefield(nodes::NoneOnTheBattlefield { permanent_filter }) => (Cond::NoneOnBattlefield(lower_pred(l, permanent_filter)?), true),
         // (Edge of Eternities lane B's predicates, ENGINE.md 99.3.)
         other => return super::eoe_b::lower_state_pred_eoe_b(l, other),
     })

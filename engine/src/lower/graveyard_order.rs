@@ -372,6 +372,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::SnS(e) => sns(e),
         E::DelverSb(e) => delver_sb(e),
         E::LandsC(e) => lands_c(e),
+        E::AlphaC(e) => alpha_c(e),
     }
 }
 
@@ -545,6 +546,28 @@ fn lands_c(x: &crate::lands_c::LC) -> Option<&Filter> {
     use crate::lands_c::LC as E;
     match x {
         E::DestroySource => None,
+    }
+}
+
+/// Limited Edition Alpha, lane C (ENGINE.md 290.3): none reads a graveyard's cards by position.
+fn alpha_c(x: &crate::alpha_c::AC) -> Option<&Filter> {
+    use crate::alpha_c::AC as E;
+    match x {
+        E::RememberEventPlayersHandMinus(_)
+        | E::RememberEventPlayersPermanents(_)
+        | E::DamageEventPlayerTurnLands
+        | E::DamageEventObjController { .. }
+        | E::DamageEachAndPlayers { .. }
+        | E::DamageTargetAndYou { .. }
+        | E::DamageNoRegenerationExileIfDies { .. }
+        | E::RememberDamageTaken
+        | E::TapAllOf { .. }
+        | E::LoseUnspentMana { .. }
+        | E::AddManaOf { .. }
+        | E::DestroyTargets { .. }
+        | E::RememberPutIntoGraveyard
+        | E::GetsPlusItsPower { .. }
+        | E::DestroyEventObjIfAttacked => None,
     }
 }
 

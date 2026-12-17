@@ -441,6 +441,11 @@ impl Game {
         if self.noncreature_spell_locked(p, card) {
             return false;
         }
+        // "Cast this spell only before the combat damage step" (CR 506.7;
+        // ENGINE.md 290.3).
+        if self.ac.combat_damage_point && self.def_of(card).ac.cast_before_combat_damage {
+            return false;
+        }
         // An additional cost that chooses (ENGINE.md 99.14): something to
         // choose (CR 601.2h: a cost that can't be paid).
         if self.def_of(card).casting.choose_creature_or_warped && !self.chosen_for_cost_candidates(p) {
@@ -3573,6 +3578,10 @@ impl Game {
             Filter::MvAtMostX => {
                 let x = ctx.source.and_then(|s| self.stack.iter().find(|i| i.kind == StackKind::Spell { card: s.idx })).map_or(0, |i| i.x);
                 self.mana_value_of(c) <= x as u64
+            }
+            Filter::MvIsX => {
+                let x = ctx.source.and_then(|s| self.stack.iter().find(|i| i.kind == StackKind::Spell { card: s.idx })).map_or(0, |i| i.x);
+                self.mana_value_of(c) == x as u64
             }
             Filter::Harnessed => {
                 let r = self.obj_ref(c);
