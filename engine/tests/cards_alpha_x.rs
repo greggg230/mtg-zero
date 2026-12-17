@@ -532,3 +532,49 @@ fn a_hacked_conversion_reads_types_with_an_aura() {
     let kinds: Vec<&str> = ["Plains", "Island", "Swamp", "Mountain", "Forest"].into_iter().filter(|t| is_type(&g, f, t)).collect();
     assert_eq!(kinds, ["Plains"], "{}", log(&g));
 }
+
+// ---- the independent rules checker (ENGINE.md 150) with Alpha's restrictions -------
+
+/// Pass on through the turn (no attack or block of one's own choice), every
+/// state checked.
+fn checked_turn(g: &mut Game) {
+    let mut rc = engine::rules_check::RulesCheck::new(g);
+    let turn = g.turn().number;
+    while !g.is_over() && g.turn().number == turn {
+        let c = if g.has_option(Choice::Pass) { Choice::Pass } else { g.offered()[0] };
+        g.choose(c);
+        if let Err(e) = rc.step(g) {
+            panic!("{e:?}\n{}", log(g));
+        }
+    }
+}
+
+/// A requirement never beats a restriction (CR 508.1d, 509.1c): Sea Serpent,
+/// told to attack by Nettling Imp, stays home from a player with no Island...
+#[test]
+fn the_checker_knows_sea_serpent_cant_attack_without_an_island() {
+    for (land, attacks) in [("Swamp", false), ("Island", true)] {
+        let mut g = scen().battlefield(1, &["Sea Serpent", "Island"]).battlefield(0, &["Nettling Imp", land]).at(Step::Upkeep, 1).start();
+        let (i, s) = (bf(&g, 0, "Nettling Imp"), bf(&g, 1, "Sea Serpent"));
+        while g.turn().priority != 0 {
+            g.pass();
+        }
+        let t = g.tgt(s);
+        activate(&mut g, i, &[t]);
+        resolve(&mut g, &[]);
+        checked_turn(&mut g);
+        assert_eq!(life(&g)[0] < 20, attacks, "{land}\n{}", log(&g));
+    }
+}
+
+/// ... and Ironclaw Orcs don't block a lured creature of power 2.
+#[test]
+fn the_checker_knows_what_ironclaw_orcs_cant_block() {
+    for (name, blocks) in [("Grizzly Bears", false), ("Mons's Goblin Raiders", true)] {
+        let mut g = scen().battlefield(0, &[name]).attached(0, "Lure", 0, name).battlefield(1, &["Ironclaw Orcs"]).start();
+        let a = bf(&g, 0, name);
+        attack(&mut g, &[a]);
+        checked_turn(&mut g);
+        assert_eq!(life(&g)[1] == 20, blocks, "{name}\n{}", log(&g));
+    }
+}

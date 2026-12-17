@@ -1507,11 +1507,16 @@ fn names_next_page(g: &Game, rng: &mut Rng) -> Option<u16> {
 /// only in combat and often only on the other player's turn (Righteousness needs a blocking creature), and an even
 /// pick among a board's actions hardly reaches them: it taps every land for mana in its own upkeep. So in a combat
 /// phase a spell they can cast is cast half the time, chosen evenly among those; and an activation of a mana ability
-/// for no spell (`YES`) is an even pick's option one time in eight only. The other pools draw nothing from `rng` here.
+/// for no spell (`YES`) is an even pick's option one time in eight only. Over a stack of more than 8 they pass three
+/// times in four: with two abilities that cost {0} (Personal Incarnation) an even pick adds to the stack faster than it
+/// resolves, and the turn never ends. The other pools draw nothing from `rng` here.
 fn alpha_priority(g: &Game, rng: &mut Rng) -> Option<u16> {
     use crate::game::Step;
     if !alpha_mode() || g.kind() != Some(DecisionKind::Priority) {
         return None;
+    }
+    if g.stack().len() > 8 && rng.below(4) != 0 {
+        return Some(crate::act::PASS);
     }
     let combat = matches!(
         g.turn().step,

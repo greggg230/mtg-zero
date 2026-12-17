@@ -584,6 +584,14 @@ fn may_attack(g: &Game, c: CardIdx, tapped: bool) -> Result<(), String> {
     if !walker && player_barred(g, c, dp) {
         return Err("the defending player can't be attacked by it".into());
     }
+    // 508.1c: "can't attack unless defending player controls <a permanent>"
+    // (Sea Serpent).
+    for f in &g.abilities(c).ab.attack_needs {
+        let ctx = crate::cast::Ctx { controller: dp, source: Some(g.obj_ref(c)) };
+        if !g.battlefield.iter().any(|&x| g.objs[x.i()].controller == dp && g.card_matches(f, x, &ctx)) {
+            return Err("the defending player controls nothing it needs to attack".into());
+        }
+    }
     Ok(())
 }
 
@@ -642,6 +650,13 @@ fn may_block_pair(g: &Game, b: CardIdx, a: CardIdx) -> Result<(), String> {
     }
     if g.abilities(b).blocks_only_flyers && !ka.has(Kw::Flying) {
         return Err("can block only creatures with flying".into());
+    }
+    // "This creature can't block <creatures>" (509.1b: Ironclaw Orcs).
+    if let Some(f) = &g.abilities(b).ab.cant_block {
+        let ctx = crate::cast::Ctx { controller: dp, source: Some(g.obj_ref(b)) };
+        if g.card_matches(f, a, &ctx) {
+            return Err("can't block such creatures".into());
+        }
     }
     // "Can't be blocked this combat except by creatures with flying and
     // creatures in a pile with the chosen label" (509.1b, ENGINE.md 290.5).
@@ -1720,6 +1735,7 @@ fn requirements_obeyed(g: &Game) -> Checked {
     // The sets of attackers each creature of the defending player may block (as
     // many as it can, 509.1b), each with what its own requirements ask.
     let mut may: Vec<(Vec<Vec<usize>>, usize)> = Vec::new();
+    let mut who = Vec::new();
     for &b in g.battlefield.iter().filter(|&&b| g.objs[b.i()].controller != g.turn.active && g.is_creature(b) && may_block(g, b, g.objs[b.i()].tapped).is_ok()) {
         let whom: Vec<usize> = (0..att.len()).filter(|&k| may_block_pair(g, b, att[k]).is_ok()).collect();
         if whom.len() > 12 {
@@ -1730,6 +1746,7 @@ fn requirements_obeyed(g: &Game) -> Checked {
             .map(|m| whom.iter().enumerate().filter(|(i, _)| m >> i & 1 == 1).map(|(_, &k)| k).collect())
             .collect();
         may.push((sets, blocks_each(g, b)));
+        who.push(b);
     }
     let mut all = 1u64;
     for m in &may {
@@ -1755,7 +1772,8 @@ fn requirements_obeyed(g: &Game) -> Checked {
         });
         let obeys: usize = own + n.iter().zip(&asks).map(|(n, w)| n * w).sum::<usize>();
         if legal && obeys > made {
-            return fail("509.1c", format!("the blocks obey {made} requirement(s); a legal declaration obeys {obeys}"));
+            let able: Vec<String> = who.iter().map(|&b| format!("{} blocking {}", describe(g, b), g.blocked_by(b).len())).collect();
+            return fail("509.1c", format!("the blocks obey {made} requirement(s); a legal declaration obeys {obeys} (able to block: {})", able.join(", ")));
         }
     }
     Ok(())

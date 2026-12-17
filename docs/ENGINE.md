@@ -52166,9 +52166,12 @@ player's own upkeep, so hardly anything was cast on the other player's turn and 
 mana for no spell one time in eight as often, and cast a spell they can cast half the time in a combat phase. The usage check is
 as it was; the other pools' games are the same.
 
-Results, on 40ba63cd: gate.py suite passed (3,573 engine tests; 2,000 games each of four pools), gate.py engine passed (every
-digest as recorded, cube b6021c57c36dc795; farm compatibility; one live-run test fenced; the encoding-free digest
-2ee3f2b7d92bbbd7 recorded, not compared). Alpha fuzz: 2,000 games clean with every card used, and 300 each with `--belief 2`
-and `--hidden`; `--chance 10` FAILED (seeds 5000-5299: one shard panicked, one ran out of time), open.
+Over a stack of more than 8 they pass three times in four: two Personal Incarnations ("{0}: ...") kept an even pick in one end
+step for thousands of decisions. The engine limits no such activation (`loops.rs`: only a repeat that changes nothing), so a
+player who never passes can hold up a game of this table until its cap.
+
+The independent checker (`rules_check.rs`) lacked two of lane b's restrictions, "can't block creatures with power 2 or greater"
+(Ironclaw Orcs) and "can't attack unless defending player controls an Island" (Sea Serpent), and so called a Lure and a Nettling
+Imp disobeyed that can't be obeyed (508.1d, 509.1c; fuzz seeds 5251 and 20911). The engine was right in both.
 
 Tests: `tests/cards_alpha_x.rs`.
