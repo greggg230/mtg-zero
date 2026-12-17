@@ -223,7 +223,7 @@ class DealDamageGainLifeCappedByTarget(Effect):
 @dataclass(frozen=True)
 class DealDamageAnyTargetAndYou(Effect):
     """"<Spell> deals ``amount`` damage to any target and ``to_you`` damage to
-    you." (Psionic Blast): one damage event."""
+    you." (Psionic Blast, Orcish Artillery's ability): one damage event."""
 
     amount: int
     to_you: int

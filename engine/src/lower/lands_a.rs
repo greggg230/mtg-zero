@@ -33,12 +33,20 @@ pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[slots::CardPrintingBoa
             _ => continue,
         };
         let nodes::StateTrigger { condition, ability } = st;
-        let cats::HasNoCountersOfKind::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) = &**condition;
-        if kind.is_empty() {
-            l.unsupported("HasNoCountersOfKind.kind(empty)");
-            continue;
-        }
-        let counter = super::effect_ext::counter_by_name(l, kind);
+        let pred = match &**condition {
+            cats::HasNoCountersOfKindOrYouControlNone::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) => {
+                if kind.is_empty() {
+                    l.unsupported("HasNoCountersOfKind.kind(empty)");
+                    continue;
+                }
+                TrigPred::Source(Filter::NoCounters(super::effect_ext::counter_by_name(l, kind)))
+            }
+            // "When you control no <permanents>" (ENGINE.md 290.2).
+            cats::HasNoCountersOfKindOrYouControlNone::YouControlNone(nodes::YouControlNone { permanent_filter, label: _ }) => {
+                let Some(f) = super::filter::lower_pred(l, permanent_filter) else { continue };
+                TrigPred::State(crate::db::Cond::ControlAtMost(f, 0))
+            }
+        };
         let cats::TriggeredAbility::TriggeredAbility(nodes::TriggeredAbility {
             effect,
             requires_void,
@@ -65,7 +73,7 @@ pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[slots::CardPrintingBoa
         if ability.uses_event() {
             l.unsupported("StateTrigger.ability.effect(reads an event)");
         }
-        out.push(TriggerDef { event: EventKind::State, pred: TrigPred::Source(Filter::NoCounters(counter)), ability, uses_event: false });
+        out.push(TriggerDef { event: EventKind::State, pred, ability, uses_event: false });
     }
     out
 }

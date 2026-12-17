@@ -31,6 +31,8 @@ pub enum Until {
     /// "For as long as <this object> remains on the battlefield" (CR
     /// 611.2b): ends when that object leaves (Tishana's Tidebinder).
     WhileOnBattlefield(ObjRef),
+    /// "Until end of combat" (CR 511.3: it ends as the combat phase does).
+    EndOfCombat,
     /// The lowered form of "for as long as <the source> remains on the
     /// battlefield" (The Wondrous Wasp): an op makes it
     /// `WhileOnBattlefield(source)` as it resolves (`Game::until_for`); an
@@ -104,18 +106,27 @@ impl Game {
         let (bf, cmd) = if active { (self.battlefield.len(), self.command.len()) } else { (0, 0) };
         // (Indices over both lists and the loss flag read once: this is the
         // hottest loop of the engine.)
-        let loss = self.any_loss || (self.moon_game && self.moon_source());
+        let loss = self.any_loss || (self.moon_game && (self.db.ab.layer4 || self.moon_source()));
         (0..bf + cmd)
             .map(move |i| if i < bf { self.battlefield[i] } else { self.command[i - bf] })
             .flat_map(move |s| {
-                let d = if loss { self.abilities(s) } else { self.db.def(self.objs[s.i()].def) };
-                d.statics.iter().map(move |st| (s, st))
+                let own = self.db.def(self.objs[s.i()].def);
+                let d = if loss { self.abilities(s) } else { own };
+                // (A type-changing static ability applied in layer 4, so it
+                // applies in the later layers too, whatever its source lost
+                // since: CR 613.6.)
+                let gone: &'static [StaticDef] = if own.ab.type_statics && !std::ptr::eq(d, own) { &own.statics } else { &[] };
+                d.statics.iter().chain(gone.iter().filter(|st| crate::layer4::changes_types(st))).map(move |st| (s, st))
             })
             .filter(move |&(s, st)| self.static_applies(s, st, c))
     }
 
     fn static_applies(&self, s: CardIdx, st: &StaticDef, c: CardIdx) -> bool {
         let ctl = self.objs[s.i()].controller;
+        // (What it applied to in layer 4: CR 613.6.)
+        if self.db.ab.layer4 && crate::layer4::changes_types(st) {
+            return self.type_static_applies(s, st, c);
+        }
         let covers = match &st.scope {
             Scope::This => s == c,
             Scope::Equipped => self.objs[s.i()].attached.is_some_and(|h| h.idx == c && self.live(h)),
@@ -195,6 +206,8 @@ impl Game {
             Filter::Controller(y) => (self.objs[c.i()].controller == you) == *y,
             Filter::Token => self.is_token(c),
             Filter::Attacking => self.objs[c.i()].attacking,
+            // (Its name: a copiable value, layer 1; ENGINE.md 290.2.)
+            Filter::Named(n) => self.def_of(c).name == *n,
             // (Counters are no characteristic: nothing recurses.)
             Filter::HasCounter(k) => self.counters_on(c, *k) > 0,
             // (Nor is being tapped: The Seriema's "other tapped legendary
@@ -246,6 +259,11 @@ impl Game {
     /// other layer 4 effects make it a creature, so it depends on them and
     /// applies after them whatever the timestamps (CR 613.8a-b).
     fn types_unanimated(&self, c: CardIdx) -> u16 {
+        if self.moon_game && self.db.ab.layer4 {
+            if let Some(t) = self.land_types(c) {
+                return t.types;
+            }
+        }
         let d = self.def_of(c);
         let mut base = d.types;
         // Reconfigure (CR 702.151b): attached, it isn't a creature.
@@ -302,6 +320,11 @@ impl Game {
     /// Does `c` have subtype `s` (layer 4: an effect that sets creature
     /// types replaces the printed ones, CR 205.1b; the latest wins)?
     pub fn has_subtype(&self, c: CardIdx, s: u16) -> bool {
+        if self.moon_game && self.db.ab.layer4 {
+            if let Some(t) = self.land_types(c) {
+                return t.has_subtype(self.db, s);
+            }
+        }
         // A nonbasic land that is a Mountain: its land type is Mountain only
         // (CR 305.7; ENGINE.md 99.12).
         // (Or the type an Aura sets, ENGINE.md 290.1: `Game::land_type_set`.)
@@ -407,6 +430,18 @@ impl Game {
             Some(m) => m,
             None => self.def_of(c).colors,
         };
+        // ("1/1 black creatures", with the effects' colours by timestamp.)
+        if self.moon_game && self.db.ab.layer4 {
+            let mut set = self.type_static_colors(c);
+            if !set.is_empty() {
+                let r = self.obj_ref(c);
+                set.extend(self.effects.iter().filter(|e| e.on == Affected::Obj(r)).filter_map(|e| match &e.m {
+                    Mod::Colors(m) => Some((e.ts, *m)),
+                    _ => None,
+                }));
+                return set.into_iter().max_by_key(|x| x.0).map_or(base, |x| x.1);
+            }
+        }
         // Painter's Servant (layer 5): every card, spell and permanent (not
         // an emblem) is the chosen colour too.
         let painted = if !self.marks.is_empty() && self.objs[c.i()].zone != Zone::Command { self.painted() } else { 0 };
@@ -583,7 +618,7 @@ impl Game {
                 Mod::MustAttack | Mod::MustAttackPlayer => n.0 += 1,
                 Mod::ExileIfDies => n.1 += 1,
                 Mod::Types { subtypes, replace, .. } if *replace || !subtypes.is_empty() => n.2 += 1,
-                Mod::AllCreatureTypes => n.2 += 1,
+                Mod::AllCreatureTypes | Mod::LandType(_) => n.2 += 1,
                 Mod::BecomeTypes { .. } => n.2 += 1,
                 _ => {}
             }
@@ -751,7 +786,12 @@ impl Game {
                         dp -= n as Wide;
                         dt -= n as Wide;
                     }
-                    _ => {}
+                    k => {
+                        if let Some(&(_, a, b)) = self.db.pt_counters.iter().find(|x| x.0 == k) {
+                            dp += a as Wide * n as Wide;
+                            dt += b as Wide * n as Wide;
+                        }
+                    }
                 }
             }
         }
@@ -790,6 +830,22 @@ impl Game {
                 let ctl = self.objs[c.i()].controller;
                 let n = self.battlefield.iter().filter(|&&x| self.scope_matches(f, x, ctl)).count();
                 (n as Wide, printed.1)
+            }
+            PtCda::Count(f) => {
+                let n = {
+                    let ctl = self.objs[c.i()].controller;
+                    self.battlefield.iter().filter(|&&x| self.scope_matches(f, x, ctl)).count() as Wide
+                };
+                (n, n)
+            }
+            PtCda::CountByAttacking(f) => {
+                let ctl = self.objs[c.i()].controller;
+                // (While attackers are being declared it isn't attacking
+                // yet, CR 508.1k.)
+                let declaring = self.agenda.iter().any(|t| matches!(t, crate::flow::Task::DeclareAttackers { .. }));
+                let whose = if self.objs[c.i()].attacking && !declaring { crate::ids::opp(ctl) } else { ctl };
+                let n = self.battlefield.iter().filter(|&&x| self.objs[x.i()].controller == whose && self.scope_matches(f, x, ctl)).count() as Wide;
+                (n, n)
             }
             PtCda::Leveler { counter, ranges } => {
                 let n = self.counters_on(c, *counter);
@@ -991,7 +1047,7 @@ impl Game {
     /// effects too, `copies.rs`).
     pub(crate) fn end_turn_effects(&mut self) {
         let control = self.control_ending_this_turn();
-        self.effects.retain(|e| e.until != Until::EndOfTurn);
+        self.effects.retain(|e| !matches!(e.until, Until::EndOfTurn | Until::EndOfCombat));
         self.return_control(control);
         // "Whenever ... this turn" triggered abilities end with them (a
         // delayed triggered ability with a duration, CR 603.7b, 514.2), and
@@ -1014,6 +1070,14 @@ impl Game {
         // (A permanent whose abilities or copy effect just ended may have
         // daybound or nightbound again: CR 702.145c-g apply at once.)
         self.day_night_any_time();
+    }
+
+    /// "Until end of combat" effects end (CR 511.3).
+    pub(crate) fn end_combat_effects(&mut self) {
+        if self.effects.iter().any(|e| e.until == Until::EndOfCombat) {
+            self.effects.retain(|e| e.until != Until::EndOfCombat);
+            self.effects_changed();
+        }
     }
 
     /// CR 514.2: the "this turn" effects kept as turn numbers end in the

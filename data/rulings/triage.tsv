@@ -1475,3 +1475,52 @@ f962b05c	a	alpha	Stasis: Since there is no untap step, Phasing in/out won't happ
 7af9d3e0	a	alpha	Volcanic Eruption: Can be used with X equal to zero
 7e8dacba	a	alpha	Winter Orb: All permanents untap during a player’s untap step at once
 1ea865ce	a	alpha	Winter Orb: You can’t tap Winter Orb just because you want to
+752a3617	a	combat	Clockwork Beast attacks and blocks with no counters
+13dd52b0	a	combat	Clockwork Beast loses a counter though its damage is prevented (Fog)
+a24ef9dc	a	other	Clockwork Beast's last ability: up to X counters, chosen as it resolves
+ddd22ce6	a	other	Clockwork Beast's last ability winds up to seven counters in all, no more
+f139c532	a	other	other effects may put more than seven +1/+0 counters on Clockwork Beast
+82922ef6	a	combat	Cockatrice, Thicket Basilisk destroy at end of combat, after combat damage
+0d69f78d	a	layers	Conversion is continuous: a Mountain is a Plains as it enters, never tapped for red (CR 611.3c)
+1e6ec7de	a	triggers	Dragon Whelp's fourth activation in an end step: sacrificed in the next turn's (CR 603.7b)
+86c8e8f2	a	triggers	Dragon Whelp: each activation from the fourth on makes the delayed ability
+379754a7	a	triggers	Dragon Whelp activated a fourth time in the end step: the next end step
+a56dd0ba	a	triggers	Dragon Whelp may be activated any number of times in a turn
+8e212775	a	combat	Gaea's Liege isn't attacking yet while attackers are declared (CR 508.1k)
+73d265c0	a	layers	Gaea's Liege: the land's old land types go, {T}: Add {G} comes, basic or not stays (CR 305.7)
+fea8e44f	a	mana	Gauntlet of Might adds {R} for a dual land that is a Mountain tapped for either colour (CR 605.1b)
+00087b06	a	layers	two Goblin Kings pump each other
+f846830d	a	triggers	Hypnotic Specter triggers on damage dealt to an opponent, not on prevented damage
+197e289f	a	stack	Jade Statue's ability only during combat
+a535f7bf	a	triggers	a delayed triggered ability affects Jade Statue though it is no creature any more (CR 603.7c)
+1f2f3635	a	combat	Jade Statue is still a creature for end of combat triggers (CR 511.3)
+f321918f	a	layers	Jade Statue animated by another effect too: 3/6 and Golem in addition until end of combat
+6f8d8e5d	a	combat	Juggernaut that can't attack doesn't (CR 508.1d)
+dd38472d	a	layers	Keldon Warlord's characteristic-defining ability: everywhere, non-Wall creatures you control (CR 604.3)
+33c80f49	a	layers	Kormus Bell animates every player's Swamps
+a2ecfa8b	a	layers	Kormus Bell's Swamps are lands and creatures: what affects either affects them
+0b6d6e7b	a	other	Lord of the Pit with lifelink: the life lost and gained make no change (CR 120.3)
+5781a2c4	a	triggers	Lord of the Pit: another creature must be sacrificed if you control one
+bebf8799	a	triggers	two Lords of the Pit may be sacrificed to each other
+64af2d5f	a	stack	Nether Shadow returns by an ability, which Counterspell can't counter
+86837074	a	triggers	four Nether Shadows make no loop (the beginning of the upkeep once)
+fa233ef9	a	zones	above in a graveyard: put there later (CR 404.2)
+bfaa5f12	a	zones	cards put into a graveyard at once: in any order of their owner's (CR 404.3)
+f8ad0287	a	zones	a graveyard's order stays as it is (CR 404.2)
+c3a9b16e	a	zones	an Aura goes to the graveyard after the permanent destroyed with it (CR 704.5m)
+0bbc6fa1	a	zones	a resolving spell is put into the graveyard last (CR 608.2n)
+857a5771	a	layers	Nightmare with no Swamps: toughness 0, put into the graveyard (CR 704.5f)
+c302d888	a	layers	Nightmare changes with the Swamps you control
+588f0018	a	layers	Nightmare counts every land with the subtype Swamp
+5a13116f	a	layers	Nightmare's characteristic-defining ability works everywhere (CR 604.3)
+01320dbe	a	stack	Orcish Artillery: its target illegal, no damage to you either (CR 608.2b)
+b5b63adf	a	combat	Righteousness targets a blocking creature: declared as a blocker or put there blocking (CR 509.1g)
+a922b8f7	a	triggers	Scavenging Ghoul counts the creatures that died before it entered
+4214ac44	a	triggers	Sengir Vampire triggers though something else killed the creature it damaged
+4754e7f4	a	triggers	Sengir Vampire: damage dealt at any time during the turn
+b94645da	a	triggers	Sengir Vampire dying with the creature it damaged triggers, no counter (CR 603.10a)
+fc0fabd2	a	stack	Stone Giant may target itself with toughness less than its power
+14e94904	a	triggers	Stone Giant in an end step: destroyed at the next turn's end step (CR 603.7b)
+6a1e3731	a	combat	Stone Giant after blocks: flying is too late (CR 509.1b)
+d6ab898c	a	triggers	Stone Giant's delayed ability destroys it whoever controls it, a creature or not (CR 603.7c)
+6ebfa06e	a	combat	protection from green doesn't stop Thicket Basilisk's ability: it doesn't target

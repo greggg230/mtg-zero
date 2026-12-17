@@ -1297,6 +1297,9 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         ac.of_spell(ab);
     }
     ac.mana_flare = mana_flare;
+    // (Limited Edition Alpha's lane B, ENGINE.md 290.2.)
+    let super::alpha_b::BoardRulesB { ab, statics: board_statics, grants: board_grants } = super::alpha_b::printing_board_rules_b(l, board_rules, ty);
+    statics.extend(board_statics);
     for t in granted {
         lc.granted_to_creatures.push(triggers.len() as u8);
         triggers.push(t);
@@ -1983,6 +1986,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
         lc,
         aa,
         ac,
+        ab,
         enters_counters,
         trig_mask,
         protection,
@@ -2104,6 +2108,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
             counters_mana_spent: *enters_with_counters_from_x == Some(enums::XCounterMode::ManaSpent),
             grants_activated: Vec::new(),
             grants_subtype: Vec::new(),
+            grants_in_layer_6: false,
         },
         w6: crate::eoe_w6::W6Def {
             counter_doubler: repl.w6_counter_doubler.clone(),
@@ -2136,6 +2141,7 @@ pub(crate) fn lower_printing(l: &mut Lowerer, p: &nodes::CardPrinting) -> CardDe
     super::eoe_w3::printing_w3(l, &mut def, *grants_food_to_your_artifacts, *grants_food_ability_to_your_artifacts);
     // "Each land is a Forest in addition to its other land types" (Yavimaya; ENGINE.md 270.2).
     let basic_grant = super::lands_b::lower_land_type_grant(l, &mut def, grants_basic_land_type_to_all_lands);
+    super::alpha_b::finish_def(&mut def, board_grants);
     super::eoe_w6::printing_w6_grants(&mut def, *grants_blue_mana_ability_to_your_artifacts);
     def.w3.seen = crate::eoe_w3::seen_of(&def);
     if basic_grant {

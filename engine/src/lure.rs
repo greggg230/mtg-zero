@@ -32,7 +32,9 @@ impl Game {
     /// blockers of the attackers with a restriction on that count (menace,
     /// "can't be blocked by more than one creature") the most requirements
     /// obeyed so far. An attacker without one takes any number, so a creature
-    /// blocks the best of those.
+    /// blocks the best of those. A creature that can block several (CR 509.1b;
+    /// ENGINE.md 290.2) takes a set of them, as many as it has room for; so
+    /// does the creature being asked, after `extra`.
     pub(crate) fn most_requirements(&self, lured: &[(CardIdx, u32)], extra: Option<(CardIdx, CardIdx)>, rest: &[CardIdx]) -> Option<u32> {
         let needs = |a: CardIdx| lured.iter().find(|x| x.0 == a).map_or(0, |x| x.1);
         let mut obeyed = 0;
@@ -54,23 +56,34 @@ impl Game {
             }
         }
         let mut best: HashMap<Vec<usize>, u32> = HashMap::from([(start, obeyed)]);
-        for &b in rest {
-            let alone = free.iter().filter(|&&(a, _)| self.can_block(b, a)).map(|x| x.1).max().unwrap_or(0);
-            let may: Vec<usize> = (0..counted.len()).filter(|&k| self.can_block(b, counted[k].0)).collect();
+        for b in extra.map(|x| x.0).into_iter().chain(rest.iter().copied()) {
+            let has = self.blocked_by(b).len() + extra.is_some_and(|x| x.0 == b) as usize;
+            let room = self.block_capacity(b).saturating_sub(has);
+            if room == 0 {
+                continue;
+            }
+            // (The best of the attackers without a restriction, first.)
+            let mut alone: Vec<u32> = free.iter().filter(|&&(a, _)| self.can_add_block(b, a, extra)).map(|x| x.1).collect();
+            alone.sort_unstable_by(|x, y| y.cmp(x));
+            let may: Vec<usize> = (0..counted.len()).filter(|&k| self.can_add_block(b, counted[k].0, extra)).collect();
             let mut next: HashMap<Vec<usize>, u32> = HashMap::with_capacity(best.len());
-            for (at, v) in best {
-                for &k in &may {
+            // (Each set of at most `room` of the counted ones, the rest of its
+            // room for the others: the state, the requirements obeyed, how
+            // many it blocks, where in `may` to go on.)
+            let mut todo: Vec<(Vec<usize>, u32, usize, usize)> = best.into_iter().map(|(at, v)| (at, v, 0, 0)).collect();
+            while let Some((at, v, n, from)) = todo.pop() {
+                for (i, &k) in may.iter().enumerate().skip(from) {
                     let (_, w, min, one) = counted[k];
-                    if one && at[k] >= 1 {
+                    if n == room || one && at[k] >= 1 {
                         continue;
                     }
                     let mut to = at.clone();
                     to[k] = (to[k] + 1).min(min);
-                    let e = next.entry(to).or_insert(0);
-                    *e = (*e).max(v + w);
+                    todo.push((to, v + w, n + 1, i + 1));
                 }
+                let more: u32 = alone.iter().take(room - n).sum();
                 let e = next.entry(at).or_insert(0);
-                *e = (*e).max(v + alone);
+                *e = (*e).max(v + more);
             }
             best = next;
         }

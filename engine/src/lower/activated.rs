@@ -174,6 +174,7 @@ pub(crate) fn lower_activated(l: &mut Lowerer, a: &cats::ActivatedAbility, from:
                 op,
                 crate::program::Op::Ext(crate::program::Ext::ApplyPtX { .. })
                     | crate::program::Op::Ext(crate::program::Ext::PutCounters { n: crate::program::Amount::X, .. })
+                    | crate::program::Op::Ext(crate::program::Ext::AlphaB(crate::alpha_b::AB::UpToXCounters { .. }))
             )
         });
         if l.act_x && !reads_x && !ab.targets.iter().any(|t| t.max == crate::db::X_TARGETS) {

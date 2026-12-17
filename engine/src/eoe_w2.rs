@@ -303,6 +303,9 @@ impl Game {
     /// battlefield, not one entering at the same time (614.12a: its effect
     /// doesn't exist yet; `Game::entry_since`).
     pub(crate) fn moon_entering(&self, c: CardIdx) -> bool {
+        if self.db.ab.layer4 {
+            return self.land_types_before(c, self.entry_since()).is_some_and(|t| t.set.is_some());
+        }
         self.moon_land(c, self.entry_since())
     }
 
@@ -328,12 +331,17 @@ impl Game {
     /// of them, 613.7): "nonbasic lands are Mountains", an attached Aura's
     /// "enchanted land is a Swamp" or "is the chosen type" (ENGINE.md 290.1;
     /// an Aura's as its definition says, even if it lost its abilities,
-    /// 613.6; its chosen type once chosen as it enters). No such effect
+    /// 613.6; its chosen type once chosen as it enters). None of these
     /// changes what another one applies to (a land's supertypes and what is
     /// attached to it stay), so their timestamps order them (613.8). (A land
     /// by its card types and a copy's: an effect that takes a permanent's
-    /// land type leaves nothing to enchant as a land, 704.5m.)
+    /// land type leaves nothing to enchant as a land, 704.5m.) On a table
+    /// where an effect's reach depends on land types ("all Mountains are
+    /// Plains"), `layer4.rs` applies them all, the Auras' among them.
     pub(crate) fn land_type_set(&self, c: CardIdx) -> Option<(u32, u8)> {
+        if self.db.ab.layer4 {
+            return self.land_types(c).and_then(|t| t.set);
+        }
         if self.objs[c.i()].zone != crate::ids::Zone::Battlefield {
             return None;
         }
@@ -346,20 +354,23 @@ impl Game {
         if !self.db.aa.land_type {
             return moon;
         }
-        let auras = self.attached_to(c).filter_map(|x| {
-            let t = match self.db.def(self.objs[x.i()].def).aa.land_type? {
-                crate::alpha_a::LandType::Fixed(t) => t,
-                crate::alpha_a::LandType::Chosen => {
-                    let r = self.obj_ref(x);
-                    self.marks.iter().find_map(|&(o, m)| match m {
-                        crate::game::Mark::ChosenColor(k) if o == r => Some(k),
-                        _ => None,
-                    })?
-                }
-            };
-            Some((self.objs[x.i()].timestamp, t))
-        });
+        let auras = self.attached_to(c).filter_map(|x| Some((self.objs[x.i()].timestamp, self.aura_land_type(x)?)));
         auras.chain(moon).max_by_key(|x| x.0)
+    }
+
+    /// The basic land type Aura `x` sets its land's types to ("enchanted land
+    /// is a Swamp"; "the chosen type", once chosen).
+    pub(crate) fn aura_land_type(&self, x: CardIdx) -> Option<u8> {
+        match self.db.def(self.objs[x.i()].def).aa.land_type? {
+            crate::alpha_a::LandType::Fixed(t) => Some(t),
+            crate::alpha_a::LandType::Chosen => {
+                let r = self.obj_ref(x);
+                self.marks.iter().find_map(|&(o, m)| match m {
+                    crate::game::Mark::ChosenColor(k) if o == r => Some(k),
+                    _ => None,
+                })
+            }
+        }
     }
 
     /// The timestamp of the latest permanent saying "nonbasic lands are

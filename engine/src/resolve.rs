@@ -517,6 +517,7 @@ impl Game {
             if self.w6.seen & crate::eoe_w6::SEEN_W6_CONTROL != 0 {
                 self.w6_sync_control();
             }
+            self.noncreatures_leave_combat();
             match flow {
                 Flow::Next => {
                     f.pc += 1;

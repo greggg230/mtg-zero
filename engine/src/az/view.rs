@@ -162,6 +162,10 @@ impl Game {
         }
         if let Some(a) = o.blocking {
             v["blocking"] = json!(a.get());
+            let all = self.blocked_by(c);
+            if all.len() > 1 {
+                v["also_blocks"] = json!(all[1..].iter().map(|x| x.get()).collect::<Vec<_>>());
+            }
         }
         if let Some(h) = o.attached {
             if self.live(h) {
@@ -354,7 +358,7 @@ impl Game {
             }
             (K::AssignDamage, Choice::Number(n)) => {
                 let to = match self.agenda.last() {
-                    Some(Task::AssignDamage { att, j, .. }) => self.blockers_of(*att).get(*j as usize).map(|&b| nm(b)),
+                    Some(Task::AssignDamage { att, j, .. }) => self.damage_recipients(*att).get(*j as usize).map(|&b| nm(b)),
                     _ => None,
                 };
                 format!("{n} damage to {}", to.unwrap_or_else(|| "the blocker".into()))

@@ -133,6 +133,8 @@ pub fn fields() -> Vec<Field> {
         n_self_types: Derived "a fast path: permanents that change their own types",
         leaving: Derived "transient: last known information during one simultaneous move",
         links: Public "cards exiled with a permanent (until it leaves, CR 610.3)",
+        ab: Derived "transient: during one event (cards it put into graveyards, the game before it)",
+        facts: Public "facts of this turn or this combat no characteristic shows (ENGINE.md 290.2)",
         delayed: Public "delayed triggered abilities waiting for their moment (CR 603.7)",
         resolved: Public "how many times abilities of objects resolved this turn",
         permissions: Public "permissions to play cards from other zones (CR 601.2a)",
@@ -900,6 +902,56 @@ pub fn perturbations() -> Vec<Perturbation> {
             };
             a.g.delayed.push(d);
             Some(format!("at the next end step, about {}", a.g.name(c)))
+        }),
+        p!("a creature dealt another damage this turn", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::DealtDamage;
+            let (x, y) = (pick(&slots(&a.g), r)?, pick(&slot_creatures(&a.g), r)?);
+            let (xr, yr) = (a.g.obj_ref(x), a.g.obj_ref(y));
+            if !a.g.db.ab.records(k) || a.g.fact_holds(k, xr, Some(yr)) {
+                return None;
+            }
+            a.g.note_fact(k, xr, Some(yr));
+            Some(format!("{} to {}", a.g.name(x), a.g.name(y)))
+        }),
+        p!("an ability was activated once more this turn", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::Activated;
+            let c = pick(&slots(&a.g), r)?;
+            if !a.g.db.ab.records(k) {
+                return None;
+            }
+            let cr = a.g.obj_ref(c);
+            a.g.count_fact(k, Some(cr), 0);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("a creature attacked or blocked this combat", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::Fought;
+            let c = pick(&slot_creatures(&a.g), r)?;
+            let cr = a.g.obj_ref(c);
+            if !a.g.db.ab.records(k) || a.g.fact_holds(k, cr, None) {
+                return None;
+            }
+            a.g.note_fact(k, cr, None);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("a creature blocks one more attacker", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::AlsoBlocks;
+            let cs = slot_creatures(&a.g);
+            let blockers: Vec<CardIdx> = cs.iter().copied().filter(|&c| a.g.objs[c.i()].blocking.is_some()).collect();
+            let c = if a.g.db.ab.records(k) { pick(&blockers, r)? } else { return None };
+            let have = a.g.blocked_by(c);
+            let others: Vec<CardIdx> = cs.iter().copied().filter(|&x| a.g.objs[x.i()].controller != a.g.objs[c.i()].controller && !have.contains(&x)).collect();
+            let x = pick(&others, r)?;
+            let (cr, xr) = (a.g.obj_ref(c), a.g.obj_ref(x));
+            a.g.note_fact(k, cr, Some(xr));
+            Some(format!("{} blocks {} too", a.g.name(c), a.g.name(x)))
+        }),
+        p!("one more creature died this turn", "Game.facts", |a, _r| {
+            let k = crate::alpha_b::FactKind::CreaturesDied;
+            if !a.g.db.ab.records(k) {
+                return None;
+            }
+            a.g.count_fact(k, None, 0);
+            Some(String::new())
         }),
         p!("an ability resolved this turn", "Game.resolved", |a, r| {
             let c = pick(&slots(&a.g), r)?;
@@ -2273,6 +2325,22 @@ pub fn perturbations() -> Vec<Perturbation> {
             let c = pick(&slot_creatures(&a.g), r)?;
             effect(&mut a.g, c, Mod::AllCreatureTypes)
         }),
+        p!("an effect sets a land's basic land type", "Game.effects", |a, r| {
+            if !a.g.db.ab.layer4 {
+                return None;
+            }
+            let c = pick(&slots(&a.g).into_iter().filter(|&c| a.g.is_type(c, types::LAND)).collect::<Vec<_>>(), r)?;
+            let (name, _) = crate::layer4::BASIC_LAND_TYPES[r.below(5) as usize];
+            let t = a.g.db.subtype_id(name)?;
+            effect_until(&mut a.g, c, Mod::LandType(t), Until::Forever, 0)
+        }),
+        p!("an effect lasts until end of combat", "Game.effects", |a, r| {
+            if !a.g.db.ab.this_combat {
+                return None;
+            }
+            let c = pick(&slot_creatures(&a.g), r)?;
+            effect_until(&mut a.g, c, Mod::Pt(1, 1), Until::EndOfCombat, 0)
+        }),
         p!("a land becomes a 2/2 creature and nothing else", "Game.effects", |a, r| {
             let cs: Vec<CardIdx> = slots(&a.g).into_iter().filter(|&c| a.g.is_type(c, types::LAND) && !a.g.is_creature(c)).collect();
             let c = pick(&cs, r)?;
@@ -2757,7 +2825,7 @@ pub fn mark_variant(m: &crate::game::Mark) -> &'static str {
 /// have (ENGINE.md 142; the Fable review's B4: four had none): the variant, the perturbation that
 /// makes it. `mod_variant` is an exhaustive match, so a new variant is a compile error until it is
 /// here or in [`STATIC_ONLY_MODS`]; `tests/az.rs` checks the table.
-pub const MOD_PERTURBATIONS: [(&str, &str); 21] = [
+pub const MOD_PERTURBATIONS: [(&str, &str); 22] = [
     ("Types", "a permanent becomes an artifact too"),
     ("Colors", "a permanent's colour becomes another"),
     ("Keywords", "a creature gains flying"),
@@ -2772,6 +2840,7 @@ pub const MOD_PERTURBATIONS: [(&str, &str); 21] = [
     ("LoseAllAbilities", "a permanent loses all abilities"),
     ("AllCreatureTypes", "a creature has all creature types"),
     ("BecomeTypes", "a land becomes a 2/2 creature and nothing else"),
+    ("LandType", "an effect sets a land's basic land type"),
     ("GainLatent", "a permanent gains a latent ability of its card"),
     ("SwitchPt", "a creature's power and toughness are switched"),
     ("Goad", "a creature is goaded"),
@@ -2821,6 +2890,7 @@ pub fn mod_variant(m: &Mod) -> &'static str {
         Mod::AttackDespiteDefender => "AttackDespiteDefender",
         Mod::AllCreatureTypes => "AllCreatureTypes",
         Mod::BecomeTypes { .. } => "BecomeTypes",
+        Mod::LandType(_) => "LandType",
         Mod::GainLatent(_) => "GainLatent",
         Mod::SwitchPt => "SwitchPt",
         Mod::Goad => "Goad",
@@ -2857,6 +2927,7 @@ pub fn mod_samples() -> Vec<Mod> {
         Mod::AttackDespiteDefender,
         Mod::AllCreatureTypes,
         Mod::BecomeTypes { types: 0, subtypes: Vec::new() },
+        Mod::LandType(0),
         Mod::GainLatent(0),
         Mod::SwitchPt,
         Mod::Goad,
@@ -3561,7 +3632,7 @@ pub fn v8_perturbation_names() -> Vec<&'static str> {
 /// Perturbations added after the pairwise pass's partner draws were fixed (ENGINE.md 270.1): each draws its
 /// partner from a stream of its own, and no other perturbation draws one of them, so every other pair is the
 /// one it was before they joined (`tests/az.rs::public_states_encode_apart`, as layout v8's do).
-pub const OWN_STREAM_PERTURBATIONS: [&str; 6] = [
+pub const OWN_STREAM_PERTURBATIONS: [&str; 13] = [
     "combat damage to and by a creature is prevented this turn",
     // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
     "a draw instruction in progress has one more draw left",
@@ -3570,6 +3641,14 @@ pub const OWN_STREAM_PERTURBATIONS: [&str; 6] = [
     "the history has an entry more (the last one again)",
     "the history's last entry has another amount",
     "the history's last entry is a turn earlier",
+    // (ENGINE.md 290.2: Alpha's lane B.)
+    "a creature dealt another damage this turn",
+    "an ability was activated once more this turn",
+    "a creature attacked or blocked this combat",
+    "a creature blocks one more attacker",
+    "one more creature died this turn",
+    "an effect sets a land's basic land type",
+    "an effect lasts until end of combat",
 ];
 
 /// (`v8_fixed`'s doc above.)

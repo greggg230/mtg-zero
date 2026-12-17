@@ -17,17 +17,17 @@ earlier test that checks the same point (an Oracle or rules test naming it; ENGI
 
 | | rulings (card, ruling) | distinct texts |
 |---|---:|---:|
-| fetched | 1860 | 1476 |
-| class a | 1482 | 1196 |
+| fetched | 1915 | 1525 |
+| class a | 1537 | 1245 |
 | class b | 195 | 147 |
 | class c | 183 | 133 |
-| a, tested (passing) | 1482 | 1196 |
+| a, tested (passing) | 1537 | 1245 |
 | a, tested by a rulings test (`rulings_*`, `interactions_*`) | 955 | 781 |
-| a, tested only by an earlier test (Oracle or rules) | 527 | 415 |
+| a, tested only by an earlier test (Oracle or rules) | 582 | 464 |
 | a, deferred | 0 | 0 |
 | a, untested | 0 | 0 |
 
-Class a by area (distinct texts): mana 192/192, triggers 153/153, stack 143/143, zones 133/133, other 121/121, copies 108/108, alpha 72/72, dfc 70/70, replacement 70/70, combat 58/58, protection 27/27, facedown 13/13, walkers 9/9, types 4/4, targets 4/4, auras 4/4, abilities 4/4, tested 3/3, destroy 2/2, removal 1/1, continuous 1/1, control 1/1, layers 1/1, damage 1/1, costs 1/1 (tested/all).
+Class a by area (distinct texts): mana 193/193, triggers 168/168, stack 147/147, zones 138/138, other 125/125, copies 108/108, alpha 72/72, dfc 70/70, replacement 70/70, combat 67/67, protection 27/27, facedown 13/13, layers 12/12, walkers 9/9, types 4/4, targets 4/4, auras 4/4, abilities 4/4, tested 3/3, destroy 2/2, removal 1/1, continuous 1/1, control 1/1, damage 1/1, costs 1/1 (tested/all).
 
 ## Per card
 
@@ -3830,7 +3830,7 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
-| `e89d882c` | a | types | an animated artifact obeys the summoning sickness rule however long it has been a creature | `cards_alpha_a::an_animated_artifact_may_be_summoning_sick_cr302_6` |
+| `e89d882c` | a | types | an animated artifact obeys the summoning sickness rule however long it has been a creature | `cards_alpha_a::an_animated_artifact_may_be_summoning_sick_cr302_6`; `cards_alpha_b::living_lands_animate_every_forest`; `cards_alpha_b::kormus_bell_animates_every_swamp_black`; `cards_alpha_b::jade_statue_fights_until_end_of_combat` |
 | `991e74b4` | a | types | Animate Artifact on an artifact creature changes nothing | `cards_alpha_a::animate_artifact_on_an_artifact_creature_changes_nothing_cr613_4` |
 
 ### Animate Wall (Limited Edition Alpha: ENGINE.md 290)
@@ -3871,6 +3871,22 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `bcdce91a` | a | alpha | Channel: Once your life total is 0, you can't pay any more life, even if you've somehow not lost th | `cards_alpha_c::channel_pays_life_for_colourless_mana` |
 
+### Clockwork Beast (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `752a3617` | a | combat | Clockwork Beast attacks and blocks with no counters | `cards_alpha_b::clockwork_beast_fights_without_counters` |
+| `13dd52b0` | a | combat | Clockwork Beast loses a counter though its damage is prevented (Fog) | `cards_alpha_b::clockwork_beast_enters_with_seven_counters_and_winds_down` |
+| `a24ef9dc` | a | other | Clockwork Beast's last ability: up to X counters, chosen as it resolves | `cards_alpha_b::clockwork_beast_winds_up` |
+| `ddd22ce6` | a | other | Clockwork Beast's last ability winds up to seven counters in all, no more | `cards_alpha_b::clockwork_beast_winds_up` |
+| `f139c532` | a | other | other effects may put more than seven +1/+0 counters on Clockwork Beast | `cards_alpha_b::clockwork_beast_winds_up` |
+
+### Cockatrice (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `82922ef6` | a | combat | Cockatrice, Thicket Basilisk destroy at end of combat, after combat damage | `cards_alpha_b::a_creature_may_regenerate_twice_against_cockatrice` |
+
 ### Consecrate Land (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -3885,12 +3901,28 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `d1104cf0` | a | control | control of a creature doesn't give control of what is attached to it | `cards_alpha_a::control_magic_takes_the_creature_only_cr613_1b` |
 
+### Conversion (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `0d69f78d` | a | layers | Conversion is continuous: a Mountain is a Plains as it enters, never tapped for red (CR 611.3c) | `cards_alpha_b::conversion_makes_mountains_plains` |
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
+
 ### Disintegrate (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `38f8f93b` | a | alpha | Disintegrate: Disintegrated creatures do not go to the graveyard at all before being exiled | `cards_alpha_c::disintegrate_exiles_and_stops_regeneration` |
 | `16195501` | a | alpha | Disintegrate: The “can’t regenerate” is an effect of Disintegrate and not an effect of the damage | `cards_alpha_c::disintegrate_exiles_and_stops_regeneration` |
+
+### Dragon Whelp (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `1e6ec7de` | a | triggers | Dragon Whelp's fourth activation in an end step: sacrificed in the next turn's (CR 603.7b) | `cards_alpha_b::dragon_whelp_activated_in_the_end_step_waits_a_turn` |
+| `86c8e8f2` | a | triggers | Dragon Whelp: each activation from the fourth on makes the delayed ability | `cards_alpha_b::dragon_whelp_burns_out_after_four_activations` |
+| `379754a7` | a | triggers | Dragon Whelp activated a fourth time in the end step: the next end step | `cards_alpha_b::dragon_whelp_activated_in_the_end_step_waits_a_turn` |
+| `a56dd0ba` | a | triggers | Dragon Whelp may be activated any number of times in a turn | `cards_alpha_b::dragon_whelp_burns_out_after_four_activations` |
 
 ### Drain Life (Limited Edition Alpha: ENGINE.md 290)
 
@@ -3942,6 +3974,20 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `16f7585b` | a | auras | Firebreathing pumps what it enchants as it resolves; the bonus stays | `cards_alpha_a::firebreathing_pumps_what_it_enchants_as_it_resolves_cr608_2h` |
 | `f35b9973` | a | abilities | Firebreathing's controller activates it | `cards_alpha_a::firebreathing_pumps_what_it_enchants_as_it_resolves_cr608_2h` |
 
+### Gaea's Liege (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `8e212775` | a | combat | Gaea's Liege isn't attacking yet while attackers are declared (CR 508.1k) | `cards_alpha_b::gaeas_liege_counts_forests` |
+| `73d265c0` | a | layers | Gaea's Liege: the land's old land types go, {T}: Add {G} comes, basic or not stays (CR 305.7) | `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
+
+### Gauntlet of Might (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `fea8e44f` | a | mana | Gauntlet of Might adds {R} for a dual land that is a Mountain tapped for either colour (CR 605.1b) | `cards_alpha_b::gauntlet_of_might_pumps_and_adds_red` |
+
 ### Gloom (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -3950,6 +3996,12 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `a4059773` | a | alpha | Gloom: The extra mana is not considered part of the activation cost | `cards_alpha_c::gloom_taxes_white_spells_and_white_enchantments_abilities` |
 | `2c0a8545` | a | alpha | Gloom: The extra mana is part of the total cost, so cost reducers can be applied to this cost. | `cards_alpha_c::gloom_taxes_white_spells_and_white_enchantments_abilities` |
 | `091760cd` | a | alpha | Gloom: Activated abilities contain a colon | `cards_alpha_c::gloom_taxes_white_spells_and_white_enchantments_abilities` |
+
+### Goblin King (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `00087b06` | a | layers | two Goblin Kings pump each other | `cards_alpha_b::goblin_king_pumps_other_goblins` |
 
 ### Howling Mine (Limited Edition Alpha: ENGINE.md 290)
 
@@ -3966,6 +4018,12 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `dfab2126` | a | alpha | Hurricane: Whether or not a creature has flying is only checked on resolution. | `cards_alpha_c::earthquake_and_hurricane_hit_players_and_their_creatures` |
 
+### Hypnotic Specter (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `f846830d` | a | triggers | Hypnotic Specter triggers on damage dealt to an opponent, not on prevented damage | `cards_alpha_b::hypnotic_specter_discards_at_random` |
+
 ### Instill Energy (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -3974,11 +4032,41 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `882e496d` | a | stack | Instill Energy untaps as it resolves | `cards_alpha_a::instill_energy_untaps_once_each_turn_cr602_5b` |
 | `c06fb866` | a | abilities | what stops the untap step doesn't hinder Instill Energy | `cards_alpha_a::instill_energy_untaps_a_paralyzed_creature_cr701_26b` |
 
+### Jade Statue (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `197e289f` | a | stack | Jade Statue's ability only during combat | `cards_alpha_b::jade_statue_fights_until_end_of_combat` |
+| `a535f7bf` | a | triggers | a delayed triggered ability affects Jade Statue though it is no creature any more (CR 603.7c) | `cards_alpha_b::jade_statue_is_destroyed_by_a_delayed_ability_as_a_noncreature` |
+| `1f2f3635` | a | combat | Jade Statue is still a creature for end of combat triggers (CR 511.3) | `cards_alpha_b::jade_statue_at_end_of_combat` |
+| `e89d882c` | a | types | an animated artifact obeys the summoning sickness rule however long it has been a creature | `cards_alpha_a::an_animated_artifact_may_be_summoning_sick_cr302_6`; `cards_alpha_b::living_lands_animate_every_forest`; `cards_alpha_b::kormus_bell_animates_every_swamp_black`; `cards_alpha_b::jade_statue_fights_until_end_of_combat` |
+| `f321918f` | a | layers | Jade Statue animated by another effect too: 3/6 and Golem in addition until end of combat | `cards_alpha_b::jade_statue_animated_by_another_effect` |
+
+### Juggernaut (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `6f8d8e5d` | a | combat | Juggernaut that can't attack doesn't (CR 508.1d) | `cards_alpha_b::juggernaut_attacks_if_able_and_walls_cant_block_it` |
+
 ### Karma (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `72ab8d8a` | a | alpha | Karma: Amount of damage is determined when the ability resolves and not when it is placed on the  | `cards_alpha_c::karma_counts_that_players_swamps_on_resolution` |
+
+### Keldon Warlord (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `dd38472d` | a | layers | Keldon Warlord's characteristic-defining ability: everywhere, non-Wall creatures you control (CR 604.3) | `cards_alpha_b::keldon_warlord_counts_non_wall_creatures` |
+
+### Kormus Bell (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `33c80f49` | a | layers | Kormus Bell animates every player's Swamps | `cards_alpha_b::kormus_bell_animates_every_swamp_black` |
+| `a2ecfa8b` | a | layers | Kormus Bell's Swamps are lands and creatures: what affects either affects them | `cards_alpha_b::kormus_bell_animates_every_swamp_black` |
+| `e89d882c` | a | types | an animated artifact obeys the summoning sickness rule however long it has been a creature | `cards_alpha_a::an_animated_artifact_may_be_summoning_sick_cr302_6`; `cards_alpha_b::living_lands_animate_every_forest`; `cards_alpha_b::kormus_bell_animates_every_swamp_black`; `cards_alpha_b::jade_statue_fights_until_end_of_combat` |
 
 ### Kudzu (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4015,6 +4103,20 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `a744f9c9` | a | damage | Living Artifact counts damage, not loss of life | `cards_alpha_a::living_artifact_counts_damage_not_life_loss_cr120_3` |
 | `7e5d3b78` | a | abilities | Living Artifact's abilities are the Aura's controller's | `cards_alpha_a::living_artifact_on_an_opponents_artifact_cr109_5` |
+
+### Living Lands (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `e89d882c` | a | types | an animated artifact obeys the summoning sickness rule however long it has been a creature | `cards_alpha_a::an_animated_artifact_may_be_summoning_sick_cr302_6`; `cards_alpha_b::living_lands_animate_every_forest`; `cards_alpha_b::kormus_bell_animates_every_swamp_black`; `cards_alpha_b::jade_statue_fights_until_end_of_combat` |
+
+### Lord of the Pit (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `0b6d6e7b` | a | other | Lord of the Pit with lifelink: the life lost and gained make no change (CR 120.3) | `cards_alpha_b::lord_of_the_pit_with_lifelink` |
+| `5781a2c4` | a | triggers | Lord of the Pit: another creature must be sacrificed if you control one | `cards_alpha_b::lord_of_the_pit_eats_a_creature_or_you` |
+| `bebf8799` | a | triggers | two Lords of the Pit may be sacrificed to each other | `cards_alpha_b::two_lords_of_the_pit_may_be_sacrificed_to_each_other` |
 
 ### Lure (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4055,11 +4157,38 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `7b46906b` | a | alpha | Natural Selection: This is now targeted. | `cards_alpha_c::natural_selection_orders_the_targets_top_three` |
 
+### Nether Shadow (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `64af2d5f` | a | stack | Nether Shadow returns by an ability, which Counterspell can't counter | `cards_alpha_b::nether_shadow_is_an_ability_with_an_intervening_if` |
+| `86837074` | a | triggers | four Nether Shadows make no loop (the beginning of the upkeep once) | `cards_alpha_b::four_nether_shadows_make_no_loop` |
+| `fa233ef9` | a | zones | above in a graveyard: put there later (CR 404.2) | `cards_alpha_b::nether_shadow_needs_three_creature_cards_above_it` |
+| `bfaa5f12` | a | zones | cards put into a graveyard at once: in any order of their owner's (CR 404.3) | `cards_alpha_b::the_owner_orders_cards_that_go_to_the_graveyard_at_once` |
+| `f8ad0287` | a | zones | a graveyard's order stays as it is (CR 404.2) | `cards_alpha_b::the_owner_orders_cards_that_go_to_the_graveyard_at_once` |
+| `c3a9b16e` | a | zones | an Aura goes to the graveyard after the permanent destroyed with it (CR 704.5m) | `cards_alpha_b::an_aura_follows_its_creature` |
+| `0bbc6fa1` | a | zones | a resolving spell is put into the graveyard last (CR 608.2n) | `cards_alpha_b::the_owner_orders_cards_that_go_to_the_graveyard_at_once` |
+
 ### Nevinyrral's Disk (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `8c29e6da` | a | alpha | Nevinyrral's Disk: You don't sacrifice Nevinyrral's Disk to activate its ability | `cards_alpha_c::nevinyrrals_disk_enters_tapped_and_destroys_itself_too` |
+
+### Nightmare (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `857a5771` | a | layers | Nightmare with no Swamps: toughness 0, put into the graveyard (CR 704.5f) | `cards_alpha_b::nightmare_counts_your_swamps` |
+| `c302d888` | a | layers | Nightmare changes with the Swamps you control | `cards_alpha_b::nightmare_counts_your_swamps` |
+| `588f0018` | a | layers | Nightmare counts every land with the subtype Swamp | `cards_alpha_b::nightmare_counts_your_swamps` |
+| `5a13116f` | a | layers | Nightmare's characteristic-defining ability works everywhere (CR 604.3) | `cards_alpha_b::nightmare_counts_your_swamps` |
+
+### Orcish Artillery (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `01320dbe` | a | stack | Orcish Artillery: its target illegal, no damage to you either (CR 608.2b) | `cards_alpha_b::orcish_artillery_hurts_its_controller` |
 
 ### Paralyze (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4083,7 +4212,7 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
-| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7` |
+| `675a8a62` | a | types | Phantasmal Terrain changes no supertype | `cards_alpha_a::phantasmal_terrain_sets_the_chosen_type_cr305_7`; `cards_alpha_b::conversion_makes_mountains_plains`; `cards_alpha_b::gaeas_liege_makes_forests_while_it_stays` |
 
 ### Power Sink (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4105,6 +4234,12 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `0d7ffc20` | a | triggers | Psychic Venom triggers on any tapping | `cards_alpha_a::psychic_venom_triggers_on_any_tapping_cr701_26a` |
 
+### Righteousness (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `b5b63adf` | a | combat | Righteousness targets a blocking creature: declared as a blocker or put there blocking (CR 509.1g) | `cards_alpha_b::righteousness_targets_a_blocking_creature` |
+
 ### Sacrifice (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -4112,6 +4247,20 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `7270052c` | a | alpha | Sacrifice: Sacrificing an animated land gives no mana since the converted mana cost was zero. | `cards_alpha_c::sacrifice_adds_the_creatures_mana_value` |
 | `9d9c0ce8` | a | alpha | Sacrifice: Players can only respond once this spell has been cast and all its costs have been paid | `cards_alpha_c::sacrifice_adds_the_creatures_mana_value` |
 | `3a110695` | a | alpha | Sacrifice: You must sacrifice exactly one creature to cast this spell; you cannot cast it without sac | `cards_alpha_c::sacrifice_adds_the_creatures_mana_value` |
+
+### Scavenging Ghoul (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `a922b8f7` | a | triggers | Scavenging Ghoul counts the creatures that died before it entered | `cards_alpha_b::scavenging_ghoul_counts_the_dead` |
+
+### Sengir Vampire (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `4214ac44` | a | triggers | Sengir Vampire triggers though something else killed the creature it damaged | `cards_alpha_b::sengir_vampire_remembers_its_damage` |
+| `4754e7f4` | a | triggers | Sengir Vampire: damage dealt at any time during the turn | `cards_alpha_b::sengir_vampire_remembers_its_damage` |
+| `b94645da` | a | triggers | Sengir Vampire dying with the creature it damaged triggers, no counter (CR 603.10a) | `cards_alpha_b::sengir_vampire_dies_with_its_victim` |
 
 ### Simulacrum (Limited Edition Alpha: ENGINE.md 290)
 
@@ -4153,6 +4302,22 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 |---|---|---|---|---|
 | `a2d5b3c0` | a | targets | Steal Artifact takes artifact creatures | `cards_alpha_a::steal_artifact_takes_artifact_creatures_cr303_4a` |
 
+### Stone Giant (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `fc0fabd2` | a | stack | Stone Giant may target itself with toughness less than its power | `cards_alpha_b::stone_giant_targets_itself_and_waits_for_the_next_end_step` |
+| `14e94904` | a | triggers | Stone Giant in an end step: destroyed at the next turn's end step (CR 603.7b) | `cards_alpha_b::stone_giant_targets_itself_and_waits_for_the_next_end_step` |
+| `6a1e3731` | a | combat | Stone Giant after blocks: flying is too late (CR 509.1b) | `cards_alpha_b::stone_giant_after_blocks_is_too_late` |
+| `d6ab898c` | a | triggers | Stone Giant's delayed ability destroys it whoever controls it, a creature or not (CR 603.7c) | `cards_alpha_b::stone_giant_throws_a_creature` |
+
+### Thicket Basilisk (Limited Edition Alpha: ENGINE.md 290)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `6ebfa06e` | a | combat | protection from green doesn't stop Thicket Basilisk's ability: it doesn't target | `cards_alpha_b::cockatrice_and_basilisk_destroy_at_end_of_combat` |
+| `82922ef6` | a | combat | Cockatrice, Thicket Basilisk destroy at end of combat, after combat damage | `cards_alpha_b::a_creature_may_regenerate_twice_against_cockatrice` |
+
 ### Twiddle (Limited Edition Alpha: ENGINE.md 290)
 
 | ruling | class | area / reason | point | test |
@@ -4179,6 +4344,6 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `7e8dacba` | a | alpha | Winter Orb: All permanents untap during a player’s untap step at once | `cards_alpha_c::winter_orb_tapped_as_the_untap_step_begins_limits_nothing` |
 | `1ea865ce` | a | alpha | Winter Orb: You can’t tap Winter Orb just because you want to | `cards_alpha_c::winter_orb_tapped_as_the_untap_step_begins_limits_nothing` |
 
-## Cards without rulings (225)
+## Cards without rulings (248)
 
-Mother of Runes, Cathar Commando, Spectacular Spider-Man, Agent Bishop, Man in Black, Loran of the Third Path, Sage of the Skies, Sanguine Evangelist, Serra Paragon, Exorcise, Wrath of God, Mox Pearl, Staff of the Storyteller, The Mind Stone, Parallax Wave, The Wondrous Wasp, Ancestral Recall, Spell Pierce, Stern Scolding, Counterspell, Mana Leak, We Say Thee Nay!, Force of Negation, Boomerang Basics, Preordain, Stock Up, Upheaval, Mox Sapphire, Aether Spellbomb, Sewer-veillance Cam, Cryogen Relic, Concealing Curtains // Revealing Eye, Black Widow, Super Spy, Sunset Saboteur, Super Shredder, Dark Ritual, Entomb, Bitter Triumph, Cabal Ritual, Sheoldred's Edict, Snuff Out, Duress, Imperial Seal, Mind Twist, Chain of Smog, Exhume, Hymn to Tourach, Mox Jet, Orcish Lumberjack, Batroc the Leaper, Ravenous Robots, "Name Sticker" Goblin, Thor, God of Thunder, Lightning Bolt, Abrade, Sear, Mine Collapse, Flame Slash, Wheel of Fortune, Mox Ruby, Pyrite Spellbomb, Legion Extruder, Goblin Bombardment, Avacyn's Pilgrim, Birds of Paradise, Elvish Mystic, Haywire Mite, Llanowar Elves, Sylvan Safekeeper, Bejeweled Warg, Guerrilla Gorilla, Sylvan Caryatid, Formidable Speaker, Mole Man, Moloid Master, Surrak, Elusive Hunter, Ulvenwald Oddity // Ulvenwald Behemoth, Titania, Protector of Argoth, Force of Vigor, Malevolent Rumble, Mox Emerald, Black Lotus, Lotus Petal, Mishra's Bauble, Urza's Bauble, Zuran Orb, Chromatic Star, Currency Converter, Ghost Vacuum, Mana Vault, Retrofitter Foundry, Skateboard, Skullclamp, Sol Ring, Soul-Guide Lantern, Voltaic Key, Grim Monolith, Mind Stone, Reckoner Bankbuster, Talisman of Conviction, The Fantasticar, Kaldra Compleat, Portal to Phyrexia, Talisman of Dominance, Talisman of Creativity, No More Lies, Spider-Woman, Stunning Savior, Talisman of Progress, Baleful Strix, Psychic Frog, Talisman of Indulgence, Wolverine, Fierce Fighter, Jennifer Walters // The Sensational She-Hulk, Knight of Autumn, Okoye, Mighty and Adored, Torsten, Founder of Benalia, Cloak and Dagger, Entwined, Vindicate, Talisman of Curiosity, Relic of Sauron, Meticulous Archive, Sunken Ruins, Undercity Sewers, Blazemire Verge, Raucous Theater, Commercial District, Thornspire Verge, Horizon Canopy, Lush Portico, Bleachbone Verge, Shadowy Backstreet, Fiery Islet, Thundering Falls, Nurturing Peatland, Underground Mortuary, Elegant Parlor, Sunbaked Canyon, Hedge Maze, Waterlogged Grove, Spara's Headquarters, Raffine's Tower, Xander's Lounge, Ziatora's Proving Ground, Jetmir's Garden, Savai Triome, Ketria Triome, Indatha Triome, Raugrin Triome, Zagoth Triome, Ancient Tomb, Arid Mesa, Bloodstained Mire, Flooded Strand, Gaea's Cradle, Karakas, Mana Confluence, Marsh Flats, Misty Rainforest, Multiversal Passage, Polluted Delta, Prismatic Vista, Scalding Tarn, Strip Mine, Tolarian Academy, Verdant Catacombs, Wasteland, Windswept Heath, Wooded Foothills, Plains, Island, Swamp, Mountain, Forest, Prismari Charm (legacy, constructed play: ENGINE.md 54), Flow State (legacy, constructed play: ENGINE.md 54), Street Wraith (legacy, constructed play: ENGINE.md 54), Brotherhood's End (legacy, constructed play: ENGINE.md 54), Meltdown (legacy, constructed play: ENGINE.md 54), Price of Progress (legacy, constructed play: ENGINE.md 54), Massacre (legacy, constructed play: ENGINE.md 54), Stitcher's Supplier (legacy, constructed play: ENGINE.md 54), Dark Matter Manipulator (legacy, constructed play: ENGINE.md 54), Moonshadow (legacy, constructed play: ENGINE.md 54), Bojuka Bog (legacy, constructed play: ENGINE.md 54), The Tabernacle at Pendrell Vale (legacy, constructed play: ENGINE.md 54), Choke (legacy, constructed play: ENGINE.md 54), Black Ward (Limited Edition Alpha: ENGINE.md 290), Blessing (Limited Edition Alpha: ENGINE.md 290), Blue Ward (Limited Edition Alpha: ENGINE.md 290), Burrowing (Limited Edition Alpha: ENGINE.md 290), Copper Tablet (Limited Edition Alpha: ENGINE.md 290), Creature Bond (Limited Edition Alpha: ENGINE.md 290), Crystal Rod (Limited Edition Alpha: ENGINE.md 290), Cursed Land (Limited Edition Alpha: ENGINE.md 290), Deathgrip (Limited Edition Alpha: ENGINE.md 290), Dingus Egg (Limited Edition Alpha: ENGINE.md 290), Farmstead (Limited Edition Alpha: ENGINE.md 290), Fear (Limited Edition Alpha: ENGINE.md 290), Feedback (Limited Edition Alpha: ENGINE.md 290), Flashfires (Limited Edition Alpha: ENGINE.md 290), Flight (Limited Edition Alpha: ENGINE.md 290), Green Ward (Limited Edition Alpha: ENGINE.md 290), Holy Armor (Limited Edition Alpha: ENGINE.md 290), Holy Strength (Limited Edition Alpha: ENGINE.md 290), Invisibility (Limited Edition Alpha: ENGINE.md 290), Iron Star (Limited Edition Alpha: ENGINE.md 290), Ivory Cup (Limited Edition Alpha: ENGINE.md 290), Lance (Limited Edition Alpha: ENGINE.md 290), Lifeforce (Limited Edition Alpha: ENGINE.md 290), Meekstone (Limited Edition Alpha: ENGINE.md 290), Power Leak (Limited Edition Alpha: ENGINE.md 290), Psionic Blast (Limited Edition Alpha: ENGINE.md 290), Red Ward (Limited Edition Alpha: ENGINE.md 290), Regeneration (Limited Edition Alpha: ENGINE.md 290), Stream of Life (Limited Edition Alpha: ENGINE.md 290), Sunglasses of Urza (Limited Edition Alpha: ENGINE.md 290), Terror (Limited Edition Alpha: ENGINE.md 290), Throne of Bone (Limited Edition Alpha: ENGINE.md 290), Tsunami (Limited Edition Alpha: ENGINE.md 290), Tunnel (Limited Edition Alpha: ENGINE.md 290), Unholy Strength (Limited Edition Alpha: ENGINE.md 290), Wanderlust (Limited Edition Alpha: ENGINE.md 290), Warp Artifact (Limited Edition Alpha: ENGINE.md 290), Weakness (Limited Edition Alpha: ENGINE.md 290), Web (Limited Edition Alpha: ENGINE.md 290), White Ward (Limited Edition Alpha: ENGINE.md 290), Wooden Sphere (Limited Edition Alpha: ENGINE.md 290)
+Mother of Runes, Cathar Commando, Spectacular Spider-Man, Agent Bishop, Man in Black, Loran of the Third Path, Sage of the Skies, Sanguine Evangelist, Serra Paragon, Exorcise, Wrath of God, Mox Pearl, Staff of the Storyteller, The Mind Stone, Parallax Wave, The Wondrous Wasp, Ancestral Recall, Spell Pierce, Stern Scolding, Counterspell, Mana Leak, We Say Thee Nay!, Force of Negation, Boomerang Basics, Preordain, Stock Up, Upheaval, Mox Sapphire, Aether Spellbomb, Sewer-veillance Cam, Cryogen Relic, Concealing Curtains // Revealing Eye, Black Widow, Super Spy, Sunset Saboteur, Super Shredder, Dark Ritual, Entomb, Bitter Triumph, Cabal Ritual, Sheoldred's Edict, Snuff Out, Duress, Imperial Seal, Mind Twist, Chain of Smog, Exhume, Hymn to Tourach, Mox Jet, Orcish Lumberjack, Batroc the Leaper, Ravenous Robots, "Name Sticker" Goblin, Thor, God of Thunder, Lightning Bolt, Abrade, Sear, Mine Collapse, Flame Slash, Wheel of Fortune, Mox Ruby, Pyrite Spellbomb, Legion Extruder, Goblin Bombardment, Avacyn's Pilgrim, Birds of Paradise, Elvish Mystic, Haywire Mite, Llanowar Elves, Sylvan Safekeeper, Bejeweled Warg, Guerrilla Gorilla, Sylvan Caryatid, Formidable Speaker, Mole Man, Moloid Master, Surrak, Elusive Hunter, Ulvenwald Oddity // Ulvenwald Behemoth, Titania, Protector of Argoth, Force of Vigor, Malevolent Rumble, Mox Emerald, Black Lotus, Lotus Petal, Mishra's Bauble, Urza's Bauble, Zuran Orb, Chromatic Star, Currency Converter, Ghost Vacuum, Mana Vault, Retrofitter Foundry, Skateboard, Skullclamp, Sol Ring, Soul-Guide Lantern, Voltaic Key, Grim Monolith, Mind Stone, Reckoner Bankbuster, Talisman of Conviction, The Fantasticar, Kaldra Compleat, Portal to Phyrexia, Talisman of Dominance, Talisman of Creativity, No More Lies, Spider-Woman, Stunning Savior, Talisman of Progress, Baleful Strix, Psychic Frog, Talisman of Indulgence, Wolverine, Fierce Fighter, Jennifer Walters // The Sensational She-Hulk, Knight of Autumn, Okoye, Mighty and Adored, Torsten, Founder of Benalia, Cloak and Dagger, Entwined, Vindicate, Talisman of Curiosity, Relic of Sauron, Meticulous Archive, Sunken Ruins, Undercity Sewers, Blazemire Verge, Raucous Theater, Commercial District, Thornspire Verge, Horizon Canopy, Lush Portico, Bleachbone Verge, Shadowy Backstreet, Fiery Islet, Thundering Falls, Nurturing Peatland, Underground Mortuary, Elegant Parlor, Sunbaked Canyon, Hedge Maze, Waterlogged Grove, Spara's Headquarters, Raffine's Tower, Xander's Lounge, Ziatora's Proving Ground, Jetmir's Garden, Savai Triome, Ketria Triome, Indatha Triome, Raugrin Triome, Zagoth Triome, Ancient Tomb, Arid Mesa, Bloodstained Mire, Flooded Strand, Gaea's Cradle, Karakas, Mana Confluence, Marsh Flats, Misty Rainforest, Multiversal Passage, Polluted Delta, Prismatic Vista, Scalding Tarn, Strip Mine, Tolarian Academy, Verdant Catacombs, Wasteland, Windswept Heath, Wooded Foothills, Plains, Island, Swamp, Mountain, Forest, Prismari Charm (legacy, constructed play: ENGINE.md 54), Flow State (legacy, constructed play: ENGINE.md 54), Street Wraith (legacy, constructed play: ENGINE.md 54), Brotherhood's End (legacy, constructed play: ENGINE.md 54), Meltdown (legacy, constructed play: ENGINE.md 54), Price of Progress (legacy, constructed play: ENGINE.md 54), Massacre (legacy, constructed play: ENGINE.md 54), Stitcher's Supplier (legacy, constructed play: ENGINE.md 54), Dark Matter Manipulator (legacy, constructed play: ENGINE.md 54), Moonshadow (legacy, constructed play: ENGINE.md 54), Bojuka Bog (legacy, constructed play: ENGINE.md 54), The Tabernacle at Pendrell Vale (legacy, constructed play: ENGINE.md 54), Choke (legacy, constructed play: ENGINE.md 54), Bad Moon (Limited Edition Alpha: ENGINE.md 290), Black Ward (Limited Edition Alpha: ENGINE.md 290), Blessing (Limited Edition Alpha: ENGINE.md 290), Blue Ward (Limited Edition Alpha: ENGINE.md 290), Burrowing (Limited Edition Alpha: ENGINE.md 290), Castle (Limited Edition Alpha: ENGINE.md 290), Copper Tablet (Limited Edition Alpha: ENGINE.md 290), Creature Bond (Limited Edition Alpha: ENGINE.md 290), Crusade (Limited Edition Alpha: ENGINE.md 290), Crystal Rod (Limited Edition Alpha: ENGINE.md 290), Cursed Land (Limited Edition Alpha: ENGINE.md 290), Death Ward (Limited Edition Alpha: ENGINE.md 290), Deathgrip (Limited Edition Alpha: ENGINE.md 290), Demonic Hordes (Limited Edition Alpha: ENGINE.md 290), Dingus Egg (Limited Edition Alpha: ENGINE.md 290), Drudge Skeletons (Limited Edition Alpha: ENGINE.md 290), Farmstead (Limited Edition Alpha: ENGINE.md 290), Fear (Limited Edition Alpha: ENGINE.md 290), Feedback (Limited Edition Alpha: ENGINE.md 290), Flashfires (Limited Edition Alpha: ENGINE.md 290), Flight (Limited Edition Alpha: ENGINE.md 290), Force of Nature (Limited Edition Alpha: ENGINE.md 290), Green Ward (Limited Edition Alpha: ENGINE.md 290), Holy Armor (Limited Edition Alpha: ENGINE.md 290), Holy Strength (Limited Edition Alpha: ENGINE.md 290), Invisibility (Limited Edition Alpha: ENGINE.md 290), Iron Star (Limited Edition Alpha: ENGINE.md 290), Ironclaw Orcs (Limited Edition Alpha: ENGINE.md 290), Ivory Cup (Limited Edition Alpha: ENGINE.md 290), Lance (Limited Edition Alpha: ENGINE.md 290), Lifeforce (Limited Edition Alpha: ENGINE.md 290), Living Wall (Limited Edition Alpha: ENGINE.md 290), Lord of Atlantis (Limited Edition Alpha: ENGINE.md 290), Meekstone (Limited Edition Alpha: ENGINE.md 290), Orcish Oriflamme (Limited Edition Alpha: ENGINE.md 290), Phantasmal Forces (Limited Edition Alpha: ENGINE.md 290), Pirate Ship (Limited Edition Alpha: ENGINE.md 290), Plague Rats (Limited Edition Alpha: ENGINE.md 290), Power Leak (Limited Edition Alpha: ENGINE.md 290), Psionic Blast (Limited Edition Alpha: ENGINE.md 290), Red Ward (Limited Edition Alpha: ENGINE.md 290), Regeneration (Limited Edition Alpha: ENGINE.md 290), Sea Serpent (Limited Edition Alpha: ENGINE.md 290), Sedge Troll (Limited Edition Alpha: ENGINE.md 290), Stream of Life (Limited Edition Alpha: ENGINE.md 290), Sunglasses of Urza (Limited Edition Alpha: ENGINE.md 290), Terror (Limited Edition Alpha: ENGINE.md 290), The Hive (Limited Edition Alpha: ENGINE.md 290), Throne of Bone (Limited Edition Alpha: ENGINE.md 290), Tsunami (Limited Edition Alpha: ENGINE.md 290), Tunnel (Limited Edition Alpha: ENGINE.md 290), Two-Headed Giant of Foriys (Limited Edition Alpha: ENGINE.md 290), Unholy Strength (Limited Edition Alpha: ENGINE.md 290), Uthden Troll (Limited Edition Alpha: ENGINE.md 290), Wall of Bone (Limited Edition Alpha: ENGINE.md 290), Wall of Brambles (Limited Edition Alpha: ENGINE.md 290), Wanderlust (Limited Edition Alpha: ENGINE.md 290), Warp Artifact (Limited Edition Alpha: ENGINE.md 290), Weakness (Limited Edition Alpha: ENGINE.md 290), Web (Limited Edition Alpha: ENGINE.md 290), White Ward (Limited Edition Alpha: ENGINE.md 290), Will-o'-the-Wisp (Limited Edition Alpha: ENGINE.md 290), Wooden Sphere (Limited Edition Alpha: ENGINE.md 290), Zombie Master (Limited Edition Alpha: ENGINE.md 290)

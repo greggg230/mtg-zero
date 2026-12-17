@@ -500,6 +500,7 @@ impl Game {
             Until::Forever => 1,
             Until::YourNextTurn => 2,
             Until::WhileSource => 4,
+            Until::EndOfCombat => 5,
             Until::WhileOnBattlefield(r) => 3000 + self.view_live_place(viewer, *r),
         }
     }

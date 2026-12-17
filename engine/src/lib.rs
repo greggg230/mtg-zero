@@ -60,6 +60,8 @@ pub mod eoe_w5;
 pub mod doomsday_b;
 pub mod doomsday_c;
 pub mod sneak_show;
+pub mod alpha_b;
+pub mod layer4;
 pub mod lands_c;
 pub mod alpha_a;
 pub mod alpha_c;

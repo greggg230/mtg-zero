@@ -1464,6 +1464,8 @@ fn task_code(t: &Task) -> usize {
         Task::GraveyardCast { .. } => 27,
         // ENGINE.md 100.5.1: which colours the mana spent on a spell was.
         Task::ColorsSpent { .. } => 28,
+        // ENGINE.md 290.2: the order of cards put into a graveyard at once.
+        Task::OrderGraveyard { .. } => 29,
         _ => 18,
     }
 }
@@ -1471,7 +1473,7 @@ fn task_code(t: &Task) -> usize {
 /// The asking-task code of sideboarding (no game task asks it; ENGINE.md
 /// 36.7).
 const TASK_SIDEBOARD: usize = 26;
-const _: () = assert!(TASK_SIDEBOARD + 2 <= ctx::TASKS);
+const _: () = assert!(TASK_SIDEBOARD + 3 < ctx::TASKS);
 
 /// The effect op a frame is at (context block); exhaustive, so a new op is
 /// a compile error here.
@@ -1938,7 +1940,7 @@ impl Game {
             }
         }
         st[perm::TARGETED] = pc.targeted.contains(&c) as u8 as f32;
-        st[perm::BLOCKERS] = squash(self.battlefield.iter().filter(|&&x| self.objs[x.i()].blocking == Some(c)).count() as f32 / 4.0);
+        st[perm::BLOCKERS] = squash(self.blockers_of(c).len() as f32 / 4.0);
         let kws = self.keywords_of(c);
         for kw in KWS.iter().chain(KWS_V7.iter()) {
             st[kw_float(*kw).expect("a keyword with a float")] = kws.has(*kw) as u8 as f32;
@@ -2928,7 +2930,7 @@ impl Game {
         match self.agenda.last() {
             Some(Task::DeclareBlockers { i }) => (self.potential_blockers().get(*i as usize).copied(), None, None),
             Some(Task::AssignDamage { att, j, .. }) => {
-                let blk = self.blockers_of(*att);
+                let blk = self.damage_recipients(*att);
                 (None, Some(*att), blk.get(*j as usize).copied())
             }
             _ => (None, None, None),

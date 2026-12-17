@@ -220,6 +220,15 @@ pub(crate) fn lower_effect_ext(l: &mut Lowerer, b: &mut Builder, e: &cats::Effec
                 super::eoe_x::keywords_if_cast_for_warp(l, b, t, granted_keywords_if_warp_cast);
             }
         }
+        // "Target <permanent> gets +N/+M [and gains <keywords>] until end of turn"
+        // (CR 115.1, 613.4c): the unified form with any target (ENGINE.md 290.2).
+        E::Pump(nodes::Pump { power_bonus, toughness_bonus, granted_keywords, targets }) => {
+            let mods = pump_mods(l, *power_bonus, *toughness_bonus, granted_keywords);
+            let Some(t) = super::effect::lower_targets(l, b, targets, "Pump") else { return true };
+            if !mods.is_empty() {
+                apply(b, On::Target(t), mods, Until::EndOfTurn);
+            }
+        }
         E::PumpCreaturesYouControlUntilEOT(nodes::PumpCreaturesYouControlUntilEOT {
             power_bonus,
             toughness_bonus,
@@ -457,6 +466,11 @@ pub(crate) fn lower_effect_ext(l: &mut Lowerer, b: &mut Builder, e: &cats::Effec
                 E::TargetPlayerLosesLife(nodes::TargetPlayerLosesLife { amount }) => {
                     let n = Amount::Fixed(l.int("TargetPlayerLosesLife.amount", *amount, 0, 99));
                     b.op(Op::LoseLife { who: Who::EventPlayer, n });
+                }
+                // "That player discards a card at random" (ENGINE.md 290.2).
+                E::TargetPlayerDiscardsAtRandom(nodes::TargetPlayerDiscardsAtRandom { amount }) => {
+                    let n = super::effect::int_amount(l, "TargetPlayerDiscardsAtRandom.amount", amount);
+                    b.op(Op::DiscardRandom { who: Who::EventPlayer, n });
                 }
                 other => l.unsupported(format!("BindEventPlayer.inner({})", other.tag())),
             }

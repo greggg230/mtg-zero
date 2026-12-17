@@ -1092,6 +1092,13 @@ impl Game {
         if !land && !creature {
             return extra;
         }
+        if land {
+            for (sub, t) in self.land_tap_mana() {
+                if self.has_subtype(x, sub) {
+                    extra[t as usize] += 1;
+                }
+            }
+        }
         for y in self.permanents_of(self.objs[x.i()].controller) {
             let a = self.abilities(y);
             if land {
@@ -1252,7 +1259,8 @@ impl Game {
         // so such a land makes more mana).
         // (And "whenever you tap a creature for mana, add an additional
         // {G}": one walk for both.)
-        let mut bonus: Vec<(u16, u8)> = Vec::new();
+        // (First whoever's "whenever a <land type> is tapped for mana".)
+        let mut bonus: Vec<(u16, u8)> = self.land_tap_mana();
         let mut creature_bonus = [0u8; 6];
         for x in self.permanents_of(p) {
             let a = self.abilities(x);

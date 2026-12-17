@@ -90,6 +90,16 @@ impl Game {
                     .count();
                 count >= *n as usize
             }
+            Cond::DuringCombat => {
+                use crate::game::Step as S;
+                matches!(
+                    self.turn.step,
+                    S::BeginCombat | S::DeclareAttackers | S::DeclareBlockers | S::FirstStrikeDamage | S::CombatDamage | S::EndCombat
+                )
+            }
+            Cond::YourUpkeep => self.turn.step == crate::game::Step::Upkeep && self.turn.active == p,
+            Cond::SourceFoughtThisCombat => source.is_some_and(|s| self.fact_holds(crate::alpha_b::FactKind::Fought, s, None)),
+            Cond::CardsAboveSourceInGraveyard { n, filter } => source.is_some_and(|s| self.cards_above_in_graveyard(s, filter) >= *n as usize),
             // (A gone attacker's card as it left, not its slot's now: ENGINE.md 248.6.)
             Cond::AttackedWithSubtype(k) => pl.attacked_with.iter().any(|&r| self.db.def(self.attacker_def(r)).subtypes.contains(k)),
         }
@@ -455,6 +465,12 @@ impl Game {
         if let (true, AbilitySlot::Activated(i)) = (ad.once_turn, slot) {
             let r = self.obj_ref(card);
             self.done_once.push((r, crate::alpha_a::ACTIVATED_ONCE | i));
+        }
+        if let AbilitySlot::Activated(i) = aslot {
+            if self.db.def(def).ab.counts_activations >> i & 1 != 0 {
+                let r = self.obj_ref(card);
+                self.count_fact(crate::alpha_b::FactKind::Activated, Some(r), i);
+            }
         }
         if ad.mana().is_some() {
             self.agenda.push(Task::ManaNow { src: Src::of(card, slot), step: crate::decision::NumberStep::FIRST });
@@ -1850,8 +1866,11 @@ impl Game {
         if ad.cost.tap {
             let mut more = if self.is_creature(src.card) { self.creature_mana_bonus(p) } else { [0; 6] };
             if self.objs[src.card.i()].zone == Zone::Battlefield && self.is_type(src.card, types::LAND) {
-                for x in self.permanents_of(p) {
-                    for &(sub, t) in &self.abilities(x).extra_mana_on_tap {
+                let every = self.land_tap_mana();
+                for x in self.permanents_of(p).map(Some).chain([None]) {
+                    // (None: whoever's "whenever a <land type> is tapped for
+                    // mana, its controller adds ...", ENGINE.md 290.2.)
+                    for &(sub, t) in x.map_or(&every, |x| &self.abilities(x).extra_mana_on_tap) {
                         if self.has_subtype(src.card, sub) {
                             // (Saturating: past 255 `check_mana_bound` above
                             // has ended the game, ENGINE.md 147.11.)

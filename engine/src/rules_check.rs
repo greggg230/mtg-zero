@@ -731,10 +731,12 @@ fn block_options(g: &Game, st: &mut Stats) -> Checked {
 fn assign_options(g: &Game, st: &mut Stats) -> Checked {
     let d = g.pending.as_ref().unwrap();
     let Some(&Task::AssignDamage { att, j, left, step }) = g.agenda.last() else { return Ok(()) };
-    if d.player != g.turn.active {
+    if d.player != g.objs[att.i()].controller {
         return fail("510.1", format!("P{} assigns the attacking creature {}'s damage", d.player, describe(g, att)));
     }
-    let blockers = g.blockers_of(att);
+    // (510.1d: a blocking creature's, among the creatures it blocks.)
+    let blocks = g.objs[att.i()].blocking.is_some();
+    let blockers = g.damage_recipients(att);
     let Some(&b) = blockers.get(j as usize) else { return Ok(()) };
     // 510.1a: the attacker assigns damage equal to its power (or toughness,
     // by an effect: the engine's amount); what it assigned so far, and what
@@ -769,7 +771,7 @@ fn assign_options(g: &Game, st: &mut Stats) -> Checked {
     // chooses; with trample (702.19b) the rest may go to what it attacks
     // once every blocker has lethal damage (nothing attacked, 506.4c: all
     // to the blockers).
-    let trample = g.has_kw(att, Kw::Trample) && g.attack_dest(att).is_some();
+    let trample = !blocks && g.has_kw(att, Kw::Trample) && g.attack_dest(att).is_some();
     let last = j as usize + 1 == blockers.len();
     let prev_lethal = blockers[..j as usize].iter().all(|&x| mine(x) as crate::num::Wide >= lethal(x));
     let (lo, hi): (u64, u64) = if !last {
@@ -1448,23 +1450,30 @@ fn attacks_made(g: &Game) -> Checked {
 fn blocks_made(g: &Game) -> Checked {
     for &b in &g.battlefield {
         let o = &g.objs[b.i()];
-        let Some(a) = o.blocking else { continue };
-        if let Err(why) = may_block(g, b, o.tapped) {
-            return fail("509.1a-b", format!("{} blocks {}: {why}", describe(g, b), describe(g, a)));
+        let mine = g.blocked_by(b);
+        // 509.1b: one attacker, or as many more as its abilities say.
+        let most = 1 + g.abilities(b).ab.extra_blocks as usize;
+        if mine.len() > most {
+            return fail("509.1b", format!("{} blocks {} creatures but can block only {most}", describe(g, b), mine.len()));
         }
-        let oa = &g.objs[a.i()];
-        if oa.zone != Zone::Battlefield || !oa.attacking || oa.controller != g.turn.active {
-            return fail("509.1a", format!("{} blocks {}, which isn't attacking", describe(g, b), describe(g, a)));
-        }
-        if let Err(why) = may_block_pair(g, b, a) {
-            return fail("509.1b", format!("{} blocks {}: {why}", describe(g, b), describe(g, a)));
+        for a in mine {
+            if let Err(why) = may_block(g, b, o.tapped) {
+                return fail("509.1a-b", format!("{} blocks {}: {why}", describe(g, b), describe(g, a)));
+            }
+            let oa = &g.objs[a.i()];
+            if oa.zone != Zone::Battlefield || !oa.attacking || oa.controller != g.turn.active {
+                return fail("509.1a", format!("{} blocks {}, which isn't attacking", describe(g, b), describe(g, a)));
+            }
+            if let Err(why) = may_block_pair(g, b, a) {
+                return fail("509.1b", format!("{} blocks {}: {why}", describe(g, b), describe(g, a)));
+            }
         }
     }
     for &a in &g.battlefield {
         if !g.objs[a.i()].attacking {
             continue;
         }
-        let n = g.battlefield.iter().filter(|&&x| g.objs[x.i()].blocking == Some(a)).count();
+        let n = g.battlefield.iter().filter(|&&x| g.blocked_by(x).contains(&a)).count();
         // 509.1b: menace (702.111b) and "can't be blocked except by n or
         // more creatures"; an Aura's "can't be blocked by more than one".
         let min = if g.has_kw(a, Kw::Menace) { 2 } else { 1 }.max(g.abilities(a).min_blockers as usize);

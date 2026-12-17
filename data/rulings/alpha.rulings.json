@@ -54,6 +54,11 @@
   ]
  },
  {
+  "name": "Bad Moon",
+  "oracle_id": "fc5d3341-cbce-49e5-93cc-8add92479dca",
+  "rulings": []
+ },
+ {
   "name": "Berserk",
   "oracle_id": "8b67d192-9a05-4a47-82ae-5fc4b7834d88",
   "rulings": [
@@ -101,6 +106,11 @@
   "rulings": []
  },
  {
+  "name": "Castle",
+  "oracle_id": "f3179c3c-7e53-44d2-b579-b9e677efe9d9",
+  "rulings": []
+ },
+ {
   "name": "Channel",
   "oracle_id": "d1b815d1-2848-40d4-a555-66822d1becbc",
   "rulings": [
@@ -108,6 +118,48 @@
     "date": "2017-11-17",
     "source": "wotc",
     "text": "Once your life total is 0, you can't pay any more life, even if you've somehow not lost the game yet."
+   }
+  ]
+ },
+ {
+  "name": "Clockwork Beast",
+  "oracle_id": "eb97c8db-ac6c-476c-b14d-87785e9c82f0",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can attack or block even if it has no counters."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Loses a counter even if it is affected by a Fog-like effect which prevents it from dealing damage."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "Clockwork Beast’s last ability resolves, you can choose to put fewer than X +1/+0 counters on it."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "If Clockwork Beast has seven or fewer +1/+0 counters on it when its last ability resolves, it can wind up a maximum of seven such counters on it. If it has seven or more +1/+0 counters on it, the ability will have no effect."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "This is a change from the most recent wording. Now, if some other spell or ability causes +1/+0 counters to be put on Clockwork Beast, it can wind up with more than seven such counters on it."
+   }
+  ]
+ },
+ {
+  "name": "Cockatrice",
+  "oracle_id": "af354337-424c-4c7e-8ca5-6149261368d2",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The ability destroys the creature at the end of the combat, which is after all first strike and normal damage dealing is done. This means that a creature may have to regenerate twice to survive the combat, once from damage and once again at end of combat."
    }
   ]
  },
@@ -144,6 +196,22 @@
   ]
  },
  {
+  "name": "Conversion",
+  "oracle_id": "a24e05fb-dffb-4400-b4ca-22fdde45e7a7",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The Conversion effect is a continuous effect. There is no chance to tap a just-played mountain for red mana before it becomes a plains."
+   },
+   {
+    "date": "2006-10-15",
+    "source": "wotc",
+    "text": "Will not add or remove the supertype snow to or from a land."
+   }
+  ]
+ },
+ {
   "name": "Copper Tablet",
   "oracle_id": "16d1023b-2162-4010-8bf4-218dbe7c99a0",
   "rulings": []
@@ -151,6 +219,11 @@
  {
   "name": "Creature Bond",
   "oracle_id": "70492e32-ba4d-4314-b016-892fb15f7a23",
+  "rulings": []
+ },
+ {
+  "name": "Crusade",
+  "oracle_id": "4692740f-be90-459f-8d90-c4ae71771595",
   "rulings": []
  },
  {
@@ -164,8 +237,18 @@
   "rulings": []
  },
  {
+  "name": "Death Ward",
+  "oracle_id": "0544b707-ec67-43e3-a25d-fd7005ab673d",
+  "rulings": []
+ },
+ {
   "name": "Deathgrip",
   "oracle_id": "20ae75a7-14ca-4366-af0a-3f3f02159f3f",
+  "rulings": []
+ },
+ {
+  "name": "Demonic Hordes",
+  "oracle_id": "2847c8a0-f6aa-4e4a-a7b8-fc116436a264",
   "rulings": []
  },
  {
@@ -186,6 +269,32 @@
     "date": "2004-10-04",
     "source": "wotc",
     "text": "The “can’t regenerate” is an effect of Disintegrate and not an effect of the damage. It works even if the damage is prevented or redirected. If redirected, the damage does not take this effect with it."
+   }
+  ]
+ },
+ {
+  "name": "Dragon Whelp",
+  "oracle_id": "705a1985-ed39-4a4b-812e-a677170b596e",
+  "rulings": [
+   {
+    "date": "2022-09-09",
+    "source": "wotc",
+    "text": "If the fourth (or more) time Dragon Whelp's ability is activated during the same turn happens to be during that turn's end step, the delayed triggered ability won't trigger until the beginning of the next turn's end step. You'll have to sacrifice Dragon Whelp at that time."
+   },
+   {
+    "date": "2022-09-09",
+    "source": "wotc",
+    "text": "The first three times Dragon Whelp's ability is activated in a turn will do nothing other than give it +1/+0 until end of turn. Any subsequent activations will also cause its delayed triggered ability to trigger. That means if you activate Dragon Whelp's ability five times, for example, two different delayed triggered abilities will trigger at the beginning of the next end step and cause you to sacrifice Dragon Whelp."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "If the fourth (or subsequent) time Dragon Whelp's ability is activated during the same turn is during that turn's end step, the delayed triggered ability won't trigger until the beginning of the next turn's end step. You'll have to sacrifice Dragon Whelp at that time."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "There's no limit to the number of times you can activate Dragon Whelp's ability in a turn. However, the fourth activation in a turn and each subsequent activation will cause a delayed triggered ability that will force you to sacrifice Dragon Whelp at the beginning of the next end step."
    }
   ]
  },
@@ -230,6 +339,11 @@
     "text": "A mana ability is an ability that (1) isn't a loyalty ability, (2) doesn't target, and (3) could add mana when it resolves."
    }
   ]
+ },
+ {
+  "name": "Drudge Skeletons",
+  "oracle_id": "c180ed02-07f4-4538-9bea-8c249234a8e2",
+  "rulings": []
  },
  {
   "name": "Earthbind",
@@ -332,6 +446,43 @@
   "rulings": []
  },
  {
+  "name": "Force of Nature",
+  "oracle_id": "e3c4c27d-f263-4c69-a4fe-2928136ff68b",
+  "rulings": []
+ },
+ {
+  "name": "Gaea's Liege",
+  "oracle_id": "8d134a60-e1e5-4163-8bdc-36af91567185",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "When being declared as an attacker, use the \"not attacking\" power and toughness. It only changes after declaration is complete."
+   },
+   {
+    "date": "2006-09-25",
+    "source": "wotc",
+    "text": "The activated ability doesn't affect whether the land is basic or not. It overwrites any other land types. Being a Forest gives the affected land the ability \"{T}: Add {G}.\""
+   },
+   {
+    "date": "2006-10-15",
+    "source": "wotc",
+    "text": "Will not add or remove the supertype snow to or from a land."
+   }
+  ]
+ },
+ {
+  "name": "Gauntlet of Might",
+  "oracle_id": "d38ad188-515e-4865-a0ed-5d0fd4c7b453",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Dual lands which have Mountain as one of their types produce an extra red mana when tapped for either color."
+   }
+  ]
+ },
+ {
   "name": "Gloom",
   "oracle_id": "4d022f53-b1fb-4071-afcc-0af3214fe604",
   "rulings": [
@@ -354,6 +505,17 @@
     "date": "2016-06-08",
     "source": "wotc",
     "text": "Activated abilities contain a colon. They're generally written \"[Cost]: [Effect].\" Some keywords are activated abilities and will have colons in their reminder text."
+   }
+  ]
+ },
+ {
+  "name": "Goblin King",
+  "oracle_id": "d236b3fc-0d3f-4d99-875d-e32a33fe5767",
+  "rulings": [
+   {
+    "date": "2005-08-01",
+    "source": "wotc",
+    "text": "Goblin King now has the Goblin creature type and its ability has been reworded to affect *other* Goblins. This means that if two Goblin Kings are on the battlefield, each gives the other a bonus."
    }
   ]
  },
@@ -410,6 +572,17 @@
   ]
  },
  {
+  "name": "Hypnotic Specter",
+  "oracle_id": "759af941-f6a3-4726-91f2-9b1e4e55ea71",
+  "rulings": [
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "The ability triggers even if the Specter’s damage is being redirected to an opponent. It does not trigger if damage that would have been dealt to the opponent is redirected to a nonopponent player or a creature, or if the damage is prevented."
+   }
+  ]
+ },
+ {
   "name": "Instill Energy",
   "oracle_id": "8695c3c1-fb4b-4429-ae33-ec186f68796b",
   "rulings": [
@@ -441,9 +614,56 @@
   "rulings": []
  },
  {
+  "name": "Ironclaw Orcs",
+  "oracle_id": "c645a616-0d7d-416c-b5f3-057b3a1666a0",
+  "rulings": []
+ },
+ {
   "name": "Ivory Cup",
   "oracle_id": "8e2017c3-057d-4e30-bd60-f486fddbc6ca",
   "rulings": []
+ },
+ {
+  "name": "Jade Statue",
+  "oracle_id": "96162b22-41e7-4559-aa1b-c18f42abcb52",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It can only make itself into a creature during combat phases and therefore it is difficult to get Auras placed on it."
+   },
+   {
+    "date": "2005-08-01",
+    "source": "wotc",
+    "text": "A delayed triggered ability that refers to Jade Statue still affects it even if it's no longer a creature. For example, if Jade Statue blocks the Kashi-Tribe Warriors (\"Whenever Kashi-Tribe Warriors deals combat damage to a creature, tap that creature and it doesn't untap during its controller's next untap step.\"), the Warriors' effect stops Jade Statue from untapping."
+   },
+   {
+    "date": "2005-08-01",
+    "source": "wotc",
+    "text": "If Jade Statue's ability has been activated, abilities that trigger \"at end of combat\" will see Jade Statue as an artifact creature."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "A noncreature permanent that turns into a creature can attack, and its {T} abilities can be activated, only if its controller has continuously controlled that permanent since the beginning of their most recent turn. It doesn't matter how long the permanent has been a creature."
+   },
+   {
+    "date": "2013-09-20",
+    "source": "wotc",
+    "text": "If Jade Statue is animated by some other effect, you get an artifact creature with whatever power, toughness, and creature types (if any) are specified by that effect. If you subsequently use Jade Statue's ability during combat, it will become 3/6 and gain the creature type Golem in addition to those creature types until end of combat."
+   }
+  ]
+ },
+ {
+  "name": "Juggernaut",
+  "oracle_id": "4ac9116f-36bc-4d71-b696-d6ee064e1d58",
+  "rulings": [
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "If Juggernaut can't attack for any reason (such as being tapped or having come under your control that turn), then it doesn't attack. If there's a cost associated with having it attack, you're not forced to pay that cost, so it doesn't have to attack in that case either."
+   }
+  ]
  },
  {
   "name": "Karma",
@@ -453,6 +673,38 @@
     "date": "2004-10-04",
     "source": "wotc",
     "text": "Amount of damage is determined when the ability resolves and not when it is placed on the stack."
+   }
+  ]
+ },
+ {
+  "name": "Keldon Warlord",
+  "oracle_id": "acc869f8-dcbe-4d57-baa0-3eef4aceb251",
+  "rulings": [
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "This is a Characteristic-Defining Ability. It checks the number of non-Wall creatures you control continuously, and applies in all zones. It is never “locked in”."
+   }
+  ]
+ },
+ {
+  "name": "Kormus Bell",
+  "oracle_id": "d2d477a5-f055-4d47-a852-26e8239f2a01",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It affects Swamps controlled by any and all players."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The lands are both lands and creatures at the same time. They are affected by anything that affects either permanent type."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "A noncreature permanent that turns into a creature can attack, and its {T} abilities can be activated, only if its controller has continuously controlled that permanent since the beginning of their most recent turn. It doesn't matter how long the permanent has been a creature."
    }
   ]
  },
@@ -571,6 +823,48 @@
   ]
  },
  {
+  "name": "Living Lands",
+  "oracle_id": "8f0179fe-6d7d-49cc-ab06-d3b402c6fc8d",
+  "rulings": [
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "A noncreature permanent that turns into a creature can attack, and its {T} abilities can be activated, only if its controller has continuously controlled that permanent since the beginning of their most recent turn. It doesn't matter how long the permanent has been a creature."
+   }
+  ]
+ },
+ {
+  "name": "Living Wall",
+  "oracle_id": "4844312c-3c9d-4ca1-986d-4ad35e68454e",
+  "rulings": []
+ },
+ {
+  "name": "Lord of Atlantis",
+  "oracle_id": "cc7f290f-ca00-4285-9bdb-4b4402444f30",
+  "rulings": []
+ },
+ {
+  "name": "Lord of the Pit",
+  "oracle_id": "ea152809-85a2-4fde-8251-3b1f267e4443",
+  "rulings": [
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "If Lord of the Pit has gained lifelink, being dealt 7 damage by it doesn’t cause your life total to change, even though you gain and lose life. If your life total is less than 7, you won’t lose the game."
+   },
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "If you control any other creatures as Lord of the Pit’s triggered ability resolves, you must sacrifice one. You can’t choose to be dealt 7 damage instead."
+   },
+   {
+    "date": "2017-11-17",
+    "source": "wotc",
+    "text": "If you have two Lords of the Pit, you can sacrifice them to each other."
+   }
+  ]
+ },
+ {
   "name": "Lure",
   "oracle_id": "7a7425ba-4478-4bc4-855f-abf947ea4fa2",
   "rulings": [
@@ -676,6 +970,47 @@
   ]
  },
  {
+  "name": "Nether Shadow",
+  "oracle_id": "c358b9e2-524c-434b-b3fa-74d2aa6d1df7",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Note that bringing the Shadow back onto the battlefield from the graveyard is not a spell, it is an ability. It can't be countered with something that counters spells."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Since it enters due to triggering at the beginning of upkeep, it is not possible to get an infinite loop with four Nether Shadows."
+   },
+   {
+    "date": "2008-10-01",
+    "source": "wotc",
+    "text": "A card is \"above\" another card in your graveyard if it was put into that graveyard later."
+   },
+   {
+    "date": "2008-10-01",
+    "source": "wotc",
+    "text": "If an effect or rule puts two or more cards into the same graveyard at the same time, the owner of those cards may arrange them in any order."
+   },
+   {
+    "date": "2008-10-01",
+    "source": "wotc",
+    "text": "Players may not rearrange the cards in their graveyards."
+   },
+   {
+    "date": "2008-10-01",
+    "source": "wotc",
+    "text": "Say you're the owner of both a permanent and an Aura that's attached to it. If both the permanent and the Aura are destroyed at the same time (by Akroma's Vengeance, for example), you decide the order they're put into your graveyard. If just the enchanted permanent is destroyed, it's put into your graveyard first. Then, after state-based actions are checked, the Aura (which is no longer attached to anything) is put into your graveyard on top of it."
+   },
+   {
+    "date": "2008-10-01",
+    "source": "wotc",
+    "text": "The last thing that happens to a resolving instant or sorcery spell is that it's put into its owner's graveyard. Example: You cast Wrath of God. All creatures on the battlefield are destroyed. You arrange all the cards put into your graveyard this way in any order you want. The other players in the game do the same to the cards that are put into their graveyards. Then you put Wrath of God into your graveyard, on top of the other cards."
+   }
+  ]
+ },
+ {
   "name": "Nevinyrral's Disk",
   "oracle_id": "96230edf-568a-47dd-b877-9d92aa58fac8",
   "rulings": [
@@ -685,6 +1020,48 @@
     "text": "You don't sacrifice Nevinyrral's Disk to activate its ability. It's destroyed as part of the ability's resolution if it's still on the battlefield. If an effect gives Nevinyrral's Disk indestructible or regenerates it, it stays on the battlefield."
    }
   ]
+ },
+ {
+  "name": "Nightmare",
+  "oracle_id": "375932e6-1b3e-48dc-8154-9b664c3add34",
+  "rulings": [
+   {
+    "date": "2008-04-01",
+    "source": "wotc",
+    "text": "If you control 0 swamps, then the Nightmare has 0 toughness and will be put into its owner’s graveyard as a state-based action right before the next player gains priority."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "Nightmare’s power and toughness changes as the number of Swamps you control changes."
+   },
+   {
+    "date": "2013-07-01",
+    "source": "wotc",
+    "text": "Nightmare’s ability counts all lands you control with the subtype Swamp, not just ones named Swamp."
+   },
+   {
+    "date": "2013-07-01",
+    "source": "wotc",
+    "text": "The ability that defines Nightmare’s power and toughness works everywhere, not just on the battlefield."
+   }
+  ]
+ },
+ {
+  "name": "Orcish Artillery",
+  "oracle_id": "c000811e-bde7-4840-a3bb-9714d5c977eb",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You do not take the 3 points of damage if the ability doesn't resolve because the target is illegal."
+   }
+  ]
+ },
+ {
+  "name": "Orcish Oriflamme",
+  "oracle_id": "0b16a650-68b0-44dc-a9e1-15b7966e0b18",
+  "rulings": []
  },
  {
   "name": "Paralyze",
@@ -739,6 +1116,11 @@
   ]
  },
  {
+  "name": "Phantasmal Forces",
+  "oracle_id": "06a158c6-7e36-49f8-a8e0-a7b7df5fd7ed",
+  "rulings": []
+ },
+ {
   "name": "Phantasmal Terrain",
   "oracle_id": "7dcbce46-2973-4a9f-93df-95ac41ce668a",
   "rulings": [
@@ -748,6 +1130,16 @@
     "text": "Will not add or remove the supertype snow to or from a land."
    }
   ]
+ },
+ {
+  "name": "Pirate Ship",
+  "oracle_id": "c6b3f924-806d-47d3-b044-72b48470196c",
+  "rulings": []
+ },
+ {
+  "name": "Plague Rats",
+  "oracle_id": "16cf1cf9-6900-406c-a5b4-0e5750f530e0",
+  "rulings": []
  },
  {
   "name": "Power Leak",
@@ -813,6 +1205,17 @@
   "rulings": []
  },
  {
+  "name": "Righteousness",
+  "oracle_id": "3f6b2f76-0364-415e-a6a2-e9e5bf31b745",
+  "rulings": [
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "A “blocking creature” is one that has been declared as a blocker this combat, or one that was put onto the battlefield blocking this combat. Unless that creature leaves combat, it continues to be a blocking creature through the end of combat step, even if the creature or creatures it was blocking are no longer on the battlefield or have otherwise left combat."
+   }
+  ]
+ },
+ {
   "name": "Sacrifice",
   "oracle_id": "068b3692-411b-44d4-a7e9-005262760cfc",
   "rulings": [
@@ -830,6 +1233,48 @@
     "date": "2013-04-15",
     "source": "wotc",
     "text": "You must sacrifice exactly one creature to cast this spell; you cannot cast it without sacrificing a creature, and you cannot sacrifice additional creatures."
+   }
+  ]
+ },
+ {
+  "name": "Scavenging Ghoul",
+  "oracle_id": "68c0c04e-b0d5-4721-83bf-bf18e8b7e680",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The Ghoul still gets to claim counters even if it enters after the creatures died."
+   }
+  ]
+ },
+ {
+  "name": "Sea Serpent",
+  "oracle_id": "c16495fc-784d-4bac-9a68-ed437008df73",
+  "rulings": []
+ },
+ {
+  "name": "Sedge Troll",
+  "oracle_id": "a6a43190-cca2-4f07-afe9-8af681d777da",
+  "rulings": []
+ },
+ {
+  "name": "Sengir Vampire",
+  "oracle_id": "749141aa-f6c4-4ad8-b146-406e68ae9b0b",
+  "rulings": [
+   {
+    "date": "2007-07-15",
+    "source": "wotc",
+    "text": "If Sengir Vampire deals nonlethal damage to a creature and then a different effect or damage source causes that creature to be put into a graveyard later in the turn, Sengir Vampire's ability will trigger and it will get a +1/+1 counter."
+   },
+   {
+    "date": "2011-09-22",
+    "source": "wotc",
+    "text": "Each time a creature is put into a graveyard from the battlefield, check whether Sengir Vampire had dealt any damage to it at any time during that turn. If so, Sengir Vampire's ability will trigger. It doesn't matter who controlled the creature or whose graveyard it was put into."
+   },
+   {
+    "date": "2011-09-22",
+    "source": "wotc",
+    "text": "If Sengir Vampire and a creature it dealt damage to are both put into a graveyard at the same time, Sengir Vampire's ability will trigger, but it will do nothing when it resolves."
    }
   ]
  },
@@ -920,6 +1365,32 @@
   ]
  },
  {
+  "name": "Stone Giant",
+  "oracle_id": "0b8e3f9b-a4da-49a3-8545-ce7a265e5856",
+  "rulings": [
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "If the Giant’s power and/or toughness change so that its toughness is less than its power, you can have the ability target the Giant itself."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "If Stone Giant’s ability is activated during a turn’s end step, the delayed triggered ability won’t trigger until the beginning of the next turn’s end step. The targeted creature will be destroyed at that time."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "To work as an evasion ability, an attacking creature must already have flying when the declare blockers step begins. Once a creature has become blocked, giving it flying won’t change that."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "When the delayed triggered ability resolves, the targeted creature is destroyed, even if it’s no longer a creature, no longer under your control, or no longer has toughness less than Stone Giant’s power at that time."
+   }
+  ]
+ },
+ {
   "name": "Stream of Life",
   "oracle_id": "9eb2912d-2130-49f2-9529-b58fa5a97a15",
   "rulings": []
@@ -933,6 +1404,27 @@
   "name": "Terror",
   "oracle_id": "b81f041d-98db-4408-9472-c483e4a502bc",
   "rulings": []
+ },
+ {
+  "name": "The Hive",
+  "oracle_id": "87a77482-f286-4fb1-b179-85b2095bb768",
+  "rulings": []
+ },
+ {
+  "name": "Thicket Basilisk",
+  "oracle_id": "c4822813-cd81-465d-9fe8-3a4c2dcd31ef",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Protection from Green does not stop the Basilisk’s ability because the ability is not targeted."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The ability destroys the creature at the end of the combat, which is after all first strike and normal damage dealing is done. This means that a creature may have to regenerate twice to survive the combat, once from damage and once again at end of combat."
+   }
+  ]
  },
  {
   "name": "Throne of Bone",
@@ -966,8 +1458,18 @@
   ]
  },
  {
+  "name": "Two-Headed Giant of Foriys",
+  "oracle_id": "38aa31bd-7145-43b9-9409-463d9ad6cd69",
+  "rulings": []
+ },
+ {
   "name": "Unholy Strength",
   "oracle_id": "090d88a9-7f2d-4bd1-a30a-7c48d05068be",
+  "rulings": []
+ },
+ {
+  "name": "Uthden Troll",
+  "oracle_id": "d6329dcc-b450-482a-8ee3-45449f7a4b3d",
   "rulings": []
  },
  {
@@ -980,6 +1482,16 @@
     "text": "Can be used with X equal to zero. This is useful if no Mountains are on the battlefield."
    }
   ]
+ },
+ {
+  "name": "Wall of Bone",
+  "oracle_id": "8ffe4986-9e09-4421-ad26-296a4c0df9e4",
+  "rulings": []
+ },
+ {
+  "name": "Wall of Brambles",
+  "oracle_id": "f8d82a00-c10e-4b9e-9642-d05706900a97",
+  "rulings": []
  },
  {
   "name": "Wanderlust",
@@ -1018,6 +1530,11 @@
   ]
  },
  {
+  "name": "Will-o'-the-Wisp",
+  "oracle_id": "8b60fcfe-fb90-4a00-a708-25b59bfc9b5a",
+  "rulings": []
+ },
+ {
   "name": "Winter Orb",
   "oracle_id": "1dcbd583-3388-4b34-a7cd-131648aa6abd",
   "rulings": [
@@ -1036,6 +1553,11 @@
  {
   "name": "Wooden Sphere",
   "oracle_id": "0bd8917c-bec4-4603-bc3f-8e0c2afae56a",
+  "rulings": []
+ },
+ {
+  "name": "Zombie Master",
+  "oracle_id": "5446c92f-ff22-4e9b-a2f6-e64c8560c1e0",
   "rulings": []
  }
 ]

@@ -514,6 +514,14 @@ impl Step {
     pub fn is_main(self) -> bool {
         matches!(self, Step::Main1 | Step::Main2)
     }
+
+    /// A step of the combat phase (CR 506.1)?
+    pub fn in_combat(self) -> bool {
+        matches!(
+            self,
+            Step::BeginCombat | Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage | Step::EndCombat
+        )
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -1081,6 +1089,10 @@ pub struct Game {
     /// in the common case): exhaust abilities activated, colours chosen
     /// as a permanent entered, ...
     pub(crate) marks: Vec<(ObjRef, Mark)>,
+    /// Public facts that last for this turn or this combat (ENGINE.md 290.2).
+    pub(crate) facts: Vec<crate::alpha_b::Fact>,
+    /// What the event in progress needs (CR 404.3, 603.10a; ENGINE.md 290.2).
+    pub(crate) ab: crate::alpha_b::AbState,
     /// EoE workstream W3's state (ENGINE.md 99.13): phasing, granted
     /// triggered abilities, regeneration.
     pub(crate) w3: crate::eoe_w3::W3State,
@@ -1518,6 +1530,8 @@ impl Game {
             rules_srcs: Vec::new(),
             choosing_for: 0,
             marks: Vec::new(),
+            facts: Vec::new(),
+            ab: Default::default(),
             w3: Default::default(),
             w6: Default::default(),
             ac: Default::default(),
@@ -1567,6 +1581,9 @@ impl Game {
             self.moon_game = true;
         }
         self.aa_seen |= d.aa.seen_bits() | d.back.map_or(0, |b| self.db.def(b).aa.seen_bits());
+        if d.ab.type_statics || d.ab.sets_land_type {
+            self.moon_game = true;
+        }
         self.objs.push(Obj {
             def,
             owner,
@@ -2432,7 +2449,7 @@ impl Game {
             st.mods.iter().any(|m| {
                 matches!(
                     m,
-                    Mod::SetPt(..) | Mod::ArtifactCreatureManaValuePt | Mod::SwitchPt | Mod::Types { replace: true, .. } | Mod::BecomeTypes { .. } | Mod::LoseAllAbilities | Mod::Colors(_) | Mod::ControlFrom(_)
+                    Mod::SetPt(..) | Mod::ArtifactCreatureManaValuePt | Mod::SwitchPt | Mod::Types { replace: true, .. } | Mod::BecomeTypes { .. } | Mod::LandType(_) | Mod::LoseAllAbilities | Mod::Colors(_) | Mod::ControlFrom(_)
                 )
             })
         }) || maybe && self.def_of(c).enters_as_copy.is_some() && !self.is_copy(c)
@@ -2568,6 +2585,7 @@ impl Game {
         o.blocked = false;
         o.blocking = None;
         o.attacks = None;
+        self.drop_also_blocks(c);
         self.note(|g| format!("P{p} gains control of {}", g.name(c)));
     }
 
@@ -2669,11 +2687,14 @@ impl Game {
         if from == Zone::Battlefield && !self.quiet_leave {
             // Void: a nonland permanent (as it last existed on the
             // battlefield) left it this turn (ENGINE.md 99.4).
-            if !self.is_type(idx, crate::db::types::LAND) {
+            if !self.as_it_was(|g| g.is_type(idx, crate::db::types::LAND)) {
                 self.void_turn = self.turn.number;
             }
             if to == Zone::Graveyard {
-                self.event(Event::obj(EventKind::Dies, old));
+                self.event_looking_back(Event::obj(EventKind::Dies, old));
+            }
+            if to == Zone::Graveyard && self.db.ab.died && self.as_it_was(|g| g.is_creature(idx)) {
+                self.count_fact(crate::alpha_b::FactKind::CreaturesDied, None, 0);
             }
             // (Where it goes, for "dies or is put into exile": read as the
             // event's triggers are matched, ENGINE.md 99.11; each place a
@@ -2684,7 +2705,7 @@ impl Game {
                 self.leaving_choice = choice_left_to(results);
                 self.leaving_card = idx;
             }
-            self.event(Event::obj(EventKind::LeavesBattlefield, old));
+            self.event_looking_back(Event::obj(EventKind::LeavesBattlefield, old));
             self.leaving_to = 0;
             self.leaving_choice = 0;
         }
@@ -2693,7 +2714,7 @@ impl Game {
         }
         // (Last known power: a stored amount, ENGINE.md 100.7.)
         let lki_power = if from == Zone::Battlefield {
-            let p = self.power(idx);
+            let p = self.as_it_was(|g| g.power(idx));
             Some((old.inc, self.exact(p, "a last known power")))
         } else {
             None
@@ -2713,12 +2734,12 @@ impl Game {
         // value", ENGINE.md 226).
         if from == Zone::Battlefield {
             let v = self.copiable(idx);
-            let mv = self.mana_value_of(idx);
+            let mv = self.as_it_was(|g| g.mana_value_of(idx));
             self.lki_copy.push((old, v, mv));
             if let Some(h) = self.objs[idx.i()].attached {
                 self.lki_attached.push((old, h));
             }
-            let d = self.damage_source_of(idx);
+            let d = self.as_it_was(|g| g.damage_source_of(idx));
             if self.seen & SEEN_LKI_DAMAGE != 0 {
                 self.lki_damage.push((old, d));
             }
@@ -2726,7 +2747,7 @@ impl Game {
             // (Its controller as it last existed too: "that creature's
             // controller", ENGINE.md 99.12.)
             if self.db.watch_toughness || self.db.watch_lki_controller {
-                let t = self.toughness(idx);
+                let t = self.as_it_was(|g| g.toughness(idx));
                 let t = self.exact(t, "a last known toughness");
                 self.lki_toughness.push((old, t, self.objs[idx.i()].controller));
             }
@@ -3003,6 +3024,11 @@ impl Game {
         // instead never does). No look back (CR 603.6c, 603.10): matched with
         // the objects that exist immediately after the event, so in a
         // simultaneous move once it is over (`end_batch`; ENGINE.md 220.3).
+        // (Ordered by its owner with what goes there at the same time, CR
+        // 404.3.)
+        if to == Zone::Graveyard && self.db.ab.graveyard_order && !self.is_token(idx) {
+            self.ab.group.push(idx);
+        }
         if to == Zone::Graveyard && self.seen & SEEN_RARE_EVENTS != 0 && !self.is_token(idx) {
             let ev = Event { kind: EventKind::PutIntoGraveyard, a: crate::triggers::Subj::Player(owner), b: crate::triggers::Subj::Obj(new), amount: 0 };
             if self.batching {
@@ -3057,6 +3083,10 @@ impl Game {
         // daybound and nightbound apply at once (CR 702.145c-g).
         if loss_ended {
             self.day_night_any_time();
+        }
+        // (In a simultaneous move, once it is over: `end_batch`.)
+        if from == Zone::Battlefield && !self.batching {
+            self.drop_dead_facts();
         }
         new
     }
@@ -3712,7 +3742,7 @@ impl Game {
             return;
         }
         let r = self.obj_ref(idx);
-        self.event(Event::obj(EventKind::IsSacrificed, r));
+        self.event_looking_back(Event::obj(EventKind::IsSacrificed, r));
         self.hist_cause = Some((idx, crate::history::cause::SACRIFICE));
         self.move_card(idx, Zone::Graveyard, Pos::Top);
     }
@@ -3827,6 +3857,7 @@ impl Game {
                 if self.db.watch_damage {
                     self.note_dealt_damage(r);
                 }
+                self.note_damage_by(src.obj, r);
                 // "Whenever this is dealt damage": combat damage from several
                 // sources at once is one event with the total (Screaming
                 // Nemesis's ruling 66fc62ef, CR 510.2; `combat.rs` emits it).
@@ -3875,6 +3906,9 @@ impl Game {
                 b: crate::triggers::Subj::None,
                 amount: amount as u64,
             });
+            if let Target::Player(p) = t {
+                self.dealt_to_player(o, p, amount);
+            }
         }
         amount
     }

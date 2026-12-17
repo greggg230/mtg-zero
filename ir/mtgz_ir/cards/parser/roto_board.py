@@ -120,6 +120,11 @@ def permanent_phrase(np: str, *, plural: bool = False):
         from mtgz_ir.cards.parser.legacy_lands_c import basic_land_type_phrase
 
         base = basic_land_type_phrase(np, plural=plural)
+    if base is None and np == "blocking creature" and not plural:
+        # Righteousness (ENGINE.md 290.2).
+        from mtgz_ir.effects.object_predicates import IsBlocking, IsCreature
+
+        base = IsCreature() & IsBlocking()
     if base is None:
         return None
     for q in quals:
@@ -854,7 +859,10 @@ def parse_roto_board_effect(phrase: str) -> Effect | None:
         return parse_destroy_all(
             f"{m.group('verb')} each {union}{m.group('rest') or ''}"
         )
-    return None
+    # Alpha's creatures (``cards.parser.alpha_creatures``; ENGINE.md 290.2).
+    from mtgz_ir.cards.parser.alpha_creatures import parse_alpha_creature_effect
+
+    return parse_alpha_creature_effect(phrase)
 
 
 # ---------------------------------------------------------------------------
@@ -877,7 +885,9 @@ def parse_roto_dynamic_pt_line(line: str):
     m = _GOYF_YOUR_GRAVEYARD.match(line)
     if m is not None:
         return rb.CardTypesInYourGraveyardPT(plus=int(m.group("k")))
-    return None
+    from mtgz_ir.cards.parser.alpha_creatures import parse_alpha_dynamic_pt_line
+
+    return parse_alpha_dynamic_pt_line(line)
 
 
 # ---------------------------------------------------------------------------
@@ -1371,6 +1381,12 @@ def _lands_c_board_line(line: str):
     return lands_c_board_line(line)
 
 
+def _alpha_creatures_board_line(line: str):
+    from mtgz_ir.cards.parser.alpha_creatures import alpha_board_line
+
+    return alpha_board_line(line)
+
+
 _LINE_RECOGNIZERS = (
     _activated_with_and_joined_sacrifice,
     _trigger_with_quoted_tail,
@@ -1391,6 +1407,9 @@ _LINE_RECOGNIZERS = (
     # Torpor Orb, Damping Sphere (``cards.parser.legacy_lands_c``; ENGINE.md
     # 270.3): last, so no earlier claim changes.
     _lands_c_board_line,
+    # Limited Edition Alpha's creatures, lords and type-changing permanents
+    # (``cards.parser.alpha_creatures``; ENGINE.md 290.2): last.
+    _alpha_creatures_board_line,
 )
 
 

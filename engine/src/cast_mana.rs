@@ -515,7 +515,12 @@ impl Game {
         if reach.chars || reach.leave.iter().any(|&x| self.abilities(x).locks_activated != 0) {
             return false;
         }
-        let bonus_leaves = || reach.leave.iter().any(|&x| !self.abilities(x).extra_mana_on_tap.is_empty() || self.abilities(x).extra_mana_creature != [0; 6] || self.abilities(x).aa.host_tap_mana != [0; 6]);
+        let bonus_leaves = || {
+            reach.leave.iter().any(|&x| {
+                let a = self.abilities(x);
+                !a.extra_mana_on_tap.is_empty() || !a.ab.land_tap_mana.is_empty() || a.extra_mana_creature != [0; 6] || a.aa.host_tap_mana != [0; 6]
+            })
+        };
         for &(c, ad) in &ads {
             let k = &ad.cost;
             if k.sacrifice.iter().chain(k.bounce.iter()).chain(k.tap_untapped.iter()).any(|s| !crate::cost_order::filter_settled(&s.filter, reach.unsettled)) {
@@ -1028,7 +1033,7 @@ impl Game {
         match pr {
             TrigPred::And(a, b) | TrigPred::Or(a, b) => self.pred_reads_tapped(a) || self.pred_reads_tapped(b),
             TrigPred::Not(a) => self.pred_reads_tapped(a),
-            TrigPred::Subject(_, f) | TrigPred::Source(f) | TrigPred::HostMatches(f) => crate::cost_order::filter_reads_tapped(f),
+            TrigPred::Subject(_, f) | TrigPred::Source(f) | TrigPred::HostMatches(f) | TrigPred::InCombatWith(f) => crate::cost_order::filter_reads_tapped(f),
             TrigPred::If(k) | TrigPred::State(k) => self.cond_reads_tapped(k),
             TrigPred::Always
             | TrigPred::IsSelf(_)
@@ -1055,6 +1060,7 @@ impl Game {
             | TrigPred::AttacksMonarch
             | TrigPred::LeftTo(_)
             | TrigPred::ChosenPlayer
+            | TrigPred::DealtDamageBySource
             | TrigPred::CountersPutBy(_) => false,
         }
     }

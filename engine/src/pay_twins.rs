@@ -343,6 +343,7 @@ impl Named<'_> {
             | Task::PriorityAsk { .. }
             | Task::DeclareAttackers { .. }
             | Task::DeclareBlockers { .. }
+            | Task::OrderGraveyard { .. }
             | Task::CombatDamage { .. }
             | Task::CleanupDiscard
             | Task::CleanupRest
@@ -608,6 +609,8 @@ impl Game {
             leaving,
             links,
             delayed,
+            facts,
+            ab: _,
             // (Each object's own: `twin_of`.)
             resolved: _,
             permissions,
@@ -797,6 +800,9 @@ impl Game {
         for d in delayed {
             n.obj(d.source);
             n.ev(&d.ev);
+        }
+        for x in facts {
+            [x.a, x.b].into_iter().flatten().for_each(|r| n.obj(r));
         }
         for pm in permissions {
             n.obj(pm.card);

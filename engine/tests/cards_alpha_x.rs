@@ -3,7 +3,7 @@
 
 use super::cards_alpha_c::*;
 use engine::db::Counter;
-use engine::{Choice, Step, Zone};
+use engine::{CardIdx, Choice, DecisionKind, Game, Step, Zone};
 
 // ---- mana of a tapped land: Wild Growth, Mana Flare, Evil Presence ---------
 
@@ -146,4 +146,167 @@ fn berserk_doubles_an_enchanted_attackers_power() {
     resolve(&mut g, &[]);
     pass_to(&mut g, |g| g.turn().step == Step::End && g.stack().is_empty() && g.count_in(0, "Hill Giant", Zone::Battlefield) == 0);
     assert_eq!((life(&g)[1], in_gy(&g, 0, "Unholy Strength")), (10, 1), "{}", log(&g));
+}
+
+// ---- layer 4: the Auras' land types among lane b's (CR 305.7, 613.8) --------
+
+/// The choice of `Phantasmal Terrain` as it enters: the `k`th basic land type
+/// (W U B R G).
+fn terrain(g: &mut Game, land: CardIdx, k: usize) {
+    let t = g.tgt(land);
+    cast(g, 0, "Phantasmal Terrain", &[t]);
+    for _ in 0..20 {
+        match g.kind() {
+            Some(DecisionKind::Priority) if g.stack().is_empty() => return,
+            Some(DecisionKind::Priority) => {
+                g.pass();
+            }
+            _ => {
+                let c = g.offered()[k];
+                g.choose(c);
+            }
+        }
+    }
+    panic!("{}", log(g));
+}
+
+/// "All Mountains are Plains" applies to a land a later Aura made a Mountain:
+/// Conversion depends on the Aura's effect, which applies first whatever the
+/// timestamps (CR 613.8a-b).
+#[test]
+fn conversion_depends_on_an_auras_land_type_cr613_8() {
+    let start = || scen().battlefield(0, &["Conversion", "Forest"]).hand(0, &["Phantasmal Terrain"]).pool(0, [0, 2, 0, 0, 0, 0], 0).start();
+    for (k, want) in [(3, 0), (1, 1), (2, 2), (4, 4), (0, 0)] {
+        let mut g = start();
+        let land = bf(&g, 0, "Forest");
+        terrain(&mut g, land, k);
+        let mut one = [0; 6];
+        one[want] = 1;
+        assert_eq!(floated_pools(&g, land), [one], "type {k}\n{}", log(&g));
+    }
+}
+
+/// A Mountain made a Swamp is no Mountain for Conversion, whichever came
+/// first.
+#[test]
+fn conversion_leaves_a_mountain_an_aura_made_a_swamp() {
+    let g = scen().battlefield(0, &["Conversion", "Mountain"]).attached(1, "Evil Presence", 0, "Mountain").start();
+    assert_eq!(floated_pools(&g, bf(&g, 0, "Mountain")), [[0, 0, 1, 0, 0, 0]]);
+    let g = scen().battlefield(0, &["Mountain"]).attached(1, "Evil Presence", 0, "Mountain").battlefield(0, &["Conversion"]).start();
+    assert_eq!(floated_pools(&g, bf(&g, 0, "Mountain")), [[0, 0, 1, 0, 0, 0]]);
+}
+
+/// Kormus Bell's Swamps are 1/1 black creatures, one Evil Presence made too;
+/// a Forest it made a Swamp is no creature of Living Lands.
+#[test]
+fn land_creatures_follow_the_type_an_aura_set() {
+    for first in [true, false] {
+        let s = scen().battlefield(1, &["Island"]);
+        let s = if first { s.battlefield(0, &["Kormus Bell"]) } else { s };
+        let s = s.attached(0, "Evil Presence", 1, "Island");
+        let g = if first { s } else { s.battlefield(0, &["Kormus Bell"]) }.start();
+        let c = bf(&g, 1, "Island");
+        assert!(g.is_creature(c));
+        assert_eq!((g.power(c), g.toughness(c), g.colors_of(c)), (1, 1, 1 << 2));
+    }
+    let g = scen().battlefield(0, &["Living Lands"]).battlefield(1, &["Forest"]).attached(0, "Evil Presence", 1, "Forest").start();
+    assert!(!g.is_creature(bf(&g, 1, "Forest")));
+}
+
+/// Wild Growth, Mana Flare and Gauntlet of Might on one Mountain: {R}, one
+/// more the land produced, one of the Gauntlet's and {G}. A Mountain that is
+/// a Swamp gives the Gauntlet nothing.
+#[test]
+fn three_kinds_of_additional_mana() {
+    let g = scen().battlefield(0, &["Mana Flare", "Gauntlet of Might", "Mountain"]).attached(0, "Wild Growth", 0, "Mountain").start();
+    assert_eq!(floated_pools(&g, bf(&g, 0, "Mountain")), [[0, 0, 0, 3, 1, 0]]);
+    let g = scen().battlefield(0, &["Mana Flare", "Gauntlet of Might", "Mountain"]).attached(1, "Evil Presence", 0, "Mountain").start();
+    assert_eq!(floated_pools(&g, bf(&g, 0, "Mountain")), [[0, 0, 2, 0, 0, 0]]);
+}
+
+// ---- Lure and a creature that blocks several (CR 509.1b-c) ------------------
+
+/// Every way to declare blockers: what each of `who` blocks.
+fn declared(g: &Game, who: &[CardIdx]) -> Vec<Vec<Vec<CardIdx>>> {
+    if g.kind() != Some(DecisionKind::DeclareBlockers) {
+        return vec![who.iter().map(|&c| g.blocked_by(c)).collect()];
+    }
+    let mut out: Vec<_> = g
+        .offered()
+        .into_iter()
+        .flat_map(|c| {
+            let mut h = g.clone();
+            h.choose(c);
+            declared(&h, who)
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn to_blocks(g: &mut Game, cs: &[CardIdx]) {
+    attack(g, cs);
+    pass_to(g, |g| g.kind() == Some(DecisionKind::DeclareBlockers));
+}
+
+/// Two attackers with Lure: Two-Headed Giant of Foriys blocks both, a Grizzly
+/// Bears one of them, either.
+#[test]
+fn two_lures_take_both_blocks_of_a_two_headed_giant() {
+    let mut g = scen()
+        .battlefield(0, &["Hill Giant", "Gray Ogre", "Craw Wurm"])
+        .attached(0, "Lure", 0, "Hill Giant")
+        .attached(0, "Lure", 0, "Craw Wurm")
+        .battlefield(1, &["Two-Headed Giant of Foriys", "Grizzly Bears"])
+        .start();
+    let (a, o, w) = (bf(&g, 0, "Hill Giant"), bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Craw Wurm"));
+    let (t, b) = (bf(&g, 1, "Two-Headed Giant of Foriys"), bf(&g, 1, "Grizzly Bears"));
+    to_blocks(&mut g, &[a, o, w]);
+    let mut want = vec![vec![vec![a, w], vec![a]], vec![vec![a, w], vec![w]]];
+    want.sort();
+    assert_eq!(declared(&g, &[t, b]), want);
+}
+
+/// One Lure: the Giant blocks it, and any other attacker or none.
+#[test]
+fn one_lure_leaves_a_two_headed_giants_second_block_free() {
+    let mut g = scen()
+        .battlefield(0, &["Hill Giant", "Gray Ogre", "Craw Wurm"])
+        .attached(0, "Lure", 0, "Gray Ogre")
+        .battlefield(1, &["Two-Headed Giant of Foriys"])
+        .start();
+    let (a, o, w) = (bf(&g, 0, "Hill Giant"), bf(&g, 0, "Gray Ogre"), bf(&g, 0, "Craw Wurm"));
+    let t = bf(&g, 1, "Two-Headed Giant of Foriys");
+    to_blocks(&mut g, &[a, o, w]);
+    let mut want = vec![vec![vec![a, o]], vec![vec![o]], vec![vec![o, w]]];
+    want.sort();
+    assert_eq!(declared(&g, &[t]), want);
+}
+
+// ---- regeneration, destruction ------------------------------------------------
+
+/// Terror's "it can't be regenerated" against a shield made in response.
+#[test]
+fn terror_beats_uthden_trolls_regeneration() {
+    let mut g = scen().hand(0, &["Terror"]).battlefield(0, &["Swamp", "Swamp"]).battlefield(1, &["Uthden Troll", "Mountain"]).start();
+    let troll = bf(&g, 1, "Uthden Troll");
+    let t = g.tgt(troll);
+    cast(&mut g, 0, "Terror", &[t]);
+    g.pass();
+    activate(&mut g, troll, &[]);
+    resolve(&mut g, &[]);
+    assert_eq!((on_bf(&g, 1, "Uthden Troll"), in_gy(&g, 1, "Uthden Troll")), (0, 1), "{}", log(&g));
+}
+
+/// Orcish Artillery's ability and Psionic Blast are one instruction: at 3 life
+/// its controller loses the game as the opponent does (CR 704.5a, 704.3).
+#[test]
+fn orcish_artillery_damages_both_before_anyone_loses() {
+    let mut g = scen().battlefield(0, &["Orcish Artillery"]).life(0, 3).life(1, 2).start();
+    let c = bf(&g, 0, "Orcish Artillery");
+    activate(&mut g, c, &[player(1)]);
+    resolve(&mut g, &[]);
+    assert!(g.is_over());
+    assert_eq!(life(&g), [0, 0], "{}", log(&g));
 }

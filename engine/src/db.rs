@@ -230,6 +230,10 @@ pub enum Mod {
     /// types exactly `subtypes` (CR 205.1a: "becomes a [subtype] creature";
     /// supertypes are kept).
     BecomeTypes { types: u16, subtypes: Vec<u16> },
+    /// Layer 4: a land's land types become exactly this basic land type, and
+    /// the abilities of its rules text and old types are replaced by the
+    /// type's mana ability (CR 305.7; `layer4.rs`, ENGINE.md 290.2).
+    LandType(u16),
     /// Layer 6: it gains latent activated ability k of its card ("this
     /// Saga gains '<ability>'"; `CardDef::latent`).
     GainLatent(u8),
@@ -370,6 +374,15 @@ pub enum PtCda {
     /// Power = the cards its controller owns in exile (face up or down;
     /// not tokens, CR 108.2); toughness = that plus `plus` (Cosmogoyf).
     OwnedInExile { plus: i32 },
+    /// Power and toughness = the permanents matching the filter (a static
+    /// scope filter, relative to its controller; ENGINE.md 290.2: "the number
+    /// of non-Wall creatures you control", "the number of creatures named ...
+    /// on the battlefield").
+    Count(Filter),
+    /// Power and toughness = the permanents matching the filter its controller
+    /// controls, or, while it is attacking, those the defending player controls
+    /// (Gaea's Liege's two abilities).
+    CountByAttacking(Filter),
 }
 
 /// A predicate over targets (players and objects). At top level the type
@@ -512,6 +525,9 @@ pub enum Filter {
     /// put on the stack, each instance counted; Misdirection's "target spell
     /// with a single target", ENGINE.md 124.2).
     SingleTarget,
+    /// A creature with toughness less than the context's source's power (as it
+    /// last existed if it left, CR 608.2h; ENGINE.md 290.2).
+    ToughnessLessThanSourcePower,
 }
 
 /// `Filter::Ability` kinds.
@@ -773,6 +789,12 @@ pub enum EventKind {
     /// ability of it with {T} that makes mana (CR 106.12, 106.12a; ENGINE.md
     /// 290.3). Subjects: the permanent, that player.
     TappedForMana,
+    /// "At end of combat" (CR 511.2: as the end of combat step begins); the
+    /// active player is the subject (ENGINE.md 290.2).
+    EndOfCombat,
+    /// "Whenever this deals damage to a player", combat damage or not (CR
+    /// 120.3a); subjects: the source, the player (ENGINE.md 290.2).
+    DealsDamageToPlayer,
 }
 
 /// When a delayed triggered ability triggers (CR 603.7).
@@ -827,6 +849,7 @@ impl EventKind {
             | E::BeginningOfPrecombatMain
             | E::BeginningOfCombat
             | E::BeginningOfEndStep
+            | E::EndOfCombat
             | E::CreatureTokensCreated
             | E::PlayerDealtDamage
             | E::ExiledFromLibGy => (&[Slot::Player], &[]),
@@ -835,6 +858,7 @@ impl EventKind {
             E::AttackersUnblocked => (&[Slot::Player], &[Slot::Defender]),
             E::DealsCombatDamage | E::DealsCombatDamageToCreature => (&[Slot::Source], &[Slot::Target]),
             E::CardDiscarded | E::LeavesGraveyard | E::PutIntoGraveyard => (&[Slot::Player], &[Slot::Card]),
+            E::DealsDamageToPlayer => (&[Slot::Source], &[Slot::Player, Slot::Target]),
             E::Delayed | E::State => (&[], &[]),
             E::IsCast => (&[Slot::Spell], &[Slot::Controller]),
             E::BecomesTarget => (&[Slot::Target, Slot::TargetSpell], &[Slot::Controller]),
@@ -981,6 +1005,14 @@ pub enum TrigPred {
     /// The event's player is the player chosen as the source entered (CR
     /// 607.2d; `Obj::chosen_player`; ENGINE.md 290.3).
     ChosenPlayer,
+    /// The subject (an object) was dealt damage by the source this turn
+    /// (`FactKind::DealtDamage`; ENGINE.md 290.2).
+    DealtDamageBySource,
+    /// A `Blocks` event between the source and another creature (either of
+    /// them the blocker) that matches the filter: "whenever this creature
+    /// blocks or becomes blocked by a <creature>" (CR 509.3c-d; ENGINE.md
+    /// 290.2).
+    InCombatWith(Filter),
 }
 
 /// The zone a permanent left the battlefield for (`Game::leaving_to`,
@@ -1148,6 +1180,16 @@ pub enum Cond {
     /// You attacked with a creature of this subtype (its card's printed
     /// subtypes) this turn ("if you attacked with a Spacecraft this turn").
     AttackedWithSubtype(u16),
+    /// During combat (CR 506.1: any step of a combat phase; ENGINE.md 290.2).
+    DuringCombat,
+    /// During your upkeep (CR 503).
+    YourUpkeep,
+    /// The source attacked or blocked this combat (`FactKind::Fought`;
+    /// ENGINE.md 290.2).
+    SourceFoughtThisCombat,
+    /// The source is in a graveyard with at least n cards matching the filter
+    /// above it (CR 404.2; ENGINE.md 290.2).
+    CardsAboveSourceInGraveyard { n: u8, filter: Filter },
 }
 
 /// Does condition `c` read the source of the ability it gates (its
@@ -1157,7 +1199,11 @@ pub enum Cond {
 /// says.
 pub(crate) fn cond_reads_source(c: &Cond) -> bool {
     match c {
-        Cond::SourceAttached | Cond::SourceCountersIn(..) | Cond::LinkedTypesAtLeast(_) => true,
+        Cond::SourceAttached
+        | Cond::SourceCountersIn(..)
+        | Cond::LinkedTypesAtLeast(_)
+        | Cond::SourceFoughtThisCombat
+        | Cond::CardsAboveSourceInGraveyard { .. } => true,
         Cond::All(v) => v.iter().any(cond_reads_source),
         Cond::ControlAtLeast(..)
         | Cond::ControlAtMost(..)
@@ -1190,6 +1236,8 @@ pub(crate) fn cond_reads_source(c: &Cond) -> bool {
         | Cond::OpponentControlsMoreLands
         | Cond::Void
         | Cond::OpponentsControlAtLeast(..)
+        | Cond::DuringCombat
+        | Cond::YourUpkeep
         | Cond::AttackedWithSubtype(_) => false,
     }
 }
@@ -1203,7 +1251,7 @@ impl Cond {
         use crate::ids::Zone;
         match self {
             Cond::HandExactly(_) | Cond::HandAtMost(_) | Cond::OpponentHasMoreCards => zone == Zone::Hand,
-            Cond::GraveyardAtLeast(_) | Cond::Delirium(_) => zone == Zone::Graveyard,
+            Cond::GraveyardAtLeast(_) | Cond::Delirium(_) | Cond::CardsAboveSourceInGraveyard { .. } => zone == Zone::Graveyard,
             Cond::DevotionCoversLibrary(_) | Cond::LibraryEmpty => zone == Zone::Library,
             // (The cards exiled with the static ability's source.)
             Cond::LinkedTypesAtLeast(_) => zone == Zone::Exile,
@@ -1233,6 +1281,9 @@ impl Cond {
             | Cond::OpponentControlsMoreLands
             | Cond::Void
             | Cond::OpponentsControlAtLeast(..)
+            | Cond::DuringCombat
+            | Cond::YourUpkeep
+            | Cond::SourceFoughtThisCombat
             | Cond::AttackedWithSubtype(_) => false,
         }
     }
@@ -2091,6 +2142,8 @@ pub struct CardDef {
     pub aa: crate::alpha_a::AaDef,
     /// Limited Edition Alpha, lane C (ENGINE.md 290.3).
     pub ac: crate::alpha_c::AcDef,
+    /// The printing facts of Limited Edition Alpha's lane B (ENGINE.md 290.2).
+    pub ab: crate::alpha_b::AbDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
     /// `Game::moon_on`, ENGINE.md 99.12).
     pub nonbasic_lands_are_mountains: bool,
@@ -2268,18 +2321,21 @@ impl CardDef {
 #[derive(Debug, Default)]
 pub struct CardDb {
     /// Card definitions, then token definitions from `token_base` on.
-    defs: Vec<CardDef>,
+    pub(crate) defs: Vec<CardDef>,
     token_base: DefId,
     by_name: BTreeMap<String, DefId>,
     unsupported: BTreeMap<String, Vec<String>>,
     subtypes: Vec<String>,
     /// The subtypes copy exceptions name, in order: bit k of a copy's
     /// `Except::subtypes` is the k-th (at most 64, `Lowerer::exc_subtype`).
-    exc_subtypes: Vec<u16>,
+    pub(crate) exc_subtypes: Vec<u16>,
     /// The interned "Equipment" subtype, if any card has it.
     equipment: Option<u16>,
     /// The finality counter (CR 122.1i), if any card names it.
     pub(crate) finality: Option<Counter>,
+    /// The table's counters other than +1/+1 and -1/-1 that change power and
+    /// toughness (CR 122.1a: "a +X/+Y counter"; ENGINE.md 290.2).
+    pub(crate) pt_counters: Vec<(Counter, i32, i32)>,
     /// The definition of a face-down permanent (CR 708.2a): a 2/2 creature
     /// with no text, no name, no subtypes and no mana cost; its one
     /// "ability" is the special action that turns it face up (708.7). The
@@ -2367,6 +2423,8 @@ pub struct CardDb {
     pub(crate) aa: crate::alpha_a::AaDb,
     /// Limited Edition Alpha, lane C's rules present (ENGINE.md 290.3).
     pub(crate) ac: crate::alpha_c::AcDb,
+    /// What of Alpha's lane B the table reads (ENGINE.md 290.2).
+    pub(crate) ab: crate::alpha_b::AbDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2506,6 +2564,7 @@ impl CardDb {
         db.equipment = db.subtype_id("Equipment");
         // (Placed with the faces, below: after every card and token.)
         db.finality = db.subtype_id("counter:finality").map(Counter::Named);
+        db.pt_counters = db.subtypes.iter().enumerate().filter_map(|(i, s)| crate::alpha_b::pt_counter(s).map(|(p, t)| (Counter::Named(i as u16), p, t))).collect();
         // Tokens the cards create (CR 111), interned during lowering.
         db.token_base = db.defs.len() as DefId;
         db.defs.extend(tokens);
@@ -2597,7 +2656,10 @@ impl CardDb {
         db.spend_kinds = crate::eoe_w2::spend_kinds(&db.defs);
         db.eldrazi = db.subtype_id("Eldrazi");
         db.moon = db.defs.iter().any(|d| d.nonbasic_lands_are_mountains);
-        let types: &[usize] = match (db.defs.iter().any(|d| d.aa.land_type.is_some()), db.moon) {
+        db.land_subtypes = crate::eoe_w2::LAND_TYPES.iter().filter_map(|n| db.subtype_id(n)).collect();
+        db.basic_subs = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| db.subtype_id(n));
+        let layered = crate::layer4::prepare(&mut db);
+        let types: &[usize] = match (layered || db.defs.iter().any(|d| d.aa.land_type.is_some()), db.moon) {
             (true, _) => &[crate::mana::W, crate::mana::U, crate::mana::B, crate::mana::R, crate::mana::G],
             (false, true) => &[crate::mana::R],
             (false, false) => &[],
@@ -2624,8 +2686,6 @@ impl CardDb {
                 db.defs.push(v);
             }
         }
-        db.land_subtypes = crate::eoe_w2::LAND_TYPES.iter().filter_map(|n| db.subtype_id(n)).collect();
-        db.basic_subs = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| db.subtype_id(n));
         db.watch_lands_entered = db.defs.iter().any(|d| d.etb_counter_per_land_entered);
         db.dredge = db.defs.iter().any(|d| d.lands_b.dredge > 0);
         db.watch_lki_controller = db.defs.iter().any(|d| {
@@ -2645,6 +2705,7 @@ impl CardDb {
         db.lc = crate::lands_c::LcDb::of(&db.defs);
         db.aa = crate::alpha_a::AaDb::of(&db.defs);
         db.ac = crate::alpha_c::AcDb::of(&db.defs);
+        db.ab = crate::alpha_b::AbDb::of(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);
@@ -2661,7 +2722,7 @@ impl CardDb {
             .iter()
             .map(|d| {
                 d.ac.mana_flare as u32
-                    + d.extra_mana_on_tap.len() as u32
+                    + (d.extra_mana_on_tap.len() + d.ab.land_tap_mana.len()) as u32
                     + d.extra_mana_creature.iter().copied().max().unwrap_or(0) as u32
                     + d.aa.host_tap_mana.iter().copied().max().unwrap_or(0) as u32
             })

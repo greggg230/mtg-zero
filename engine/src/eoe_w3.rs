@@ -427,6 +427,7 @@ impl Game {
         o.blocked = false;
         o.blocking = None;
         o.attacks = None;
+        self.drop_also_blocks(c);
         self.tap(c);
         self.note(|g| format!("{} regenerates", g.name(c)));
         true
@@ -470,6 +471,7 @@ impl Game {
             o.blocked = false;
             o.blocking = None;
             o.attacks = None;
+            self.drop_also_blocks(x);
             self.static_count(x, -1);
             self.w3.phased.push(x);
             if i > 0 {
@@ -612,7 +614,7 @@ impl Game {
             }
             if statics {
                 let d = self.db.def(self.objs[g.i()].def);
-                if d.w3.grants_activated.is_empty() {
+                if d.w3.grants_activated.is_empty() || d.w3.grants_in_layer_6 && self.abilities(g).w3.grants_activated.is_empty() {
                     continue;
                 }
                 let ctx = crate::cast::Ctx { controller: self.objs[g.i()].controller, source: Some(self.obj_ref(g)) };
@@ -875,6 +877,10 @@ pub struct W3Def {
     /// other types" (CR 205.1b, 613.1d: layer 4; the filter reads card types
     /// and control only, so nothing recurses).
     pub grants_subtype: Vec<(Filter, u16)>,
+    /// `grants_activated` comes from a static ability that applies in layer 6
+    /// only ("other Zombies have '<ability>'"): it's gone while the granter
+    /// has lost its abilities (CR 613.8a; ENGINE.md 290.2).
+    pub grants_in_layer_6: bool,
 }
 
 impl Game {

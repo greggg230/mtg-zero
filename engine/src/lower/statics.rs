@@ -8,7 +8,7 @@ use card_ir::{cats, enums, generated, nodes};
 
 /// Does a static's scope filter use only what a static scope may read
 /// (types, subtypes, colours, controller, token-ness; ENGINE.md 2a)?
-fn scope_filter_ok(f: &Filter) -> bool {
+pub(crate) fn scope_filter_ok(f: &Filter) -> bool {
     match f {
         Filter::Any
         | Filter::Type(_)
@@ -18,6 +18,8 @@ fn scope_filter_ok(f: &Filter) -> bool {
         | Filter::Controller(_)
         | Filter::Token
         | Filter::HasCounter(_)
+        | Filter::Named(_)
+        | Filter::Attacking
         | Filter::Tapped => true,
         Filter::And(a, b) => scope_filter_ok(a) && scope_filter_ok(b),
         Filter::Or(v) => v.iter().all(scope_filter_ok),
@@ -544,6 +546,24 @@ pub(crate) fn lower_pt_formula(l: &mut Lowerer, f: &cats::PTFormula) -> Option<P
                 return None;
             }
             PtCda::PowerCount(f)
+        }
+        // "Power and toughness are each equal to the number of <permanents>
+        // [you control]" (CR 604.3; ENGINE.md 290.2).
+        F::PermanentCountPT(nodes::PermanentCountPT { permanent_filter, you_control }) => {
+            let f = lower_pred(l, permanent_filter)?;
+            if !scope_filter_ok(&f) {
+                l.unsupported("PermanentCountPT.permanent_filter(not a static scope)");
+                return None;
+            }
+            PtCda::Count(if *you_control { Filter::And(Box::new(f), Box::new(Filter::Controller(true))) } else { f })
+        }
+        F::PermanentCountByAttackingPT(nodes::PermanentCountByAttackingPT { permanent_filter }) => {
+            let f = lower_pred(l, permanent_filter)?;
+            if !scope_filter_ok(&f) {
+                l.unsupported("PermanentCountByAttackingPT.permanent_filter(not a static scope)");
+                return None;
+            }
+            PtCda::CountByAttacking(f)
         }
         // A formula no supported card uses yet (the EoE port adds them): the
         // card stays blocked, named by the formula's class.

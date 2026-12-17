@@ -330,7 +330,13 @@ def build_cube_enchantment(card: dict) -> CardPrinting | None:
     name = card.get("name", "")
     from mtgz_ir.cards.parser.legacy_lands_c import LEGACY_LANDS_C_ENCHANTMENTS
 
-    if name not in CUBE_ENCHANTMENT_NAMES and name not in LEGACY_LANDS_C_ENCHANTMENTS:
+    from mtgz_ir.cards.parser.alpha_creatures import ALPHA_CREATURE_ENCHANTMENTS
+
+    if (
+        name not in CUBE_ENCHANTMENT_NAMES
+        and name not in LEGACY_LANDS_C_ENCHANTMENTS
+        and name not in ALPHA_CREATURE_ENCHANTMENTS
+    ):
         return None
     if card.get("card_faces") or card.get("layout", "normal") != "normal":
         return None

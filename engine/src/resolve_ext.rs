@@ -535,7 +535,8 @@ impl Game {
                 }
             }
             Ext::SacrificeSource => {
-                if let Some(&c) = self.objs_on(f, &On::Source).first() {
+                // CR 701.21a: only a permanent the ability's controller controls.
+                if let Some(&c) = self.objs_on(f, &On::Source).first().filter(|c| self.objs[c.i()].controller == f.controller) {
                     self.sacrifice(c);
                 }
                 Flow::Next
@@ -668,7 +669,8 @@ impl Game {
                 }
             }
             Ext::SacrificeEventObj => {
-                if let Some(&c) = self.objs_on(f, &On::EventObj).first() {
+                // CR 701.21a (as for `SacrificeSource`).
+                if let Some(&c) = self.objs_on(f, &On::EventObj).first().filter(|c| self.objs[c.i()].controller == f.controller) {
                     self.sacrifice(c);
                 }
                 Flow::Next
@@ -1724,6 +1726,7 @@ impl Game {
             Ext::LandsC(x) => self.exec_lands_c(f, x),
             Ext::AlphaA(x) => self.exec_alpha_a(f, x),
             Ext::AlphaC(x) => self.exec_alpha_c(f, x),
+            Ext::AlphaB(x) => self.exec_alpha_b(f, x),
             Ext::CreateTokenCopy { .. }
             | Ext::BecomeCopy { .. }
             | Ext::CopySpell { .. }

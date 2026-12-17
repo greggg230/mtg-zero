@@ -28,7 +28,7 @@ pub(crate) fn printing_board_rules(
     let mut granted = Vec::new();
     // (A state trigger, Dark Depths', is lowered by `lands_a::lower_board_rules`, ENGINE.md 270.1, 270.4.)
     // (The rules about the enchanted permanent: `alpha_a::printing_board_rules`, ENGINE.md 290.1.)
-    // (Limited Edition Alpha's: `alpha_c::printing_board_rules`, ENGINE.md 290.3.)
+    // (Limited Edition Alpha's: `alpha_b::printing_board_rules_b`, ENGINE.md 290.2, `alpha_c::printing_board_rules`, ENGINE.md 290.3.)
     let alpha_c = |r: &R| {
         matches!(
             r,
@@ -43,7 +43,7 @@ pub(crate) fn printing_board_rules(
                 | R::SpendOnlyColorOnX(_)
         )
     };
-    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r) && !alpha_c(r)).count();
+    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r) && !super::alpha_b::is_board_rule_b(r) && !alpha_c(r)).count();
     if statics > 0 && ty & types::PERMANENT == 0 {
         l.unsupported("CardPrinting.board_rules(not a permanent)");
         return (out, granted);
@@ -118,6 +118,15 @@ pub(crate) fn printing_board_rules(
             | R::DiscardToTopOfLibraryInstead(_)
             | R::CostsMorePerTargetBeyondFirst(_)
             | R::SpendOnlyColorOnX(_) => {}
+            // (`alpha_b::printing_board_rules_b`, ENGINE.md 290.2.)
+            R::PermanentsGet(_)
+            | R::PermanentsHaveActivatedAbility(_)
+            | R::CantBlockMatching(_)
+            | R::CantAttackUnlessDefenderControls(_)
+            | R::CanBlockAdditional(_)
+            | R::LandsOfTypeAreCreatures(_)
+            | R::LandsOfTypeAreType(_)
+            | R::LandOfTypeTappedForManaAddsMana(_) => {}
         }
     }
     (out, granted)

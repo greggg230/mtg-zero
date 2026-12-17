@@ -1421,6 +1421,142 @@ fn hogaak_positions() -> Vec<(&'static str, MtgAz)> {
     out
 }
 
+/// The gate's positions of Limited Edition Alpha's table, lane B's cards (ENGINE.md 290.2): its lords,
+/// anthems and regeneration, the facts of a turn (what dealt damage to what, activations, what fought, what
+/// died), Clockwork Beast's counters, the order of a graveyard. Two boards played at random, a position
+/// every few decisions. (No match format plays the table: the spec is constructed play's, the game Alpha's.)
+fn alpha_b_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::Step;
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let wrap = |g: &engine::Game| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        a
+    };
+    let plus = engine::db::Counter::Named(db.subtype_id("counter:+1/+0").unwrap());
+    let mut out = Vec::new();
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 4] = [
+        (
+            &["Clockwork Beast", "Dragon Whelp", "Sengir Vampire", "Zombie Master", "Scathe Zombies", "Bad Moon", "Mountain", "Mountain", "Swamp", "Swamp"],
+            &["Cockatrice", "Wall of Bone", "Scavenging Ghoul", "Goblin King", "Mons's Goblin Raiders", "Castle", "Swamp", "Mountain", "Forest", "Plains"],
+            &["Wrath of God", "Death Ward", "Lightning Bolt"],
+            &["Righteousness", "Lightning Bolt", "Gray Ogre"],
+        ),
+        (
+            &["Lord of the Pit", "Stone Giant", "Nether Shadow", "Gray Ogre", "Orcish Artillery", "The Hive", "Plains", "Plains", "Plains", "Plains", "Swamp"],
+            &["Hypnotic Specter", "Juggernaut", "Demonic Hordes", "Nether Shadow", "Scavenging Ghoul", "Plague Rats", "Swamp", "Swamp", "Swamp", "Island"],
+            &["Wrath of God", "Nightmare"],
+            &["Force of Nature", "Terror"],
+        ),
+        // (Layer 4's land types, creatures until end of combat, one blocking two.)
+        (
+            &["Living Lands", "Gaea's Liege", "Jade Statue", "Two-Headed Giant of Foriys", "Gauntlet of Might", "Forest", "Taiga", "Mountain", "Plains", "Plains"],
+            &["Kormus Bell", "Two-Headed Giant of Foriys", "Jade Statue", "Grizzly Bears", "Gray Ogre", "Swamp", "Badlands", "Mountain", "Forest", "Bayou"],
+            &["Disenchant", "Lightning Bolt", "Conversion"],
+            &["Shatter", "Lightning Bolt", "Gray Ogre"],
+        ),
+        (
+            &["Gray Ogre", "Grizzly Bears", "Hill Giant", "Conversion", "Kormus Bell", "Swamp", "Badlands", "Mountain", "Plains", "Plains"],
+            &["Two-Headed Giant of Foriys", "Two-Headed Giant of Foriys", "Gaea's Liege", "Living Lands", "Forest", "Taiga", "Mountain", "Mountain", "Swamp"],
+            &["Disenchant", "Gray Ogre"],
+            &["Lightning Bolt", "Shatter"],
+        ),
+    ];
+    fn hand<'a>(names: &[&'a str]) -> Vec<&'a str> {
+        names.iter().copied().filter(|n| CardDb::alpha().supported().any(|s| s == *n)).collect()
+    }
+    for (i, (a, b, ha, hb)) in boards.iter().enumerate() {
+        for (k, (step, active)) in [(Step::Upkeep, 0), (Step::Main1, 0), (Step::Main1, 1)].into_iter().enumerate() {
+            let mut s = Scenario::new(db)
+                .spec(|s| s.auto_single = false)
+                .library(0, &["Plains", "Swamp", "Gray Ogre", "Mountain", "Island", "Swamp"])
+                .library(1, &["Swamp", "Forest", "Hill Giant", "Mountain", "Island", "Swamp"])
+                .battlefield(0, a)
+                .battlefield(1, b)
+                .hand(0, &hand(ha))
+                .hand(1, &hand(hb))
+                .graveyard(0, &["Nether Shadow", "Gray Ogre", "Hill Giant", "Grizzly Bears"])
+                .graveyard(1, &["Gray Ogre", "Nether Shadow", "Hill Giant"]);
+            if i == 0 {
+                s = s.counters(0, "Clockwork Beast", plus, 5);
+            }
+            let mut g = s.at(step, active).start();
+            let mut rng = Rng::new(290 + 10 * i as u64 + k as u64);
+            for n in 0..90 {
+                if g.is_over() {
+                    break;
+                }
+                let d = g.pending_decision().expect("a decision");
+                let two = g.battlefield().iter().any(|&c| g.blocked_by(c).len() == 2);
+                if n % 6 == 0 || two && n % 2 == 0 || matches!(d.kind, engine::DecisionKind::ChooseGraveyardCard) {
+                    out.push(("alpha_b", wrap(&g)));
+                }
+                // (Attacks and blocks more often than a random player's.)
+                let fight = i >= 2 && matches!(d.kind, engine::DecisionKind::DeclareAttackers | engine::DecisionKind::DeclareBlockers);
+                let skip = (fight && d.options.len() > 1 && d.options[0].choice == engine::Choice::Pass && rng.below(4) > 0) as u32;
+                let c = d.options[(skip + rng.below(d.options.len() as u32 - skip)) as usize].choice;
+                g.choose(c);
+            }
+        }
+    }
+    // (Jade Statue, a creature until end of combat, attacking; each decision of that combat.)
+    let mut g = Scenario::new(db)
+        .spec(|s| s.auto_single = false)
+        .library(0, &["Plains"; 4])
+        .library(1, &["Plains"; 4])
+        .battlefield(0, &["Jade Statue", "Gray Ogre", "Mountain", "Mountain"])
+        .battlefield(1, &["Two-Headed Giant of Foriys", "Jade Statue", "Forest", "Forest"])
+        .at(Step::BeginCombat, 0)
+        .start();
+    for _ in 0..60 {
+        if g.turn().step == Step::Main2 {
+            break;
+        }
+        out.push(("alpha_b", wrap(&g)));
+        let d = g.pending_decision().expect("a decision");
+        let mine = |c: &engine::Choice| match c {
+            engine::Choice::Ability(x, _) => g.name(*x) == "Jade Statue" && !g.is_creature(*x),
+            engine::Choice::Card(_) => matches!(d.kind, engine::DecisionKind::DeclareAttackers | engine::DecisionKind::DeclareBlockers),
+            _ => false,
+        };
+        let c = d.options.iter().map(|o| o.choice).find(mine).unwrap_or(d.options[0].choice);
+        g.choose(c);
+    }
+    // (A Wrath of God with a Nether Shadow in each graveyard: each order it asks for.)
+    let mut g = Scenario::new(db)
+        .spec(|s| s.auto_single = false)
+        .library(0, &["Plains"; 4])
+        .library(1, &["Plains"; 4])
+        .battlefield(0, &["Plains", "Plains", "Plains", "Plains", "Gray Ogre", "Grizzly Bears", "Nether Shadow"])
+        .battlefield(1, &["Hill Giant", "Nether Shadow", "Scathe Zombies"])
+        .graveyard(0, &["Nether Shadow", "Hill Giant"])
+        .graveyard(1, &["Gray Ogre", "Nether Shadow"])
+        .hand(0, &["Wrath of God"])
+        .start();
+    let wrath = engine::Choice::Cast(g.card(0, "Wrath of God", engine::Zone::Hand));
+    g.choose(wrath);
+    for _ in 0..40 {
+        if g.is_over() || g.kind() == Some(engine::DecisionKind::Priority) && g.stack().is_empty() {
+            break;
+        }
+        if g.kind() == Some(engine::DecisionKind::ChooseGraveyardCard) {
+            out.push(("alpha_b", wrap(&g)));
+        }
+        let c = if g.has_option(engine::Choice::Pass) { engine::Choice::Pass } else { *g.offered().last().unwrap() };
+        g.choose(c);
+    }
+    assert!(out.len() >= 80, "{} Alpha positions", out.len());
+    let some = |f: &dyn Fn(&engine::Game) -> bool| out.iter().any(|(_, a)| f(&a.g));
+    assert!(some(&|g| g.battlefield().iter().any(|&c| g.blocked_by(c).len() == 2)), "a creature blocks two");
+    assert!(some(&|g| g.effects().iter().any(|e| matches!(e.m, engine::db::Mod::LandType(_)))), "a land's type is set");
+    assert!(some(&|g| g.effects().iter().any(|e| e.until == engine::layers::Until::EndOfCombat)), "a creature until end of combat");
+    assert!(out.iter().any(|(_, a)| a.g.kind() == Some(engine::DecisionKind::ChooseGraveyardCard)), "an order of a graveyard is asked");
+    out
+}
+
 /// The gate's positions of lane C's cards of Limited Edition Alpha (ENGINE.md 290.3): random play from boards of them -
 /// the untap step's limits and its choice, a Library of Leng's question, a pile of another player's library, Channel's
 /// effect, spells with X and any number of targets, taxed abilities, the payments Mana Flare and Sunglasses of Urza
@@ -2331,6 +2467,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
     pos.extend(alpha_a_positions());
+    pos.extend(alpha_b_positions());
     pos.extend(alpha_c_positions());
     let ps = perturbations();
     let lim = limits();
@@ -2597,6 +2734,7 @@ fn public_states_encode_apart() {
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
     pos.extend(alpha_a_positions());
+    pos.extend(alpha_b_positions());
     pos.extend(alpha_c_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
@@ -2827,6 +2965,7 @@ fn encoding_gap_census() {
                             engine::layers::Until::EndOfTurn => "EndOfTurn",
                             engine::layers::Until::Forever => "Forever",
                             engine::layers::Until::YourNextTurn => "YourNextTurn",
+                            engine::layers::Until::EndOfCombat => "EndOfCombat",
                             engine::layers::Until::WhileOnBattlefield(_) => "WhileOnBattlefield",
                             engine::layers::Until::WhileSource => "WhileSource",
                         };
@@ -3738,13 +3877,13 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_c_positions()) {
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()) {
         for (k, p) in fixed.iter().enumerate() {
             // (Mana restricted by hand in the middle of a payment can make the payment impossible - its options are
             // those that still complete it, ENGINE.md 100.4.9 -: no state of a game, so not asked again. ENGINE.md
             // 290.3's positions are the first at such a step.)
             let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool));
-            if spec == "alpha_c" && paying && p.name.starts_with("mana in a pool is restricted") {
+            if spec.starts_with("alpha_") && paying && p.name.starts_with("mana in a pool is restricted") {
                 continue;
             }
             let mut b = a.clone();

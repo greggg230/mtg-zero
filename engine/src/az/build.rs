@@ -639,7 +639,7 @@ impl Describer<'_> {
             command, stack, turn, agenda: _, pending: _, answer, waiting, extra_turns, combat_dmg, next_ts: _, next_stack_id: _, outcome: _,
             clouds, tokens: _, first_token: _, batching: _, ev_seq: _, batch_fired: _, ts_group: _, entering_cast: _, entering_evoked: _,
             observer: _, keys, forced: _, forced_at: _, decisions: _, no_auto: _, effects, any_loss: _, counters: _, n_static: _,
-            n_self_types: _, leaving: _, links, delayed, resolved, permissions, combat_damage_now: _, quiet_leave: _, monarch,
+            n_self_types: _, leaving: _, links, delayed, facts, resolved, permissions, combat_damage_now: _, quiet_leave: _, monarch,
             lki_counters: _, entering_escaped: _, entering_x: _, entering_sunburst: _, entering_exiled: _, entering_mods: _,
             entering_counters: _, entering_tapped: _, discard_entered: _, repl_decided: _, route_choice: _, cast_lock, pool_wild: _, entering_dash: _,
             entering_warp: _, miracle_cast, entering_face: _, day, done_once, discarded, temp_triggers, gy_exile, copies,
@@ -649,7 +649,7 @@ impl Describer<'_> {
             // (v6 engines: transient or derived - public_state.rs - or EoE-only, checked below)
             page, releasing, gy_arrivals, oracle: _, oracle_dead: _, leaving_to: _, leaving_choice: _, leaving_card: _, resolving_adventure: _,
             held, void_turn, next_turn_controller, turn_controller, lki_attached: _, lki_toughness: _, lki_power: _, loyalty: _,
-            pool_restr, lands_entered: _, moon_game: _, aa_seen: _, entries, loop_taken: _, w3, w6: _, ac,
+            pool_restr, lands_entered: _, moon_game: _, aa_seen: _, entries, loop_taken: _, w3, w6: _, ab: _, ac,
             // (layout v7 engines, ENGINE.md 95.11: the hidden decklists' sightings and a search's finds - kept only
             // where whole-deck clouds are -, the last known identities of gone objects - described with each stale
             // reference, `obj` -, a loop action's activation in progress)
@@ -804,6 +804,22 @@ impl Describer<'_> {
                 dl.push(Value::Object(m));
             }
             out.insert("delayed".into(), Value::Array(dl));
+        }
+        if !facts.is_empty() {
+            let mut v = Vec::new();
+            for f in facts {
+                let mut m = Map::new();
+                m.insert("kind".into(), json!(f.kind.name()));
+                for (key, r) in [("on", f.a), ("other", f.b)] {
+                    if let Some(r) = r {
+                        m.insert(key.into(), self.obj(r)?);
+                    }
+                }
+                m.insert("ability".into(), json!(f.slot));
+                m.insert("count".into(), json!(f.n));
+                v.push(Value::Object(m));
+            }
+            out.insert("facts".into(), Value::Array(v));
         }
         if !temp_triggers.is_empty() {
             let mut tt = Vec::new();
@@ -1230,6 +1246,7 @@ impl Describer<'_> {
             Until::EndOfTurn => json!("end_of_turn"),
             Until::Forever => json!("forever"),
             Until::YourNextTurn => json!("your_next_turn"),
+            Until::EndOfCombat => json!("end_of_combat"),
             Until::WhileOnBattlefield(r) => json!({"while_on_battlefield": self.obj(r)?}),
             Until::WhileSource => return unsupported("an unlowered duration"),
         };
@@ -1632,9 +1649,9 @@ impl Builder<'_> {
 
     fn effect(&mut self, v: &Value) -> Result<(Effect, Option<u64>), String> {
         let o = obj(v, "an effect")?;
-        const MODS: [&str; 15] = [
+        const MODS: [&str; 16] = [
             "pt", "set_pt", "keywords", "types", "become_types", "colors", "cant_block", "cant_be_blocked", "must_attack", "exile_if_dies",
-            "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "on",
+            "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "land_type", "on",
         ];
         let mut allowed: Vec<&str> = MODS.to_vec();
         allowed.extend(["until", "controller", "ts"]);
@@ -1645,6 +1662,7 @@ impl Builder<'_> {
             Some(Value::String(s)) if s == "end_of_turn" => Until::EndOfTurn,
             Some(Value::String(s)) if s == "forever" => Until::Forever,
             Some(Value::String(s)) if s == "your_next_turn" => Until::YourNextTurn,
+            Some(Value::String(s)) if s == "end_of_combat" => Until::EndOfCombat,
             Some(Value::Object(u)) if u.contains_key("while_on_battlefield") => Until::WhileOnBattlefield(self.obj(&u["while_on_battlefield"])?),
             Some(x) => return Err(format!("build: unknown effect duration {x}")),
         };
@@ -1653,9 +1671,9 @@ impl Builder<'_> {
             let a = o[k].as_array().filter(|a| a.len() == 2).ok_or_else(|| format!("build: effect.{k} must be [power, toughness]"))?;
             Ok((a[0].as_i64().ok_or("build: P/T are integers")?, a[1].as_i64().ok_or("build: P/T are integers")?))
         };
-        let present: Vec<&str> = MODS[..14].iter().copied().filter(|k| o.contains_key(*k)).collect();
+        let present: Vec<&str> = MODS[..15].iter().copied().filter(|k| o.contains_key(*k)).collect();
         if present.len() != 1 {
-            return Err(format!("build: an effect needs exactly one modification ({}), not {present:?}", MODS[..14].join(", ")));
+            return Err(format!("build: an effect needs exactly one modification ({}), not {present:?}", MODS[..15].join(", ")));
         }
         let db = self.db;
         let m = match present[0] {
@@ -1694,6 +1712,11 @@ impl Builder<'_> {
             "must_attack_player" => Mod::MustAttackPlayer,
             "goad" => Mod::Goad,
             "lose_all_abilities" => Mod::LoseAllAbilities,
+            "land_type" => {
+                let n = o["land_type"].as_str().ok_or("build: effect.land_type is a basic land type")?;
+                let known = crate::layer4::BASIC_LAND_TYPES.iter().any(|x| x.0 == n);
+                Mod::LandType(db.subtype_id(n).filter(|_| known).ok_or_else(|| format!("build: {n} is no basic land type"))?)
+            }
             _ => unreachable!(),
         };
         let ts = o.get("ts").map(|x| x.as_u64().ok_or("build: effect.ts must be a non-negative integer")).transpose()?;
@@ -1791,7 +1814,7 @@ impl MtgAz {
             d,
             &[
                 "format", "viewer", "deal_seed", "turn", "active", "step", "priority", "passes", "starting", "chooser", "cleanup_again", "decision", "players",
-                "battlefield", "exile", "stack", "emblems", "effects", "delayed", "temp_triggers", "marks", "discarded", "resolved", "done_once",
+                "battlefield", "exile", "stack", "emblems", "effects", "delayed", "facts", "temp_triggers", "marks", "discarded", "resolved", "done_once",
                 "activations", "clouds", "then", "void", "had_attackers",
             ],
             "build",
@@ -2242,6 +2265,14 @@ impl Builder<'_> {
             let source = self.obj(eo.get("source").ok_or("build: delayed.source is required")?)?;
             let ev = self.ev(eo.get("ev"))?;
             self.g.delayed.push(Delayed { when, controller: need_player(eo, "controller", "a delayed trigger")?, source, source_def, slot, ev, turn: uint(eo, "turn", number as u64)? as u32 });
+        }
+        for e in arr(d, "facts")? {
+            let eo = obj(e, "a fact")?;
+            keys(eo, &["kind", "on", "other", "ability", "count"], "a fact")?;
+            let name = eo.get("kind").and_then(|x| x.as_str()).ok_or("build: facts.kind is required")?;
+            let kind = crate::alpha_b::FactKind::ALL.into_iter().find(|k| k.name() == name).ok_or_else(|| format!("build: unknown fact {name:?}"))?;
+            let (a, b) = (self.opt_obj(eo, "on")?, self.opt_obj(eo, "other")?);
+            self.g.facts.push(crate::alpha_b::Fact { kind, a, b, slot: uint(eo, "ability", 0)? as u8, n: uint(eo, "count", 1)? as u32 });
         }
         for e in arr(d, "temp_triggers")? {
             let eo = obj(e, "a temporary trigger")?;

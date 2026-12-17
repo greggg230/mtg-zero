@@ -792,6 +792,7 @@ impl Game {
                 crate::layers::Until::EndOfTurn => 0,
                 crate::layers::Until::Forever => 1,
                 crate::layers::Until::YourNextTurn => 2,
+                crate::layers::Until::EndOfCombat => 5,
                 crate::layers::Until::WhileOnBattlefield(r) => 3000 + live_place(r),
                 crate::layers::Until::WhileSource => unreachable!("a lowered duration"),
             };
@@ -935,6 +936,18 @@ impl Game {
             }
         }
         v.push(u64::MAX);
+        // Facts of this turn or combat (ENGINE.md 290.2), in no order that
+        // means anything but an additional block's (its attackers').
+        if !self.facts.is_empty() {
+            let mut fs: Vec<[u64; 5]> = self
+                .facts
+                .iter()
+                .map(|x| [x.kind as u64, x.a.map_or(u64::MAX, live_place), x.b.map_or(u64::MAX, live_place), x.slot as u64, x.n as u64])
+                .collect();
+            fs.sort_by_key(|x| if x[0] == crate::alpha_b::FactKind::AlsoBlocks as u64 { [x[0], x[1], 0, 0, 0] } else { *x });
+            v.extend(fs.into_iter().flatten());
+            v.push(u64::MAX - 29);
+        }
         // Who chose who takes the first turn (CR 103.1); sideboards (ENGINE.md
         // 35): the viewer's own, the other's size; revealed companions
         // (public) and whether their special action was taken.
@@ -1071,6 +1084,7 @@ impl Game {
         self.any_loss.hash(&mut h);
         self.links.hash(&mut h);
         self.delayed.hash(&mut h);
+        self.facts.hash(&mut h);
         self.resolved.hash(&mut h);
         self.permissions.hash(&mut h);
         self.monarch.hash(&mut h);
@@ -1231,6 +1245,15 @@ impl Game {
     pub fn marks_of(&self, c: CardIdx) -> Vec<crate::game::Mark> {
         let r = self.obj_ref(c);
         self.marks.iter().filter(|x| x.0 == r).map(|x| x.1).collect()
+    }
+
+    /// The creature a pending block decision is about (CR 509.1a: one creature at a time).
+    #[doc(hidden)]
+    pub fn asked_blocker(&self) -> Option<CardIdx> {
+        match self.agenda.last() {
+            Some(crate::flow::Task::DeclareBlockers { i }) => self.potential_blockers().get(*i as usize).copied(),
+            _ => None,
+        }
     }
 
     /// The extra turns to come, in order (CR 500.7).

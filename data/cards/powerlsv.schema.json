@@ -21,6 +21,15 @@
   "BeginGameOnBattlefield": [
    "BeginGameOnBattlefield"
   ],
+  "CanBlockAdditional": [
+   "CanBlockAdditional"
+  ],
+  "CantAttackUnlessDefenderControls": [
+   "CantAttackUnlessDefenderControls"
+  ],
+  "CantBlockMatching": [
+   "CantBlockMatching"
+  ],
   "CardFilter": [
    "CardFilter",
    "RotoCardFilter"
@@ -61,7 +70,9 @@
    "ControlsAnotherCreatureWithPowerAtMost",
    "ControlsAtMost",
    "DeliriumActive",
+   "DuringCombat",
    "DuringYourTurn",
+   "DuringYourUpkeep",
    "FirstSpellYouCastThisGame",
    "FormulaCoversLibrary",
    "HandSizeAtMost",
@@ -266,6 +277,7 @@
    "DestroyTargetNoncreaturePermanent",
    "DestroyTargetNonlandPermanent",
    "DestroyTargetNonlandPermanentWithLanderForController",
+   "DestroyThatCreatureAtEndOfCombat",
    "DestroyThatPermanentThenItsControllerMayAttachSource",
    "DestroyUpToOneTargetNonlandPermanent",
    "DestroyXTargetsThenDamagePerDestroyed",
@@ -468,6 +480,7 @@
    "PowerPumpThenDestroyIfAttacked",
    "PreventAllCombatDamageThisTurn",
    "PreventCombatDamageToAndByTarget",
+   "Pump",
    "PumpAllCreaturesUEOT",
    "PumpCreaturesOpponentsControlUntilEOT",
    "PumpCreaturesYouControlUntilEOT",
@@ -493,6 +506,7 @@
    "PutCreatureFromHandSacrificeUnlessPay",
    "PutEachCreatureCardExiledWithSourceOntoBattlefieldUnderYourControl",
    "PutLoyaltyCounterOnSelf",
+   "PutNamedCounterPerCreatureDiedThisTurn",
    "PutNamedCountersOnSelf",
    "PutPlusOneCounterOnCreatureYouControl",
    "PutPlusOneCounterOnEachCreatureYouControl",
@@ -512,6 +526,7 @@
    "PutTargetIntoOwnersLibraryNthFromTop",
    "PutTargetPermanentIntoOwnersLibrary",
    "PutThatManyCountersOnSource",
+   "PutUpToXCountersWithCap",
    "ReanimateAndAttachSource",
    "ReanimateExiledWithSourceFinalityHasteSacrifice",
    "ReanimateOneExiledWithSourceWithCounters",
@@ -564,10 +579,12 @@
    "RollDieTable",
    "RovingActuatorETBEffect",
    "SacrificeAPermanent",
+   "SacrificeAnotherCreatureOrElse",
    "SacrificeArtifactTutorArtifactPayDifference",
    "SacrificeCreatureThenDamageEqualToItsPower",
    "SacrificeNLandsYouControl",
    "SacrificeSelf",
+   "SacrificeSelfAtNextEndStepIfActivatedAtLeast",
    "SacrificeSelfIfEvoked",
    "SacrificeSelfIfNoNamedCounters",
    "SacrificeSelfPreservingExileLink",
@@ -600,6 +617,7 @@
    "ShuffleZonesIntoLibrary",
    "SingularityRuptureEffect",
    "SourceBecomesCopyOfTargetGraveyardCardUEOT",
+   "SourceBecomesCreatureUntilEndOfCombat",
    "SourceBecomesIfSubtype",
    "SourceBecomesPrepared",
    "SourceCantBeBlockedThisTurn",
@@ -625,6 +643,7 @@
    "TapAnotherTargetCreature",
    "TapEnchantedPermanent",
    "TapSelf",
+   "TapSelfAndSacrificeLandOfOpponentsChoice",
    "TapTargetArtifactOrCreature",
    "TapTargetOpponentPermanentAndStunIt",
    "TapTargetPlayersLandsAndEmptyManaPool",
@@ -635,6 +654,8 @@
    "TargetBecomesCreatureIndefinitely",
    "TargetConnives",
    "TargetCreatureCantBlockThisTurn",
+   "TargetGainsKeywordThenDestroyAtNextEndStep",
+   "TargetLandBecomesBasicTypeWhileSourceRemains",
    "TargetOpponentCreatesToken",
    "TargetOpponentDiscardsCasterChoice",
    "TargetOpponentExilesThreeMayCastOneFree",
@@ -756,6 +777,15 @@
   "Keyword": [
    "Keyword"
   ],
+  "LandOfTypeTappedForManaAddsMana": [
+   "LandOfTypeTappedForManaAddsMana"
+  ],
+  "LandsOfTypeAreCreatures": [
+   "LandsOfTypeAreCreatures"
+  ],
+  "LandsOfTypeAreType": [
+   "LandsOfTypeAreType"
+  ],
   "LayerPayload": [
    "CanAttackAsThoughNoDefender",
    "CantBeBlocked",
@@ -778,6 +808,7 @@
    "HasDrawnNCardsThisTurn",
    "HasKeyword",
    "HasManaValueAtMostColorsSpent",
+   "HasName",
    "HasPowerAtLeast",
    "HasPowerAtMost",
    "HasPowerToughness",
@@ -807,6 +838,7 @@
    "OffspringCostPaid",
    "SpellTargetsMatching",
    "SquadCostPaid",
+   "ToughnessLessThanSourcePower",
    "WasEvoked",
    "cube_walkers.HasManaValueAtLeast",
    "cube_walkers.HasManaValueAtMost",
@@ -826,8 +858,16 @@
    "DomainPT",
    "LandsYouControlPT",
    "LevelerPT",
+   "PermanentCountByAttackingPT",
+   "PermanentCountPT",
    "PowerEqualsCount",
    "PowerPlusGreatestManaValueOfOtherArtifactsPT"
+  ],
+  "PermanentsGet": [
+   "PermanentsGet"
+  ],
+  "PermanentsHaveActivatedAbility": [
+   "PermanentsHaveActivatedAbility"
   ],
   "PlayersSkipUntapSteps": [
    "PlayersSkipUntapSteps"
@@ -900,6 +940,7 @@
    "Controlled",
    "ControlsAtMostNamed",
    "CountersPutBy",
+   "DealtDamageBySourceThisTurn",
    "EnteredNotFromZones",
    "EnteredViaCast",
    "EnteringWithXAtLeast",
@@ -919,6 +960,9 @@
    "Or",
    "PutIntoGraveyardFromAnywhere",
    "Source",
+   "SourceFoughtThisCombat",
+   "SourceHasCardsAboveInGraveyard",
+   "SourceInCombatWith",
    "SpellMVHasSourceParity",
    "StateBound",
    "Subject",
@@ -929,6 +973,9 @@
   ],
   "UntapLimit": [
    "UntapLimit"
+  ],
+  "YouControlNone": [
+   "YouControlNone"
   ]
  },
  "classes": {
@@ -2955,12 +3002,90 @@
    "module": "mtg_bot.effects.modifiers",
    "qualname": "CanAttackAsThoughNoDefender"
   },
+  "CanBlockAdditional": {
+   "category": "CanBlockAdditional",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "count",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "CanBlockAdditional"
+  },
+  "CantAttackUnlessDefenderControls": {
+   "category": "CantAttackUnlessDefenderControls",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "CantAttackUnlessDefenderControls"
+  },
   "CantBeBlocked": {
    "category": "LayerPayload",
    "fields": [],
    "kind": "dataclass",
    "module": "mtg_bot.effects.modifiers",
    "qualname": "CantBeBlocked"
+  },
+  "CantBlockMatching": {
+   "category": "CantBlockMatching",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "attacker_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "CantBlockMatching"
   },
   "CardFilter": {
    "category": "CardFilter",
@@ -6054,6 +6179,9 @@
       "of": {
        "categories": [
         "ActivatedAbilitiesCostMore",
+        "CanBlockAdditional",
+        "CantAttackUnlessDefenderControls",
+        "CantBlockMatching",
         "CastOnlyBeforeStep",
         "ChooseOpponentAsEnters",
         "CostsMorePerTargetBeyondFirst",
@@ -6062,7 +6190,12 @@
         "EnchantedPermanentRule",
         "EnteringDoesntCauseTriggers",
         "GrantsTriggerToCreatures",
+        "LandOfTypeTappedForManaAddsMana",
+        "LandsOfTypeAreCreatures",
+        "LandsOfTypeAreType",
         "MultiManaLandsProduceColorless",
+        "PermanentsGet",
+        "PermanentsHaveActivatedAbility",
         "PlayersSkipUntapSteps",
         "SpellTaxPerOtherSpellThisTurn",
         "SpendManaAsThoughAnotherColor",
@@ -9664,6 +9797,13 @@
    "module": "mtg_bot.effects.generic.spell_damage",
    "qualname": "DealXDamage"
   },
+  "DealtDamageBySourceThisTurn": {
+   "category": "TriggerPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "DealtDamageBySourceThisTurn"
+  },
   "DefendingPlayerLosesHalfLifeRoundedUp": {
    "category": "Effect",
    "fields": [],
@@ -10070,6 +10210,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.destroy",
    "qualname": "DestroyTargetNonlandPermanentWithLanderForController"
+  },
+  "DestroyThatCreatureAtEndOfCombat": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "DestroyThatCreatureAtEndOfCombat"
   },
   "DestroyThatPermanentThenItsControllerMayAttachSource": {
    "category": "Effect",
@@ -10597,12 +10744,26 @@
    "module": "mtg_bot.effects.generic.roto_zones",
    "qualname": "Dredge"
   },
+  "DuringCombat": {
+   "category": "Condition",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "DuringCombat"
+  },
   "DuringYourTurn": {
    "category": "Condition",
    "fields": [],
    "kind": "dataclass",
    "module": "mtg_bot.effects.conditions",
    "qualname": "DuringYourTurn"
+  },
+  "DuringYourUpkeep": {
+   "category": "Condition",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "DuringYourUpkeep"
   },
   "DyadrineAttackEffect": {
    "category": "Effect",
@@ -13206,6 +13367,23 @@
    "module": "mtg_bot.effects.value_predicates",
    "qualname": "HasManaValueAtMostColorsSpent"
   },
+  "HasName": {
+   "category": "ObjectPredicate",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "name",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "HasName"
+  },
   "HasNoCountersOfKind": {
    "category": "HasNoCountersOfKind",
    "fields": [
@@ -13896,6 +14074,106 @@
    "kind": "dataclass",
    "module": "mtg_bot.keyword_vocab",
    "qualname": "Keyword"
+  },
+  "LandOfTypeTappedForManaAddsMana": {
+   "category": "LandOfTypeTappedForManaAddsMana",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "land_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "name": "mana",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "LandOfTypeTappedForManaAddsMana"
+  },
+  "LandsOfTypeAreCreatures": {
+   "category": "LandsOfTypeAreCreatures",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "land_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "name": "power",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "name": "toughness",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str | None",
+     "default": null,
+     "name": "color",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "opt"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "LandsOfTypeAreCreatures"
+  },
+  "LandsOfTypeAreType": {
+   "category": "LandsOfTypeAreType",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "land_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "name": "becomes",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "LandsOfTypeAreType"
   },
   "LandsPlayedThisTurnAtLeast": {
    "category": "StatePredicate",
@@ -16045,12 +16323,187 @@
    "module": "mtg_bot.effects.durations",
    "qualname": "Permanent"
   },
+  "PermanentCountByAttackingPT": {
+   "category": "PTFormula",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "PermanentCountByAttackingPT"
+  },
+  "PermanentCountPT": {
+   "category": "PTFormula",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "bool",
+     "default": true,
+     "name": "you_control",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "PermanentCountPT"
+  },
   "PermanentLeftYourControlThisTurn": {
    "category": "Condition",
    "fields": [],
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cast_conditionals",
    "qualname": "PermanentLeftYourControlThisTurn"
+  },
+  "PermanentsGet": {
+   "category": "PermanentsGet",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "other",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "power_bonus",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "toughness_bonus",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "frozenset[KeywordSpelling]",
+     "default": [],
+     "name": "keywords",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "keyword"
+      },
+      "t": "set"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "PermanentsGet"
+  },
+  "PermanentsHaveActivatedAbility": {
+   "category": "PermanentsHaveActivatedAbility",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "object",
+     "name": "ability",
+     "required": true,
+     "type": {
+      "categories": [
+       "ActivatedAbility"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "other",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "PermanentsHaveActivatedAbility"
   },
   "PhaseOutEquippedCreature": {
    "category": "Effect",
@@ -16241,6 +16694,63 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.roto_damage",
    "qualname": "PreventCombatDamageToAndByTarget"
+  },
+  "Pump": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "power_bonus",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "toughness_bonus",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "frozenset[KeywordSpelling]",
+     "default": [],
+     "name": "granted_keywords",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "keyword"
+      },
+      "t": "set"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.pump",
+   "qualname": "Pump"
   },
   "PumpAllCreaturesUEOT": {
    "category": "Effect",
@@ -17236,6 +17746,23 @@
    "module": "mtg_bot.effects.generic.counters",
    "qualname": "PutLoyaltyCounterOnSelf"
   },
+  "PutNamedCounterPerCreatureDiedThisTurn": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "kind",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "PutNamedCounterPerCreatureDiedThisTurn"
+  },
   "PutNamedCountersOnSelf": {
    "category": "Effect",
    "fields": [
@@ -17735,6 +18262,32 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.alpha_auras",
    "qualname": "PutThatManyCountersOnSource"
+  },
+  "PutUpToXCountersWithCap": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "kind",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "name": "cap",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "PutUpToXCountersWithCap"
   },
   "ReanimateAndAttachSource": {
    "category": "Effect",
@@ -20482,6 +21035,26 @@
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "SacrificeAPermanent"
   },
+  "SacrificeAnotherCreatureOrElse": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Effect",
+     "name": "otherwise",
+     "required": true,
+     "type": {
+      "categories": [
+       "Effect"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "SacrificeAnotherCreatureOrElse"
+  },
   "SacrificeArtifactTutorArtifactPayDifference": {
    "category": "Effect",
    "fields": [],
@@ -20581,6 +21154,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.exile",
    "qualname": "SacrificeSelf"
+  },
+  "SacrificeSelfAtNextEndStepIfActivatedAtLeast": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "times",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "SacrificeSelfAtNextEndStepIfActivatedAtLeast"
   },
   "SacrificeSelfIfEvoked": {
    "category": "Effect",
@@ -21258,6 +21848,41 @@
    "module": "mtg_bot.effects.generic.misc",
    "qualname": "SourceBecomesCopyOfTargetGraveyardCardUEOT"
   },
+  "SourceBecomesCreatureUntilEndOfCombat": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "power",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "name": "toughness",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "name": "creature_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "SourceBecomesCreatureUntilEndOfCombat"
+  },
   "SourceBecomesIfSubtype": {
    "category": "Effect",
    "fields": [
@@ -21491,6 +22116,13 @@
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "SourceFightsTarget"
   },
+  "SourceFoughtThisCombat": {
+   "category": "TriggerPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "SourceFoughtThisCombat"
+  },
   "SourceGainsStaticAbility": {
    "category": "Effect",
    "fields": [
@@ -21511,6 +22143,33 @@
    "module": "mtg_bot.effects.generic.alpha_auras",
    "qualname": "SourceGainsStaticAbility"
   },
+  "SourceHasCardsAboveInGraveyard": {
+   "category": "TriggerPredicate",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "count",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "Creature",
+     "name": "card_type",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "SourceHasCardsAboveInGraveyard"
+  },
   "SourceHasCounter": {
    "category": "Condition",
    "fields": [
@@ -21527,6 +22186,26 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.conditions",
    "qualname": "SourceHasCounter"
+  },
+  "SourceInCombatWith": {
+   "category": "TriggerPredicate",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "other_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "SourceInCombatWith"
   },
   "SpellCastFromGraveyard": {
    "category": "Condition",
@@ -21791,7 +22470,8 @@
      "required": true,
      "type": {
       "categories": [
-       "HasNoCountersOfKind"
+       "HasNoCountersOfKind",
+       "YouControlNone"
       ],
       "t": "ref"
      },
@@ -22305,6 +22985,13 @@
    "module": "mtg_bot.effects.generic.cube_creatures_ub",
    "qualname": "TapSelf"
   },
+  "TapSelfAndSacrificeLandOfOpponentsChoice": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "TapSelfAndSacrificeLandOfOpponentsChoice"
+  },
   "TapTargetArtifactOrCreature": {
    "category": "Effect",
    "fields": [
@@ -22678,6 +23365,72 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "TargetCreatureCantBlockThisTurn"
+  },
+  "TargetGainsKeywordThenDestroyAtNextEndStep": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "KeywordSpelling",
+     "name": "keyword",
+     "required": true,
+     "type": {
+      "t": "keyword"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "TargetGainsKeywordThenDestroyAtNextEndStep"
+  },
+  "TargetLandBecomesBasicTypeWhileSourceRemains": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "land_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "TargetLandBecomesBasicTypeWhileSourceRemains"
   },
   "TargetMatches": {
    "category": "Condition",
@@ -23528,6 +24281,13 @@
    "module": "mtg_bot.effects.generic.pump",
    "qualname": "ThreatenTargetCreatureUEOT"
   },
+  "ToughnessLessThanSourcePower": {
+   "category": "ObjectPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "ToughnessLessThanSourcePower"
+  },
   "TransformSource": {
    "category": "Effect",
    "fields": [],
@@ -24000,6 +24760,36 @@
    "module": "mtg_bot.effects.generic.layout_face_effects",
    "qualname": "YouControlAtLeast"
   },
+  "YouControlNone": {
+   "category": "YouControlNone",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_creatures",
+   "qualname": "YouControlNone"
+  },
   "YourLibraryHasNoCards": {
    "category": "Condition",
    "fields": [],
@@ -24409,6 +25199,10 @@
     {
      "name": "BEGINNING_OF_DRAW_STEP",
      "value": "beginning_of_draw_step"
+    },
+    {
+     "name": "END_OF_COMBAT",
+     "value": "end_of_combat"
     },
     {
      "name": "ATTACKERS_UNBLOCKED",

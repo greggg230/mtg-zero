@@ -270,6 +270,9 @@ fn mod_change(m: &Mod) -> u8 {
         | Mod::PowerPlusGreatestMv { .. } => PT,
         Mod::ArtifactCreatureManaValuePt => TYPES | PT,
         Mod::Types { .. } | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } => TYPES,
+        // (Its abilities go with its type, and other static abilities may
+        // apply to it: CR 305.7, 613.8.)
+        Mod::LandType(_) => ALL,
         Mod::Colors(_) => COLORS,
         Mod::Keywords(_) | Mod::Protection(_) | Mod::GainSacMana(_) | Mod::GainLatent(_) => ABILITIES,
         // (Where it goes if it would die or leave, CR 614.1a.)
@@ -299,7 +302,7 @@ fn filter_reads(f: &Filter) -> Reads {
         Filter::Type(_) | Filter::Subtype(_) | Filter::Supertype(_) => k(kind::TYPES),
         Filter::Color(_) | Filter::Colorless => k(kind::COLORS),
         Filter::HasKeyword(_) | Filter::HasActivatedAbility | Filter::HasWarp => k(kind::ABILITIES),
-        Filter::TotalPtAtMost(_) | Filter::PowerAtLeast(_) | Filter::PowerAtMost(_) | Filter::ToughnessAtMost(_) | Filter::PtIs(..) => k(kind::PT),
+        Filter::TotalPtAtMost(_) | Filter::PowerAtLeast(_) | Filter::PowerAtMost(_) | Filter::ToughnessAtMost(_) | Filter::PtIs(..) | Filter::ToughnessLessThanSourcePower => k(kind::PT),
         Filter::Tapped => Reads { tapped: true, ..Reads::default() },
         Filter::HasCounter(_) | Filter::NoCounters(_) | Filter::MvIsSourceCounters(_) => Reads { counters: true, ..Reads::default() },
         Filter::MvAtMostLandsYouControl | Filter::OathTarget => Reads { counts: true, ..Reads::default() },
@@ -706,7 +709,8 @@ impl Game {
         let cda_hit = |c: CardIdx| {
             self.def_of(c).pt_cda.as_ref().is_some_and(|cda| match cda {
                 PtCda::GraveyardTypes { .. } | PtCda::OwnedInExile { .. } => w.zones || !w.leave.is_empty(),
-                PtCda::PowerCount(_) | PtCda::Domain | PtCda::LandsYouControl => !w.leave.is_empty(),
+                PtCda::PowerCount(f) | PtCda::Count(f) | PtCda::CountByAttacking(f) => !w.leave.is_empty() || reads_w(f),
+                PtCda::Domain | PtCda::LandsYouControl => !w.leave.is_empty(),
                 PtCda::Leveler { .. } => w.counters.contains(&c),
             })
         };
@@ -781,7 +785,12 @@ impl Game {
             // ("Enchanted land is a Swamp" sets a land's type too, ENGINE.md 290.1.)
             let moon = if public { on_bf(&|d| d.nonbasic_lands_are_mountains || d.aa.land_type.is_some()) } else { self.moon_game };
             let w3 = if public { self.battlefield.iter().fold(0, |a, &c| a | self.def_of(c).w3.seen) } else { self.w3.seen };
-            if moon {
+            // (Its types, abilities, colours and power and toughness: a
+            // static ability that makes lands creatures, `layer4.rs`.)
+            if w.leave.iter().any(|&c| self.def_of(c).ab.type_statics) {
+                out.0 |= kind::ALL;
+            }
+            if moon && !self.db.ab.layer4 {
                 out.0 |= kind::TYPES | kind::ABILITIES;
             }
             if w3 & crate::eoe_w3::SEEN_W3_SUBTYPE != 0 {
@@ -823,7 +832,8 @@ impl Game {
             | Cond::OpponentHasMoreCards
             | Cond::GraveyardAtLeast(_)
             | Cond::Delirium(_)
-            | Cond::LinkedTypesAtLeast(_) => w.zones || leave,
+            | Cond::LinkedTypesAtLeast(_)
+            | Cond::CardsAboveSourceInGraveyard { .. } => w.zones || leave,
             Cond::SourceCountersIn(..) => w.counters.contains(&s),
             Cond::LifeAtMostHalfStart => w.life,
             Cond::All(v) => v.iter().any(|x| self.cond_reads(x, s, w)),
@@ -843,6 +853,9 @@ impl Game {
             | Cond::CompletedDungeon
             | Cond::CityBlessing
             | Cond::LandsPlayedAtLeast(_)
+            | Cond::DuringCombat
+            | Cond::YourUpkeep
+            | Cond::SourceFoughtThisCombat
             | Cond::AttackedWithSubtype(_) => false,
         }
     }

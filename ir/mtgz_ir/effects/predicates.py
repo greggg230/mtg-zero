@@ -146,6 +146,9 @@ class Event(str, Enum):
     # after the draw turn-based action (CR 504.1-504.2). Subject is the
     # active Player, like the other turn-structure events.
     BEGINNING_OF_DRAW_STEP = "beginning_of_draw_step"
+    # "At end of combat" (CR 511.2): the end of combat step begins; the
+    # subject is the active Player (Clockwork Beast).
+    END_OF_COMBAT = "end_of_combat"
     # Blockers have been declared and at least one attacking creature is
     # unblocked. Subjects: the attacking Player (``"player"``) and the
     # defending Player (``"defender"``). Fired once per blocker
@@ -379,6 +382,7 @@ EVENT_SUBJECTS: dict[Event, tuple[str, ...]] = {
     Event.COUNTERS_ADDED: ("obj",),
     Event.BEGINNING_OF_UPKEEP: ("player",),
     Event.BEGINNING_OF_COMBAT: ("player",),
+    Event.END_OF_COMBAT: ("player",),
     Event.BEGINNING_OF_END_STEP: ("player",),
     Event.BEGINNING_OF_POSTCOMBAT_MAIN: ("player",),
     Event.BEGINNING_OF_PRECOMBAT_MAIN: ("player",),

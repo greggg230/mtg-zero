@@ -288,7 +288,7 @@ fn mods_aim(mods: &[Mod]) -> Option<Aim> {
             // Neither way by itself: a creature type, a colour, a new
             // base power and toughness (with other mods: Oko's Elk loses
             // its abilities), switched power and toughness.
-            Mod::Types { .. } | Mod::Colors(_) | Mod::SetPt(..) | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } | Mod::SwitchPt => false,
+            Mod::Types { .. } | Mod::Colors(_) | Mod::SetPt(..) | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } | Mod::LandType(_) | Mod::SwitchPt => false,
         };
         if harm {
             return Some(Aim::Harm);
@@ -842,7 +842,7 @@ fn classify(g: &Game, ad: &ActivatedDef, slot: AbilitySlot, eoe: bool) -> Kind {
                         _ => false,
                     });
                     match on {
-                        On::Source if creature && *until == crate::layers::Until::EndOfTurn => f.animate = true,
+                        On::Source if creature && matches!(until, crate::layers::Until::EndOfTurn | crate::layers::Until::EndOfCombat) => f.animate = true,
                         On::Source if *until == crate::layers::Until::Forever => f.grow = true,
                         On::Target(_) if mods.iter().any(|m| matches!(m, Mod::Pt(_, t) if *t < 0) || matches!(m, Mod::LoseAllAbilities)) => {
                             f.removal = true
@@ -2250,7 +2250,7 @@ impl Heuristic {
             Some(Task::AssignDamage { att, j, .. }) => (*att, *j),
             _ => return None,
         };
-        let b = *g.blockers_of(att).get(j as usize)?;
+        let b = *g.damage_recipients(att).get(j as usize)?;
         let want = g.lethal_needed(att, b);
         let lo = d.options.first()?.action;
         let hi = d.options.last()?.action;
@@ -2707,7 +2707,7 @@ pub mod v1 {
                 Some(Task::AssignDamage { att, j, .. }) => (*att, *j),
                 _ => return None,
             };
-            let b = *g.blockers_of(att).get(j as usize)?;
+            let b = *g.damage_recipients(att).get(j as usize)?;
             let want = g.lethal_needed(att, b);
             let lo = d.options.first()?.action;
             let hi = d.options.last()?.action;

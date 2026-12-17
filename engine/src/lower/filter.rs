@@ -98,6 +98,9 @@ macro_rules! lower_object_predicate {
             E::CubeWalkersHasManaValueAtLeast(nodes::CubeWalkersHasManaValueAtLeast { n }) => {
                 Some(Filter::ManaValueAtLeast($l.int("HasManaValueAtLeast.n", *n, 0, 30) as u8))
             }
+            // (ENGINE.md 290.2.)
+            E::HasName(nodes::HasName { name }) => Some(Filter::Named(name.clone())),
+            E::ToughnessLessThanSourcePower(nodes::ToughnessLessThanSourcePower {}) => Some(Filter::ToughnessLessThanSourcePower),
             E::IsTapped(nodes::IsTapped {}) => Some(Filter::Tapped),
             // "With a <kind> counter on it" (ENGINE.md 99.2).
             E::HasCounter(nodes::HasCounter { kind }) => Some(Filter::HasCounter(super::effect_ext::counter_by_name($l, kind))),
@@ -278,6 +281,9 @@ pub(crate) fn lower_condition(l: &mut Lowerer, c: &cats::Condition) -> Option<Co
         }
         // "During your turn" (Memorial Team Leader; EoE lane D, ENGINE.md
         // 99.5).
+        // "Activate only during combat" / "during your upkeep" (ENGINE.md 290.2).
+        E::DuringCombat(nodes::DuringCombat {}) => Some(Cond::DuringCombat),
+        E::DuringYourUpkeep(nodes::DuringYourUpkeep {}) => Some(Cond::YourUpkeep),
         E::DuringYourTurn(nodes::DuringYourTurn {}) => Some(Cond::YourTurn),
         // "As long as an artifact entered the battlefield under your control
         // this turn" (Mechan Shieldmate; ENGINE.md 99.11).
