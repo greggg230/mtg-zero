@@ -67,6 +67,37 @@ pub struct AcDef {
     pub more_per_target: u8,
     /// "Spend only <colour> mana on X."
     pub x_color: Option<u8>,
+    /// "If an effect causes you to discard a card, discard it, but you may put
+    /// it on top of your library instead of into your graveyard" (CR 614.1a,
+    /// 701.9c).
+    pub discards_to_top: bool,
+}
+
+/// The cards an instruction discards while their owners say where they go
+/// (`Frame::discarding`; `AcDef::discards_to_top`). Hashed only when there are
+/// some.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Discarding {
+    /// Not yet put anywhere, in the order discarded.
+    pub cards: Vec<CardIdx>,
+    /// The players (a bit each) who want none (more) of theirs on top.
+    pub done: u8,
+    /// Every player saw which card it is (another player chose it).
+    pub seen: bool,
+}
+
+impl Discarding {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.cards.is_empty()
+    }
+}
+
+impl std::hash::Hash for Discarding {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        if !self.is_empty() {
+            (&self.cards, self.done, self.seen).hash(h);
+        }
+    }
 }
 
 impl AcDef {
@@ -103,6 +134,8 @@ pub struct AcDb {
     /// An ability triggers whenever a permanent is tapped for mana
     /// (`EventKind::TappedForMana`).
     pub tapped_for_mana: bool,
+    /// `AcDef::discards_to_top` of a card.
+    pub discards_to_top: bool,
 }
 
 impl AcDb {
@@ -124,7 +157,17 @@ impl AcDb {
                     || d.activated.iter().any(|a| matches!(&a.effect, crate::db::ActEffect::Stack(ab) if of(ab)))
             })
         };
+        let discards_to_top = defs.iter().any(|d| d.ac.discards_to_top);
+        // An instruction that goes on with the card it discarded as the one in
+        // the graveyard (Currency Converter's, Containment Construct's) would
+        // need the undefined characteristics of CR 701.9c: such a table
+        // doesn't load (loud, never a wrong discard).
+        assert!(
+            !(discards_to_top && has(&|op| Self::uses_the_discarded_card(op))),
+            "a table with a replacement of where a discarded card goes and an instruction about the discarded card: not built (ENGINE.md 290.3)"
+        );
         AcDb {
+            discards_to_top,
             untap_limits: defs.iter().any(|d| !d.ac.untap_limits.is_empty()),
             skips_untap: defs.iter().any(|d| d.ac.skips_untap),
             cast_before_combat_damage: defs.iter().any(|d| d.ac.cast_before_combat_damage),
@@ -142,6 +185,13 @@ impl AcDb {
 }
 
 impl AcDb {
+    /// Does the op go on with the card it discarded (as the card in the
+    /// graveyard)?
+    fn uses_the_discarded_card(op: &crate::program::Op) -> bool {
+        use crate::program::{Ext, Op};
+        matches!(op, Op::Ext(Ext::LootMayCastFree { .. }))
+    }
+
     /// A table with a "adds one mana of any type that land produced" ability
     /// has no mana ability with {T} whose payment class can't carry that mana
     /// beside its own: one with a cost of life, sacrificing or tapping another
@@ -322,6 +372,11 @@ pub enum AC {
     /// "Then that player loses all unspent mana and you add the mana lost this
     /// way" (CR 106.4: mana of those types, with no restriction or rider).
     AddManaLost { who: Who },
+    /// "Look at the top n cards of target player's library" (they become the
+    /// frame's pile; `Op::PileTo` puts them back in any order): the owner, if
+    /// another player, then no longer knows which is which
+    /// (`Game::owner_loses_order`).
+    LookTopOf { who: Who, n: u8 },
 }
 
 impl AC {
@@ -337,7 +392,7 @@ impl AC {
     pub fn uses_event(&self) -> bool {
         match self {
             AC::RememberEventPlayersHandMinus(_) | AC::RememberEventPlayersPermanents(_) | AC::DamageEventPlayerTurnLands | AC::DamageEventObjController { .. } | AC::DestroyEventObjIfAttacked => true,
-            AC::TapAllOf { who, .. } | AC::LoseUnspentMana { who } | AC::OfferPayX { who, .. } | AC::ActivateManaOfEachLand { who } | AC::AddManaLost { who } => *who == Who::EventPlayer,
+            AC::TapAllOf { who, .. } | AC::LoseUnspentMana { who } | AC::OfferPayX { who, .. } | AC::ActivateManaOfEachLand { who } | AC::AddManaLost { who } | AC::LookTopOf { who, .. } => *who == Who::EventPlayer,
             AC::DamageEachAndPlayers { .. }
             | AC::DamageTargetAndYou { .. }
             | AC::DamageNoRegenerationExileIfDies { .. }
@@ -532,6 +587,24 @@ impl Game {
                     self.add_mana(f.controller, &lost);
                 }
             }
+            AC::LookTopOf { who, n } => {
+                let Some(q) = self.who(f, *who) else { return Flow::Next };
+                let p = f.controller;
+                if p == q {
+                    self.look_top(f, p, *n as usize, false);
+                    return Flow::Next;
+                }
+                let pile: Vec<CardIdx> = self.players[q as usize].library.iter().rev().take(*n as usize).copied().collect();
+                for &c in &pile {
+                    self.force_library_card(c, crate::hidden::KEY_LOOK, p);
+                    self.learn(p, c);
+                    let d = self.objs[c.i()].def;
+                    self.emit_private(crate::hidden::KEY_LOOK, p, d as u64);
+                }
+                self.owner_loses_order(q, &pile);
+                self.note(|_| format!("P{p} looks at the top {} card(s) of P{q}'s library", pile.len()));
+                f.pile = pile;
+            }
             AC::LifeForColorless => self.ac.life_for_mana[f.controller as usize] = true,
             AC::DestroyEventObjIfAttacked => {
                 if let Some(r) = f.ev.obj {
@@ -542,6 +615,85 @@ impl Game {
             }
         }
         Flow::Next
+    }
+
+    /// May `p` put a card an effect makes them discard on top of their library
+    /// instead of into their graveyard (`AcDef::discards_to_top`, CR 614.1a)?
+    pub(crate) fn discards_replaced(&self, p: PlayerId) -> bool {
+        self.db.ac.discards_to_top && self.permanents_of(p).any(|c| self.abilities(c).ac.discards_to_top)
+    }
+
+    /// An effect makes `c`'s owner discard it (CR 701.9; not a cost, 118.12,
+    /// nor the cleanup step's turn-based action, 514.1). -> true: its owner
+    /// is asked where it goes before the frame goes on (`discard_question`; a
+    /// loop of one choice after another returns `Flow::Again`). `seen`: another
+    /// player chose it, every player knows which card it is.
+    pub(crate) fn discard_by_effect(&mut self, f: &mut Frame, c: CardIdx, seen: bool) -> bool {
+        if !self.discards_replaced(self.objs[c.i()].owner) {
+            self.discard(c);
+            return false;
+        }
+        f.discarding.cards.push(c);
+        f.discarding.seen = seen;
+        true
+    }
+
+    /// The cards of `p` a frame discards that aren't put anywhere yet, in the
+    /// canonical order of a pile's list.
+    pub(crate) fn discards_of(&self, f: &Frame, p: PlayerId) -> Vec<CardIdx> {
+        let mine: Vec<CardIdx> = f.discarding.cards.iter().copied().filter(|&c| self.objs[c.i()].owner == p).collect();
+        self.pile_sorted(&mine)
+    }
+
+    /// "... but you may put it on top of your library instead of into your
+    /// graveyard": each player who may says it of the cards of one instruction
+    /// together, the active player first (CR 101.4, 616.1): the next card to
+    /// put on top (`PutOnTop`; so in any order), or `PASS`: the others into
+    /// the graveyard. A card put on top isn't revealed (701.9c). Once everyone
+    /// has chosen, the others are discarded. -> true: a player is asked.
+    pub(crate) fn discard_question(&mut self, f: &mut Frame) -> bool {
+        use crate::decision::{act, Choice, DecisionKind, Opt};
+        let ap = self.turn.active;
+        let asked = |g: &Game, f: &Frame| [ap, 1 - ap].into_iter().find(|&p| f.discarding.done & (1 << p) == 0 && g.discards_replaced(p) && f.discarding.cards.iter().any(|&c| g.objs[c.i()].owner == p));
+        match self.answer.take() {
+            Some(Choice::Card(c)) => {
+                f.discarding.cards.retain(|&x| x != c);
+                self.discard_on_top(c, f.discarding.seen);
+            }
+            Some(Choice::Pass) => f.discarding.done |= 1 << asked(self, f).expect("the player asked"),
+            Some(other) => unreachable!("discard to the top: answer {other:?}"),
+            None => {}
+        }
+        if let Some(p) = asked(self, f) {
+            let mine = self.discards_of(f, p);
+            let mut items: Vec<(u32, Choice)> = Vec::new();
+            for (k, &c) in mine.iter().enumerate() {
+                if k == 0 || self.objs[mine[k - 1].i()].def != self.objs[c.i()].def {
+                    items.push((k as u32, Choice::Card(c)));
+                }
+            }
+            let extra = vec![Opt { action: act::PASS, choice: Choice::Pass }];
+            self.ask_paged(crate::flow::Task::Run(f.clone()), f.page, p, DecisionKind::PutOnTop, act::LIBRARY, act::LIBRARY_N, &items, extra);
+            return true;
+        }
+        for c in std::mem::take(&mut f.discarding).cards {
+            self.discard(c);
+        }
+        false
+    }
+
+    /// Discard `c`, put on top of its owner's library instead of into their
+    /// graveyard (CR 701.9c): the other player sees that a card went there,
+    /// not which (unless `seen`).
+    fn discard_on_top(&mut self, c: CardIdx, seen: bool) {
+        let owner = self.objs[c.i()].owner;
+        if !seen {
+            self.scramble(owner, &[], true, false);
+        }
+        self.note(|g| format!("P{owner} discards {} to the top of their library", g.name(c)));
+        self.hist_cause = Some((c, crate::history::cause::DISCARD));
+        let r = self.move_card(c, Zone::Library, crate::game::Pos::Top);
+        self.event(crate::triggers::Event { kind: crate::db::EventKind::CardDiscarded, a: crate::triggers::Subj::Player(owner), b: crate::triggers::Subj::Obj(r), amount: 0 });
     }
 
     /// Does land `c` have a mana ability (CR 605.1: its own or one an effect

@@ -8,7 +8,7 @@ use super::Lowerer;
 use crate::alpha_c::{AcDef, UntapLimit, AC};
 use crate::db::{types, Filter};
 use crate::layers::Until;
-use crate::program::{Amount, Builder, EoeD, Ext, On, Op, Who};
+use crate::program::{Amount, Builder, EoeD, Ext, On, Op, PileDest, Who};
 use card_ir::{cats, nodes, slots, unions};
 
 fn ac(op: AC) -> Op {
@@ -90,8 +90,12 @@ pub(crate) fn printing_board_rules(l: &mut Lowerer, rules: &[slots::CardPrinting
                     None => l.unsupported(format!("SpendOnlyColorOnX.color({color})")),
                 }
             }
+            // "If an effect causes you to discard a card, discard it, but you
+            // may put it on top of your library instead of into your
+            // graveyard." (CR 614.1a, 701.9c.)
             R::DiscardToTopOfLibraryInstead(_) => {
-                l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
+                permanent(l, r);
+                out.discards_to_top = true;
             }
             R::StateTrigger(_)
             | R::DoesntUntap(_)
@@ -244,6 +248,18 @@ pub(crate) fn lower_effect_alpha_c(l: &mut Lowerer, b: &mut Builder, e: &cats::E
             let t = b.target(Filter::Player, 1, 1);
             b.op(ac(AC::ActivateManaOfEachLand { who: Who::TargetPlayer(t) }));
             b.op(ac(AC::AddManaLost { who: Who::TargetPlayer(t) }));
+        }
+        // "Look at the top n cards of target player's library, then put them
+        // back in any order. You may have that player shuffle."
+        E::ReorderTargetPlayersTopCardsMayShuffle(nodes::ReorderTargetPlayersTopCardsMayShuffle { count }) => {
+            let n = l.int("ReorderTargetPlayersTopCardsMayShuffle.count", *count, 1, 64) as u8;
+            let t = b.target(Filter::Player, 1, 1);
+            let who = Who::TargetPlayer(t);
+            b.op(ac(AC::LookTopOf { who, n }));
+            b.op(Op::PileTo { who: Who::You, dest: PileDest::Top, filter: Filter::Any, min: 0, max: 0, rest: true, reveal: false });
+            let may = b.op(Op::May { who: Who::You, skip: 0 });
+            b.op(Op::Shuffle { who });
+            b.patch(may);
         }
         // "Target player gains <n> life."
         E::TargetPlayerGainsLife(nodes::TargetPlayerGainsLife { amount }) => {

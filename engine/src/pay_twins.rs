@@ -225,7 +225,9 @@ impl Named<'_> {
             flips: _,
             page: _,
             step: _,
+            discarding,
         } = f;
+        self.cards(&discarding.cards);
         self.obj(*source);
         for (_, t) in targets {
             self.target(t);

@@ -739,7 +739,12 @@ impl Game {
             flips,
             page,
             step,
+            discarding,
         } = f;
+        if !discarding.is_empty() {
+            v.extend([u64::MAX - 59, discarding.done as u64, discarding.seen as u64]);
+            v.extend(discarding.cards.iter().map(|c| self.view_place(*c)));
+        }
         let lp = |r: ObjRef| self.view_live_place(viewer, r);
         let pl = |c: &CardIdx| self.view_place(*c);
         v.extend([h64(ability), *pc as u64, lp(*source), *source_def as u64, *controller as u64, legal.words()[0], *i as u64]);

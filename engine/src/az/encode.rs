@@ -2977,7 +2977,9 @@ impl Game {
             K::SearchLibrary | K::NameCard => self.library_sorted(p),
             K::PutOnTop | K::PutOnBottom | K::PutInGraveyard | K::PutInHand | K::PutOntoBattlefield => match self.agenda.last() {
                 Some(Task::Run(f)) => {
-                    let mut v = self.pile_sorted(&f.pile);
+                    // (Cards being discarded that may go on top of the library
+                    // instead: the decider's, ENGINE.md 290.3.)
+                    let mut v = if f.discarding.is_empty() { self.pile_sorted(&f.pile) } else { self.discards_of(f, p) };
                     // A paged pile (more cards than the 64 list slots,
                     // ENGINE.md 100.1): the page's cards at their slots
                     // (63 a page, the last slot "next page"), as a paged
@@ -3133,7 +3135,7 @@ impl Game {
                 }
                 x[ctx::PC] = squash(f.pc as f32 / 32.0);
                 x[ctx::OP_I] = f.i as f32 / 8.0;
-                x[ctx::PILE] = squash(f.pile.len() as f32 / 8.0);
+                x[ctx::PILE] = squash((f.pile.len() + f.discarding.cards.len()) as f32 / 8.0);
             }
             Task::PayMana(pm) => {
                 // The cost being paid: the nearest task below that names it.

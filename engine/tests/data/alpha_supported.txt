@@ -1,31 +1,45 @@
 Air Elemental
 Ancestral Recall
 Animate Dead
+Ankh of Mishra
 Armageddon
 Badlands
 Balance
 Basalt Monolith
 Bayou
+Berserk
 Birds of Paradise
 Black Knight
 Black Lotus
+Black Vise
 Blue Elemental Blast
 Bog Wraith
 Braingeyser
 Celestial Prism
+Channel
 Clone
+Copper Tablet
 Counterspell
 Craw Wurm
+Crystal Rod
 Dark Ritual
+Deathgrip
 Demonic Tutor
+Dingus Egg
 Disenchant
+Disintegrate
 Disrupting Scepter
+Drain Life
+Drain Power
 Dwarven Demolition Team
 Dwarven Warriors
 Earth Elemental
+Earthquake
 Elvish Archers
 Fastbond
 Fire Elemental
+Fireball
+Flashfires
 Fog
 Forest
 Frozen Shade
@@ -33,24 +47,37 @@ Fungusaur
 Giant Growth
 Giant Spider
 Glasses of Urza
+Gloom
 Goblin Balloon Brigade
 Granite Gargoyle
 Gray Ogre
 Grizzly Bears
 Hill Giant
 Howl from Beyond
+Howling Mine
 Hurloon Minotaur
+Hurricane
 Ice Storm
 Icy Manipulator
+Iron Star
 Ironroot Treefolk
 Island
+Ivory Cup
 Jayemdae Tome
 Jump
+Karma
 Ley Druid
+Library of Leng
+Lifeforce
+Lifetap
 Lightning Bolt
 Llanowar Elves
 Mahamoti Djinn
+Mana Flare
+Mana Short
 Mana Vault
+Manabarbs
+Meekstone
 Merfolk of the Pearl Trident
 Mind Twist
 Mons's Goblin Raiders
@@ -60,13 +87,19 @@ Mox Jet
 Mox Pearl
 Mox Ruby
 Mox Sapphire
+Natural Selection
+Nevinyrral's Disk
 Northern Paladin
 Obsianus Golem
 Pearled Unicorn
+Pestilence
 Phantom Monster
 Plains
 Plateau
+Power Sink
+Power Surge
 Prodigal Sorcerer
+Psionic Blast
 Raise Dead
 Red Elemental Blast
 Regrowth
@@ -74,6 +107,7 @@ Resurrection
 Roc of Kher Ridges
 Rod of Ruin
 Royal Assassin
+Sacrifice
 Savannah
 Savannah Lions
 Scathe Zombies
@@ -83,21 +117,34 @@ Serra Angel
 Shanodin Dryads
 Shatter
 Shivan Dragon
+Simulacrum
 Sinkhole
+Smoke
 Sol Ring
+Soul Net
+Spell Blast
+Stasis
 Stone Rain
+Stream of Life
+Sunglasses of Urza
 Swamp
 Swords to Plowshares
 Taiga
+Terror
+Throne of Bone
 Time Vault
 Time Walk
 Timetwister
 Tranquility
 Tropical Island
+Tsunami
 Tundra
+Tunnel
+Twiddle
 Underground Sea
 Unsummon
 Verduran Enchantress
+Volcanic Eruption
 Wall of Air
 Wall of Fire
 Wall of Ice
@@ -109,4 +156,6 @@ War Mammoth
 Water Elemental
 Wheel of Fortune
 White Knight
+Winter Orb
+Wooden Sphere
 Wrath of God

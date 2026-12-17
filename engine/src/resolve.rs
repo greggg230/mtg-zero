@@ -68,6 +68,9 @@ pub(crate) struct Frame {
     /// Where the current op's big number stands (`Game::ask_number`;
     /// ENGINE.md 100.2), reset when `pc` moves.
     pub step: crate::decision::NumberStep,
+    /// The cards an instruction discards whose owners may put them on top of
+    /// their library instead (`Game::discard_question`, ENGINE.md 290.3).
+    pub discarding: crate::alpha_c::Discarding,
 }
 
 pub(crate) enum Flow {
@@ -76,6 +79,9 @@ pub(crate) enum Flow {
     Jump(u16),
     /// The op pushed the frame back (and asked or pushed a sub-task).
     Suspend,
+    /// The op again, once the cards it discards are where they go
+    /// (`Frame::discarding`).
+    Again,
 }
 
 /// Which of a spell's or ability's targets are legal, by index, any number
@@ -247,6 +253,7 @@ impl Game {
             flips: item.flips,
             page: crate::decision::Page::FIRST,
             step: crate::decision::NumberStep::FIRST,
+            discarding: Default::default(),
         };
         // The targets of requirements `offset..offset + n`, renumbered from 0,
         // with their legality bits.
@@ -453,7 +460,23 @@ impl Game {
         }
         let db = self.db;
         let prog = &db.ability(f.ability).program;
-        while (f.pc as usize) < prog.len() {
+        while (f.pc as usize) < prog.len() || !f.discarding.is_empty() {
+            // (Cards being discarded: where they go before anything else, the
+            // hands of an "each player discards their hand" together.)
+            if !f.discarding.is_empty() && !matches!(prog.get(f.pc as usize), Some(Op::DiscardHand { .. })) {
+                let queued = self.agenda.len();
+                if self.discard_question(&mut f) {
+                    return;
+                }
+                self.new_event();
+                if self.agenda.len() > queued {
+                    let tasks = self.agenda.split_off(queued);
+                    self.agenda.push(Task::Run(f));
+                    self.agenda.extend(tasks);
+                    return;
+                }
+                continue;
+            }
             let op = &prog[f.pc as usize];
             let queued = self.agenda.len();
             // (A token replacement's question, before and after: EoE W6.)
@@ -500,6 +523,7 @@ impl Game {
                     self.new_event();
                 }
                 Flow::Suspend => return,
+                Flow::Again => continue,
             }
             if self.agenda.len() > queued {
                 // The op queued a task (an "as this enters" choice of a
@@ -788,6 +812,20 @@ impl Game {
                 // (Tamiyo, Collector of Tales: an opponent's effect can't
                 // make this player discard.)
                 if let Some(p) = self.who(f, who).filter(|&p| !self.shielded_from(p, f.controller)) {
+                    if self.discards_replaced(p) {
+                        // (Chosen at random, seen by their owner alone, who
+                        // then says where each goes: ENGINE.md 290.3.)
+                        let mut hand = self.hand_sorted(p);
+                        for _ in 0..self.amount(f, n) {
+                            if hand.is_empty() {
+                                break;
+                            }
+                            let c = self.random_hand_card_unseen(p, &hand);
+                            hand.retain(|&x| x != c);
+                            f.discarding.cards.push(c);
+                        }
+                        return Flow::Next;
+                    }
                     for _ in 0..self.amount(f, n) {
                         let hand = &self.players[p as usize].hand;
                         if hand.is_empty() {
@@ -880,8 +918,10 @@ impl Game {
                 }
                 if let Some(ch) = self.answer.take() {
                     let Choice::Card(c) = ch else { unreachable!("discard answer {ch:?}") };
-                    self.discard(c);
                     f.i += 1;
+                    if self.discard_by_effect(f, c, false) {
+                        return Flow::Again;
+                    }
                 }
                 if f.i >= n as u32 || self.players[p as usize].hand.is_empty() {
                     return Flow::Next;
@@ -892,7 +932,12 @@ impl Game {
             }
             Op::DiscardHand { who } => {
                 if let Some(p) = self.who(f, who).filter(|&p| !self.shielded_from(p, f.controller)) {
-                    for c in self.hand_sorted(p) {
+                    let hand = self.hand_sorted(p);
+                    if self.discards_replaced(p) || self.discards_replaced(crate::ids::opp(p)) {
+                        f.discarding.cards.extend(hand);
+                        return Flow::Next;
+                    }
+                    for c in hand {
                         self.discard(c);
                     }
                 }
@@ -1223,7 +1268,7 @@ impl Game {
                 match self.answer.take() {
                     Some(Choice::Card(c)) => {
                         self.note(|g| format!("P{owner} discards {}", g.name(c)));
-                        self.discard(c);
+                        self.discard_by_effect(f, c, true);
                         f.x = 1;
                         Flow::Next
                     }

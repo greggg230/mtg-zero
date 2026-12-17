@@ -179,8 +179,10 @@ impl Game {
                         } else if t & types::LAND == 0 {
                             f.x += 1;
                         }
-                        self.discard(c);
                         f.i += 1;
+                        if self.discard_by_effect(f, c, false) {
+                            return Flow::Again;
+                        }
                     }
                     Some(other) => unreachable!("discard answer {other:?}"),
                     None => {}

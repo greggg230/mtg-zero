@@ -877,6 +877,16 @@ impl Game {
                 v.push(u64::MAX - 72);
                 v.extend(picked.iter().map(|&c| place(c)));
             }
+            // (Cards being discarded: how many, the owner's own by card.)
+            if let crate::flow::Task::Run(f) = tk {
+                if !f.discarding.is_empty() {
+                    let of = |p: PlayerId| f.discarding.cards.iter().filter(move |&&c| self.objs[c.i()].owner == p);
+                    v.extend([u64::MAX - 73, of(0).count() as u64, of(1).count() as u64, f.discarding.done as u64]);
+                    let mut mine: Vec<u64> = of(viewer).map(|&c| self.objs[c.i()].def as u64).collect();
+                    mine.sort_unstable();
+                    v.extend(mine);
+                }
+            }
         }
         for &c in &self.gy_exile {
             v.push(place(c));

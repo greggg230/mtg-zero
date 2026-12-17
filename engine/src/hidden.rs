@@ -615,6 +615,40 @@ impl Game {
         c
     }
 
+    /// [`random_hand_card`](Self::random_hand_card) of a card only its owner
+    /// sees as it is picked (it may go to a hidden zone, ENGINE.md 290.3): the
+    /// owner's key, not a reveal.
+    pub(crate) fn random_hand_card_unseen(&mut self, p: PlayerId, hand: &[CardIdx]) -> CardIdx {
+        let forced = self.forced_def(KEY_LOOK, p).and_then(|d| hand.iter().copied().find(|&c| self.objs[c.i()].def == d));
+        let c = match forced {
+            Some(c) => c,
+            None => hand[self.rng.below(hand.len() as u32) as usize],
+        };
+        let d = self.objs[c.i()].def;
+        self.emit_private(KEY_LOOK, p, d as u64);
+        if self.told_apart(c) {
+            self.emit_private(KEY_TOLD, p, c.get() as u64);
+        }
+        c
+    }
+
+    /// The other player looked at `cards` of `owner`'s library and put them
+    /// back in an order `owner` doesn't see: `owner` no longer knows which is
+    /// which - those it knew are unknown to it (an owner's knowledge is exact
+    /// or nothing, ENGINE.md 10), unless it knew them all and they are alike
+    /// (or there is one).
+    pub(crate) fn owner_loses_order(&mut self, owner: PlayerId, cards: &[CardIdx]) {
+        let bit = 1u8 << owner;
+        let alike = cards.iter().all(|&c| self.objs[c.i()].known & bit != 0 && self.objs[c.i()].def == self.objs[cards[0].i()].def);
+        if cards.len() < 2 || alike {
+            return;
+        }
+        for &c in cards {
+            self.objs[c.i()].known &= !bit;
+        }
+        self.lose_track(cards, bit);
+    }
+
     /// Does `viewer` know the identity of this card exactly?
     pub fn knows(&self, viewer: PlayerId, idx: CardIdx) -> bool {
         let o = &self.objs[idx.i()];

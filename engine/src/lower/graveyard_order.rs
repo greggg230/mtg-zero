@@ -554,6 +554,7 @@ fn alpha_c(x: &crate::alpha_c::AC) -> Option<&Filter> {
     use crate::alpha_c::AC as E;
     match x {
         E::RememberEventPlayersHandMinus(_)
+        | E::LookTopOf { .. }
         | E::RememberEventPlayersPermanents(_)
         | E::DamageEventPlayerTurnLands
         | E::DamageEventObjController { .. }
