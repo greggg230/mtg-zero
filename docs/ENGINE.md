@@ -51571,5 +51571,11 @@ The goal: every card of Limited Edition Alpha (LEA, 290 cards) played by the eng
   rule renamed the type in the engine. The generator now also emits a fixed alias per such field (`CardPrintingBoardRules`).
 * **`FUZZ_POOL=alpha`**: two-colour 40-card decks of the supported cards, so they are castable; `FUZZ_FOCUS` weights named
   cards; the run lists the cards never used and from 2,000 games on fails on one. Games only.
-* **Chaos Orb is not ported**: it asks for a physical flip from a height of at least one foot (CR has no digital
-  equivalent), and any model of it would be an approximation.
+* **Not ported, the user's decision (2026-12-17)**: Chaos Orb (a physical flip) and the ante cards Contract from Below,
+  Darkpact and Demonic Attorney.
+* **`FUZZ_HISTORY=1`** (`fuzz_shards.py --history`; every pool; the user's decision, 2026-12-17): the fuzz's rows and views
+  hold the game history (286) only with it; by default it checks layout v8's rows. The engine still records the history, and
+  the suite's own history tests still run. The games of a seed are the same either way.
+  24 games each, history on -> off: alpha 77.3 -> 9.7 s, eoe 73.6 -> 21.6 s, the default pool 20.7 -> 4.3 s.
+* **Checks**: every behaviour digest equal (cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
+  b7669c0704ab168b, driver 836b241287e47c5b); `FUZZ_POOL=alpha` 600 games clean with the history on.

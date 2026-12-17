@@ -64,7 +64,7 @@ def test_active_pool_name_reads_env(monkeypatch):
 def test_registry_shape():
     assert pools.TARGET_POOL == "cube"
     assert pools.DEFAULT_POOL == "all"
-    assert set(pools.POOLS) == {"all", "cube", "eoe", "roto", "legacy"}
+    assert set(pools.POOLS) == {"all", "cube", "eoe", "roto", "legacy", "alpha"}
     assert pools.POOLS["all"] == (
         pools.EOE_POOL_FILES + pools.CUBE_POOL_FILES + pools.ROTO_POOL_FILES
     )
@@ -74,6 +74,9 @@ def test_registry_shape():
     # IR); in no other pool.
     assert pools.POOLS["legacy"] == pools.LEGACY_POOL_FILES == ("legacy_delver.json",)
     assert all("legacy_delver.json" not in files for name, files in pools.POOLS.items() if name != "legacy")
+    # Limited Edition Alpha (mtg-zero ENGINE.md 290); in no other pool.
+    assert pools.POOLS["alpha"] == pools.ALPHA_POOL_FILES == ("alpha.json",)
+    assert all("alpha.json" not in files for name, files in pools.POOLS.items() if name != "alpha")
 
 
 def test_roto_pool_is_part_of_the_default():

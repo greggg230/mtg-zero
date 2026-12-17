@@ -78,7 +78,7 @@ def stray_settings(environ=None):
     return sorted(k for k in env if k.upper().startswith('FUZZ_'))
 
 
-def flag_settings(belief=None, chance=None):
+def flag_settings(belief=None, chance=None, history=False, focus=None, pool=None):
     """The fuzz settings the flags give every games / matches shard and the merged checks."""
     out = {}
     if belief is not None:
@@ -89,6 +89,12 @@ def flag_settings(belief=None, chance=None):
         if chance < 1:
             raise SetupError(f'--chance {chance}: one decision in n, n >= 1')
         out['FUZZ_CHANCE'] = str(int(chance))
+    if history:
+        out['FUZZ_HISTORY'] = '1'
+    if focus is not None:
+        if pool != 'alpha' or not focus.strip(' ;'):
+            raise SetupError(f'--focus {focus!r}: card names separated by ";", with --pool alpha (no other pool reads it)')
+        out['FUZZ_FOCUS'] = focus
     return out
 
 
@@ -96,7 +102,7 @@ def settings_at_work(settings, games_totals):
     """Problems when a flag's setting left no trace in the merged games totals (a silent no-op is a failure)."""
     t = games_totals or {}
     probs = []
-    for var, counter in (('FUZZ_BELIEF', 'belief_worlds'), ('FUZZ_CHANCE', 'chance_walks')):
+    for var, counter in (('FUZZ_BELIEF', 'belief_worlds'), ('FUZZ_CHANCE', 'chance_walks'), ('FUZZ_HISTORY', 'history_tokens')):
         if var in settings and not t.get(counter):
             probs.append(f'{var}={settings[var]} was given but the merged totals hold {t.get(counter, 0)} {counter}: '
                          f'the setting did not reach the shards')
@@ -294,6 +300,8 @@ def main(argv=None):
     ap.add_argument('--timeout', type=float, default=3600.0, help='seconds per shard (default 3600)')
     ap.add_argument('--belief', type=float, default=None, help="FUZZ_BELIEF=T in every shard (the belief-weighted deal's checks)")
     ap.add_argument('--chance', type=int, default=None, help='FUZZ_CHANCE=N in every shard (a chance walk one decision in N)')
+    ap.add_argument('--history', action='store_true', help='FUZZ_HISTORY=1 in every shard: the rows and views checked hold the game history (off by default)')
+    ap.add_argument('--focus', default=None, help='FUZZ_FOCUS in every shard (--pool alpha): card names separated by ";", a third of each deck\'s spells')
     ap.add_argument('--idle', action='store_true', help='the shards at idle priority (Windows; default below normal)')
     a = ap.parse_args(argv)
     global IDLE
@@ -303,10 +311,10 @@ def main(argv=None):
     if stray:
         print(f"fuzz_shards: the environment holds {', '.join(stray)}: a shard takes none of the caller's FUZZ_* settings, "
               f'and dropping them silently would run something else than asked - unset them and pass the flags '
-              f'(--pool, --hidden, --games, --matches, --first, --belief, --chance)', file=sys.stderr)
+              f'(--pool, --hidden, --games, --matches, --first, --belief, --chance, --history, --focus)', file=sys.stderr)
         return 2
     try:
-        settings = flag_settings(a.belief, a.chance)
+        settings = flag_settings(a.belief, a.chance, a.history, a.focus, a.pool)
     except SetupError as e:
         print(f'fuzz_shards: {e}', file=sys.stderr)
         return 2

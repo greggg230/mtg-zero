@@ -7,6 +7,8 @@ import json
 import os
 import sys
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import fuzz_shards as F  # noqa: E402
@@ -96,6 +98,12 @@ def test_the_flags_reach_every_shard_and_must_show_at_work():
     s = F.flag_settings(belief=2.0, chance=10)
     assert s == {'FUZZ_BELIEF': '2', 'FUZZ_CHANCE': '10'}
     assert F.flag_settings(belief=0.5) == {'FUZZ_BELIEF': '0.5'} and F.flag_settings() == {}
+    assert F.flag_settings(history=True) == {'FUZZ_HISTORY': '1'}
+    assert F.settings_at_work({'FUZZ_HISTORY': '1'}, {'history_tokens': 0}) and not F.settings_at_work({'FUZZ_HISTORY': '1'}, {'history_tokens': 9})
+    assert F.flag_settings(focus='Clone;Fog', pool='alpha') == {'FUZZ_FOCUS': 'Clone;Fog'}
+    for bad in ({'focus': 'Clone'}, {'focus': 'Clone', 'pool': 'delver'}, {'focus': ' ; ', 'pool': 'alpha'}):
+        with pytest.raises(F.SetupError):
+            F.flag_settings(**bad)
     for bad in ({'belief': 0.0}, {'chance': 0}):
         try:
             F.flag_settings(**bad)

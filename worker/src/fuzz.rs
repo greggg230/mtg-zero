@@ -62,9 +62,9 @@ fn check_env(kind: &str, env: &[(String, String)]) -> Result<(), String> {
     }
     let allowed: &[&str] = match (kind, hidden) {
         ("events", _) => &[],
-        ("matches", _) => &["FUZZ_POOL", "FUZZ_BELIEF", "FUZZ_SKIP", "FUZZ_GROUPS", "FUZZ_DECK_TILT", "FUZZ_RULES_ALLOW"],
-        ("games", false) => &["FUZZ_POOL", "FUZZ_BEST_SHARE", "FUZZ_BELIEF", "FUZZ_CHANCE", "FUZZ_SKIP", "FUZZ_LOG", "FUZZ_GROUPS", "FUZZ_RULES_ALLOW"],
-        ("games", true) => &["FUZZ_POOL", "FUZZ_HIDDEN_DECKS", "FUZZ_BEST_SHARE", "FUZZ_DECK_TILT", "FUZZ_DECK_CHOICE", "FUZZ_DEAL_SAMPLES", "FUZZ_SKIP", "FUZZ_LOG", "FUZZ_RULES_ALLOW"],
+        ("matches", _) => &["FUZZ_POOL", "FUZZ_HISTORY", "FUZZ_BELIEF", "FUZZ_SKIP", "FUZZ_GROUPS", "FUZZ_DECK_TILT", "FUZZ_RULES_ALLOW"],
+        ("games", false) => &["FUZZ_POOL", "FUZZ_BEST_SHARE", "FUZZ_BELIEF", "FUZZ_CHANCE", "FUZZ_HISTORY", "FUZZ_SKIP", "FUZZ_LOG", "FUZZ_GROUPS", "FUZZ_RULES_ALLOW"],
+        ("games", true) => &["FUZZ_POOL", "FUZZ_HIDDEN_DECKS", "FUZZ_BEST_SHARE", "FUZZ_DECK_TILT", "FUZZ_DECK_CHOICE", "FUZZ_DEAL_SAMPLES", "FUZZ_HISTORY", "FUZZ_SKIP", "FUZZ_LOG", "FUZZ_RULES_ALLOW"],
         _ => return Err(format!("loop {kind:?}")),
     };
     for (k, v) in env {
@@ -107,6 +107,7 @@ fn check_env(kind: &str, env: &[(String, String)]) -> Result<(), String> {
         match k.as_str() {
             "FUZZ_BELIEF" | "FUZZ_DECK_TILT" => num::<f64>(k, v, |t| *t > 0.0 && t.is_finite(), "a tilt (a number > 0)")?,
             "FUZZ_CHANCE" => num::<u32>(k, v, |n| *n >= 1, "one decision in n (a number >= 1)")?,
+            "FUZZ_HISTORY" => num::<u8>(k, v, |n| *n <= 1, "1 (the game history checked) or 0")?,
             "FUZZ_GROUPS" => num::<usize>(k, v, |n| *n >= 1, "a number of groups (>= 1)")?,
             "FUZZ_DECK_CHOICE" => num::<u8>(k, v, |n| (2..=32).contains(n), "the candidates per seat (2..=32)")?,
             "FUZZ_DEAL_SAMPLES" => num::<usize>(k, v, |_| true, "a number")?,
