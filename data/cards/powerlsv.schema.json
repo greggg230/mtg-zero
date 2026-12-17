@@ -1,5 +1,8 @@
 {
  "categories": {
+  "ActivatedAbilitiesCostMore": [
+   "ActivatedAbilitiesCostMore"
+  ],
   "ActivatedAbility": [
    "ActivatedAbility"
   ],
@@ -36,6 +39,9 @@
   ],
   "ChooseCardNameAsEnters": [
    "ChooseCardNameAsEnters"
+  ],
+  "ChooseOpponentAsEnters": [
+   "ChooseOpponentAsEnters"
   ],
   "Companion": [
    "Companion"
@@ -97,9 +103,15 @@
   "CostReduction": [
    "CostReduction"
   ],
+  "CostsMorePerTargetBeyondFirst": [
+   "CostsMorePerTargetBeyondFirst"
+  ],
   "DeckCondition": [
    "EachCardInStartingDeck",
    "StartingDeckDifferentNames"
+  ],
+  "DiscardToTopOfLibraryInstead": [
+   "DiscardToTopOfLibraryInstead"
   ],
   "DoesntUntap": [
    "DoesntUntap"
@@ -115,6 +127,7 @@
    "Adapt",
    "AddAnyColorManaForChosenCreatureType",
    "AddChargeCounterManaOfChosenColor",
+   "AddManaEqualToSacrificedManaValue",
    "AddManaInAnyCombination",
    "AddManaOfColorPerCount",
    "AddManaToPool",
@@ -123,6 +136,7 @@
    "AddOneManaOfChosenPermanentColor",
    "AddOneManaOfColorAmongControlled",
    "AddOneManaOfImprintedColors",
+   "AddOneManaOfTypeProduced",
    "AddOneManaSacrificedLandCouldProduce",
    "AddOneOfManaCombinations",
    "AdditionalCombatPhaseAfterThisPhase",
@@ -171,10 +185,12 @@
    "CopyThisSpell",
    "CounterSpell",
    "CounterTargetSpell",
+   "CounterTargetSpellWithManaValueX",
    "CounterTargetStackObject",
    "CounterTargetStackObjectFiltered",
    "CounterThenDelayedManaEqualToMV",
    "CounterThenWhenItAttacksMonarch",
+   "CounterUnlessPaysXElseTapsLandsLosesMana",
    "CreateAttackingTokenForEachOpponent",
    "CreateEmblemWithAbilities",
    "CreateEmblemWithStatics",
@@ -204,16 +220,22 @@
    "DealCombatDamageAmountToTarget",
    "DealDamage",
    "DealDamageAnyTarget",
+   "DealDamageAnyTargetAndYou",
    "DealDamageByFormula",
    "DealDamageDividedAmongTargets",
+   "DealDamageDividedEvenlyAmongAnyNumberOfTargets",
    "DealDamageEachOpponent",
    "DealDamageEqualToSourcePowerAnyTarget",
    "DealDamageExileIfDiesThisTurn",
    "DealDamageFromEvent",
+   "DealDamageGainLifeCappedByTarget",
+   "DealDamageNoRegenerationExileIfDies",
    "DealDamagePaidInEnergy",
    "DealDamageThenChainCopy",
    "DealDamageToControllerAndAddMana",
+   "DealDamageToEachCreatureAndEachPlayer",
    "DealDamageToEachTarget",
+   "DealDamageToItsController",
    "DealDamageToOpponentCreature",
    "DealDamageToOpponentCreatureByArtifactCount",
    "DealDamageToOpponentCreatureByCardsInHand",
@@ -222,6 +244,7 @@
    "DealDamageToTargetCreatureWithExcessLanderRider",
    "DealDamageToTargetOpponent",
    "DealDamageToTargetTappedCreature",
+   "DealDamageToThatPlayer",
    "DealNDamageToEachCreature",
    "DealNDamageToEachCreatureAndPlaneswalker",
    "DealNDamageToEachCreatureMatching",
@@ -244,6 +267,7 @@
    "DestroyTargetNonlandPermanent",
    "DestroyTargetNonlandPermanentWithLanderForController",
    "DestroyUpToOneTargetNonlandPermanent",
+   "DestroyXTargetsThenDamagePerDestroyed",
    "DiplomaticRelationsEffect",
    "DiscardHandThenDrawN",
    "DiscardSelf",
@@ -339,6 +363,7 @@
    "GainControlOfTargetThenAttachIfEquipment",
    "GainControlOfTriggeringSpellTargets",
    "GainLife",
+   "GainLifeAndDamageYourCreatureByDamageDealtToYouThisTurn",
    "GainProtectionFromEverythingUntilYourNextTurn",
    "GetEnergy",
    "GetExperienceCounter",
@@ -499,6 +524,7 @@
    "RemoveCountersFromSource",
    "RemoveNamedCounterFromSelfOrSacrifice",
    "RemoveTargetPermanents",
+   "ReorderTargetPlayersTopCardsMayShuffle",
    "ReorderTopCards",
    "ReturnAllCreaturesFromYourGraveyardToBattlefield",
    "ReturnAllPermanentsToOwnersHands",
@@ -591,6 +617,7 @@
    "TapSelf",
    "TapTargetArtifactOrCreature",
    "TapTargetOpponentPermanentAndStunIt",
+   "TapTargetPlayersLandsAndEmptyManaPool",
    "TapTargetPutStunCounters",
    "TapUpToOneTargetCreature",
    "TargetArtifactBecomesCreatureUEOT",
@@ -606,11 +633,13 @@
    "TargetOpponentMayLetYouDrawElseMill",
    "TargetOpponentMills",
    "TargetOpponentSacrificesCreatureOtherThanEnchanted",
+   "TargetPlayerActivatesLandsManaYouAddIt",
    "TargetPlayerDiscards",
    "TargetPlayerDiscardsAtRandom",
    "TargetPlayerDraws",
    "TargetPlayerDrawsThenDiscards",
    "TargetPlayerExilesTopNYouMayPlayThem",
+   "TargetPlayerGainsLife",
    "TargetPlayerLosesLife",
    "TargetPlayerMayCopyThisSpell",
    "TargetPlayerPerformsActions",
@@ -621,6 +650,7 @@
    "TerrapactIntimidatorETBEffect",
    "TerritorialBruntarLandfallEffect",
    "TezzeretEmblemBeginCombat",
+   "ThatPlayerDraws",
    "ThatPlayerDrawsAndGainsControlOfSource",
    "ThenItsControllerDraws",
    "ThenTargetBecomesCreatureIfNot",
@@ -673,7 +703,10 @@
    "PowerOfCostPaidObject",
    "ResolvingDamageAmount",
    "ResolvingX",
-   "Scaled"
+   "Scaled",
+   "ThatPlayersCardsInHandMinus",
+   "ThatPlayersPermanentsMatching",
+   "ThatPlayersUntappedLandsAsTurnBegan"
   ],
   "GrantsTriggerToCreatures": [
    "GrantsTriggerToCreatures"
@@ -769,6 +802,9 @@
    "PowerEqualsCount",
    "PowerPlusGreatestManaValueOfOtherArtifactsPT"
   ],
+  "PlayersSkipUntapSteps": [
+   "PlayersSkipUntapSteps"
+  ],
   "RemovalRider": [
    "ControllerCreatesTokens",
    "ControllerGainsLifeEqualToPower",
@@ -789,6 +825,12 @@
   "SpellTaxPerOtherSpellThisTurn": [
    "SpellTaxPerOtherSpellThisTurn"
   ],
+  "SpendManaAsThoughAnotherColor": [
+   "SpendManaAsThoughAnotherColor"
+  ],
+  "SpendOnlyColorOnX": [
+   "SpendOnlyColorOnX"
+  ],
   "StatePredicate": [
    "AnyPlayerControlsNoCreatures",
    "CardsInGraveyardAtLeast",
@@ -801,6 +843,7 @@
    "LandsPlayedThisTurnAtLeast",
    "LoneAttackerForYou",
    "NoncreatureSpellsCastThisTurn",
+   "NoneOnTheBattlefield",
    "OpponentControlsMoreLandsThanYou",
    "OpponentHasMoreCardsInHand",
    "SpellsCastThisTurn",
@@ -835,6 +878,7 @@
    "EnteringWithXAtLeast",
    "FirstAttackThisTurn",
    "HostAttacksWithAnother",
+   "IsChosenPlayer",
    "IsFormerHost",
    "IsHost",
    "IsSelf",
@@ -859,6 +903,45 @@
   ]
  },
  "classes": {
+  "ActivatedAbilitiesCostMore": {
+   "category": "ActivatedAbilitiesCostMore",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "permanents",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ActivatedAbilitiesCostMore"
+  },
   "ActivatedAbility": {
    "category": "ActivatedAbility",
    "fields": [
@@ -1590,6 +1673,23 @@
    "module": "mtg_bot.effects.modifiers",
    "qualname": "AddInstances"
   },
+  "AddManaEqualToSacrificedManaValue": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "color",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "AddManaEqualToSacrificedManaValue"
+  },
   "AddManaInAnyCombination": {
    "category": "Effect",
    "fields": [
@@ -1825,6 +1925,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.artifact_mechanics",
    "qualname": "AddOneManaOfImprintedColors"
+  },
+  "AddOneManaOfTypeProduced": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "AddOneManaOfTypeProduced"
   },
   "AddOneManaSacrificedLandCouldProduce": {
    "category": "Effect",
@@ -5907,12 +6014,19 @@
      "type": {
       "of": {
        "categories": [
+        "ActivatedAbilitiesCostMore",
         "CastOnlyBeforeStep",
+        "ChooseOpponentAsEnters",
+        "CostsMorePerTargetBeyondFirst",
+        "DiscardToTopOfLibraryInstead",
         "DoesntUntap",
         "EnteringDoesntCauseTriggers",
         "GrantsTriggerToCreatures",
         "MultiManaLandsProduceColorless",
+        "PlayersSkipUntapSteps",
         "SpellTaxPerOtherSpellThisTurn",
+        "SpendManaAsThoughAnotherColor",
+        "SpendOnlyColorOnX",
         "StateTrigger",
         "UntapLimit"
        ],
@@ -6425,6 +6539,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_ub",
    "qualname": "ChooseNoMode"
+  },
+  "ChooseOpponentAsEnters": {
+   "category": "ChooseOpponentAsEnters",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ChooseOpponentAsEnters"
   },
   "ChooseOpponentsExiledCardWithCounterMayPlayFree": {
    "category": "Effect",
@@ -7146,6 +7267,23 @@
    "module": "mtg_bot.cards.base",
    "qualname": "CostReduction"
   },
+  "CostsMorePerTargetBeyondFirst": {
+   "category": "CostsMorePerTargetBeyondFirst",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "CostsMorePerTargetBeyondFirst"
+  },
   "CountAttackingCreatures": {
    "category": "Formula",
    "fields": [],
@@ -7320,6 +7458,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.stack_control",
    "qualname": "CounterTargetSpell"
+  },
+  "CounterTargetSpellWithManaValueX": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "CounterTargetSpellWithManaValueX"
   },
   "CounterTargetStackObject": {
    "category": "Effect",
@@ -7499,6 +7644,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "CounterThenWhenItAttacksMonarch"
+  },
+  "CounterUnlessPaysXElseTapsLandsLosesMana": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "CounterUnlessPaysXElseTapsLandsLosesMana"
   },
   "CountersPutBy": {
    "category": "TriggerPredicate",
@@ -8416,6 +8568,48 @@
    "module": "mtg_bot.effects.generic.damage",
    "qualname": "DealDamageAnyTarget"
   },
+  "DealDamageAnyTargetAndYou": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "name": "to_you",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageAnyTargetAndYou"
+  },
   "DealDamageByFormula": {
    "category": "Effect",
    "fields": [
@@ -8517,6 +8711,34 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.divided_damage",
    "qualname": "DealDamageDividedAmongTargets"
+  },
+  "DealDamageDividedEvenlyAmongAnyNumberOfTargets": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageDividedEvenlyAmongAnyNumberOfTargets"
   },
   "DealDamageEachOpponent": {
    "category": "Effect",
@@ -8668,6 +8890,94 @@
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "DealDamageFromEvent"
   },
+  "DealDamageGainLifeCappedByTarget": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageGainLifeCappedByTarget"
+  },
+  "DealDamageNoRegenerationExileIfDies": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageNoRegenerationExileIfDies"
+  },
   "DealDamagePaidInEnergy": {
    "category": "Effect",
    "fields": [
@@ -8800,6 +9110,46 @@
    "module": "mtg_bot.effects.generic.damage",
    "qualname": "DealDamageToControllerAndAddMana"
   },
+  "DealDamageToEachCreatureAndEachPlayer": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "'ObjectPredicate'",
+     "name": "creature_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageToEachCreatureAndEachPlayer"
+  },
   "DealDamageToEachTarget": {
    "category": "Effect",
    "fields": [
@@ -8833,6 +9183,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.roto_board",
    "qualname": "DealDamageToEachTarget"
+  },
+  "DealDamageToItsController": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "amount",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageToItsController"
   },
   "DealDamageToOpponentCreature": {
    "category": "Effect",
@@ -9105,6 +9473,35 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.damage",
    "qualname": "DealDamageToTargetTappedCreature"
+  },
+  "DealDamageToThatPlayer": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "default": 1,
+     "name": "amount",
+     "required": false,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DealDamageToThatPlayer"
   },
   "DealNDamageToEachCreature": {
    "category": "Effect",
@@ -9658,6 +10055,26 @@
    "module": "mtg_bot.effects.generic.destroy",
    "qualname": "DestroyUpToOneTargetNonlandPermanent"
   },
+  "DestroyXTargetsThenDamagePerDestroyed": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "'ObjectPredicate'",
+     "name": "target_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DestroyXTargetsThenDamagePerDestroyed"
+  },
   "DevotionTo": {
    "category": "Formula",
    "fields": [
@@ -9761,6 +10178,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "DiscardThenDrawTokensPerNonland"
+  },
+  "DiscardToTopOfLibraryInstead": {
+   "category": "DiscardToTopOfLibraryInstead",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "DiscardToTopOfLibraryInstead"
   },
   "DiscardUpToNThenDrawThatMany": {
    "category": "Effect",
@@ -11728,6 +12152,13 @@
    "module": "mtg_bot.effects.generic.life",
    "qualname": "GainLife"
   },
+  "GainLifeAndDamageYourCreatureByDamageDealtToYouThisTurn": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "GainLifeAndDamageYourCreatureByDamageDealtToYouThisTurn"
+  },
   "GainProtectionFromEverythingUntilYourNextTurn": {
    "category": "Effect",
    "fields": [],
@@ -12978,6 +13409,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.object_predicates",
    "qualname": "IsBlocking"
+  },
+  "IsChosenPlayer": {
+   "category": "TriggerPredicate",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "IsChosenPlayer"
   },
   "IsCreature": {
    "category": "ObjectPredicate",
@@ -14491,6 +14929,26 @@
    "module": "mtg_bot.effects.state_predicates",
    "qualname": "NoncreatureSpellsCastThisTurn"
   },
+  "NoneOnTheBattlefield": {
+   "category": "StatePredicate",
+   "fields": [
+    {
+     "annotation": "'ObjectPredicate'",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "NoneOnTheBattlefield"
+  },
   "Not": {
    "category": "TriggerPredicate",
    "fields": [
@@ -15308,6 +15766,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_glue",
    "qualname": "PlayExiledCardFreeIfAnyLibraryAtMost"
+  },
+  "PlayersSkipUntapSteps": {
+   "category": "PlayersSkipUntapSteps",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "PlayersSkipUntapSteps"
   },
   "PoisonCountersEqualToDamage": {
    "category": "Effect",
@@ -17358,6 +17823,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.targeted_removal",
    "qualname": "RemoveTargetPermanents"
+  },
+  "ReorderTargetPlayersTopCardsMayShuffle": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "count",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ReorderTargetPlayersTopCardsMayShuffle"
   },
   "ReorderTopCards": {
    "category": "Effect",
@@ -20746,6 +21228,49 @@
    "module": "mtg_bot.effects.state_predicates",
    "qualname": "SpellsCastThisTurn"
   },
+  "SpendManaAsThoughAnotherColor": {
+   "category": "SpendManaAsThoughAnotherColor",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "spend",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "name": "as_though",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "SpendManaAsThoughAnotherColor"
+  },
+  "SpendOnlyColorOnX": {
+   "category": "SpendOnlyColorOnX",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "color",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "SpendOnlyColorOnX"
+  },
   "SquadCostPaid": {
    "category": "ObjectPredicate",
    "fields": [],
@@ -21371,6 +21896,13 @@
    "module": "mtg_bot.effects.generic.tap",
    "qualname": "TapTargetOpponentPermanentAndStunIt"
   },
+  "TapTargetPlayersLandsAndEmptyManaPool": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "TapTargetPlayersLandsAndEmptyManaPool"
+  },
   "TapTargetPutStunCounters": {
    "category": "Effect",
    "fields": [
@@ -21833,6 +22365,13 @@
    "module": "mtg_bot.effects.generic.opponent_punishers",
    "qualname": "TargetOpponentSacrificesCreatureOtherThanEnchanted"
   },
+  "TargetPlayerActivatesLandsManaYouAddIt": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "TargetPlayerActivatesLandsManaYouAddIt"
+  },
   "TargetPlayerDiscards": {
    "category": "Effect",
    "fields": [
@@ -21975,6 +22514,34 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_ub",
    "qualname": "TargetPlayerExilesTopNYouMayPlayThem"
+  },
+  "TargetPlayerGainsLife": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "TargetPlayerGainsLife"
   },
   "TargetPlayerLosesLife": {
    "category": "Effect",
@@ -22244,6 +22811,24 @@
    "module": "mtg_bot.effects.generic.emblem",
    "qualname": "TezzeretEmblemBeginCombat"
   },
+  "ThatPlayerDraws": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "count",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ThatPlayerDraws"
+  },
   "ThatPlayerDrawsAndGainsControlOfSource": {
    "category": "Effect",
    "fields": [
@@ -22261,6 +22846,51 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.artifact_mechanics",
    "qualname": "ThatPlayerDrawsAndGainsControlOfSource"
+  },
+  "ThatPlayersCardsInHandMinus": {
+   "category": "Formula",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 0,
+     "name": "n",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ThatPlayersCardsInHandMinus"
+  },
+  "ThatPlayersPermanentsMatching": {
+   "category": "Formula",
+   "fields": [
+    {
+     "annotation": "'ObjectPredicate'",
+     "name": "predicate",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ThatPlayersPermanentsMatching"
+  },
+  "ThatPlayersUntappedLandsAsTurnBegan": {
+   "category": "Formula",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_c",
+   "qualname": "ThatPlayersUntappedLandsAsTurnBegan"
   },
   "ThenItsControllerDraws": {
    "category": "Effect",
@@ -23390,6 +24020,10 @@
     {
      "name": "CARD_PUT_INTO_GRAVEYARD",
      "value": "card_put_into_graveyard"
+    },
+    {
+     "name": "TAPPED_FOR_MANA",
+     "value": "tapped_for_mana"
     }
    ],
    "module": "mtg_bot.effects.predicates",

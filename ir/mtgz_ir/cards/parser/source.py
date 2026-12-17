@@ -18,6 +18,7 @@ from mtgz_ir.cards.base import CardPrinting, parse_mana_cost
 from mtgz_ir.cards.parser.printing_keywords import _parse_cycling_line
 from mtgz_ir.cards.parser.text import _strip_reminder_text
 from mtgz_ir.cards.pools import load_pool_cards, resolve_pool_name, active_pool_name
+from mtgz_ir.cards.parser.alpha_c import build_alpha_c_printing
 from mtgz_ir.cards.parser.artifact_builder import _build_artifact_printing
 from mtgz_ir.cards.parser.creature_builder import _build_creature_printing
 from mtgz_ir.cards.parser.equipment_builder import _build_equipment_printing
@@ -158,6 +159,9 @@ def _build_printing_unpinned(card: dict) -> CardPrinting | None:
         _build_spacecraft_printing,
         _build_artifact_printing,
         _build_conspiracy_printing,
+        # Last (it claims only what every other builder declined): Limited
+        # Edition Alpha's shapes (docs/ENGINE.md 290.3).
+        build_alpha_c_printing,
     ):
         built = builder(card)
         if built is not None:

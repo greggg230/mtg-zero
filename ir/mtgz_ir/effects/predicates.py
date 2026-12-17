@@ -348,6 +348,10 @@ class Event(str, Enum):
     # IR (the mtg-zero Rust engine, ENGINE.md 220.3): no dispatch site fires
     # it here.
     CARD_PUT_INTO_GRAVEYARD = "card_put_into_graveyard"
+    # "Whenever a player taps a land for mana" (Manabarbs, Mana Flare): a
+    # permanent was tapped for mana (CR 106.12). Subjects: the permanent, and
+    # the player who activated its mana ability.
+    TAPPED_FOR_MANA = "tapped_for_mana"
 
 
 # Subject-slot names per event. Used by the engine to validate that a
@@ -407,6 +411,7 @@ EVENT_SUBJECTS: dict[Event, tuple[str, ...]] = {
     Event.CLASS_LEVEL_GAINED: ("obj", "level"),
     Event.LEAVES_GRAVEYARD: ("player", "card"),
     Event.CARD_PUT_INTO_GRAVEYARD: ("player", "card"),
+    Event.TAPPED_FOR_MANA: ("obj", "player"),
 }
 
 
