@@ -81,6 +81,7 @@
    "LifeAtMostHalfStartingLife",
    "NameStickerGate",
    "NthSpellThisTurn",
+   "OnlyOwnerMayActivate",
    "OpponentsControlAtLeast",
    "OptionalAdditionalCostPaid",
    "PerBasicLandTypeAmongLandsYouControl",
@@ -126,6 +127,12 @@
   ],
   "DoesntUntap": [
    "DoesntUntap"
+  ],
+  "DontLoseForNoLife": [
+   "DontLoseForNoLife"
+  ],
+  "DrawInsteadOfGainingLife": [
+   "DrawInsteadOfGainingLife"
   ],
   "Dredge": [
    "Dredge"
@@ -435,6 +442,7 @@
    "MayExileThatCardFromYourGraveyard",
    "MayHaveSourceDealDamageToTarget",
    "MayMillDamageThenMayTakeCreature",
+   "MayPayForMorePreventionThisTurn",
    "MayPlayFromGraveyardThisTurn",
    "MayRemoveCounterFromSourceThen",
    "MayTapOrUntapTarget",
@@ -478,8 +486,11 @@
    "PoisonCountersEqualToDamage",
    "PossibilityTechnicianETBEffect",
    "PowerPumpThenDestroyIfAttacked",
+   "PreventAllButFromChosenUnblockedCreature",
    "PreventAllCombatDamageThisTurn",
    "PreventCombatDamageToAndByTarget",
+   "PreventNextDamageThisTurn",
+   "PreventNextTimeChosenSourceDamagesYou",
    "Pump",
    "PumpAllCreaturesUEOT",
    "PumpCreaturesOpponentsControlUntilEOT",
@@ -534,6 +545,8 @@
    "ReanimateTargetCreatureCardFromDefendersGraveyard",
    "ReconfigureAttach",
    "ReconfigureUnattach",
+   "RedirectNextDamageFromSelfToOwner",
+   "RedirectNextTimeChosenSourceDamagesTargetToYou",
    "ReflexiveWhenYouDo",
    "RegenerateEnchantedCreature",
    "RegenerateSource",
@@ -592,6 +605,7 @@
    "SacrificeSelfUnlessTapPermanent",
    "SacrificeSelfUnlessVoidActive",
    "SacrificeSourceThen",
+   "SacrificeThatManyNontokenPermanentsOrLose",
    "SawAttacksOptionalSacDrawEffect",
    "ScheduleDelayedEffect",
    "ScheduleSelfSacAtNextEndStep",
@@ -630,6 +644,7 @@
    "SourceDealsToughnessDamageToDeadCreaturesController",
    "SourceFightsTarget",
    "SourceGainsStaticAbility",
+   "SourcesOwnerLosesHalfLifeRoundedUp",
    "Surveil",
    "SurveyMechanActivationEffect",
    "SwapArtifactWithGraveyardArtifact",
@@ -792,8 +807,14 @@
    "GrantKeyword",
    "PowerToughnessBonus"
   ],
+  "LoseLifeEqualToLifeTotalAsEnters": [
+   "LoseLifeEqualToLifeTotalAsEnters"
+  ],
   "ManaCost": [
    "ManaCost"
+  ],
+  "MaySkipDrawStepDrawForNoAttacks": [
+   "MaySkipDrawStepDrawForNoAttacks"
   ],
   "MultiManaLandsProduceColorless": [
    "MultiManaLandsProduceColorless"
@@ -872,6 +893,9 @@
   "PlayersSkipUntapSteps": [
    "PlayersSkipUntapSteps"
   ],
+  "RedirectUnblockedCreaturesDamageToSelf": [
+   "RedirectUnblockedCreaturesDamageToSelf"
+  ],
   "RemovalRider": [
    "ControllerCreatesTokens",
    "ControllerGainsLifeEqualToPower",
@@ -879,6 +903,9 @@
    "ControllerSearchesForBasicLand",
    "IfYouControlledItDraw",
    "OtherPlayersCreateTokenCopy"
+  ],
+  "RemoveCounterToPreventEachDamage": [
+   "RemoveCounterToPreventEachDamage"
   ],
   "ReplacementEffect": [
    "ReplacementEffect"
@@ -6187,16 +6214,22 @@
         "CostsMorePerTargetBeyondFirst",
         "DiscardToTopOfLibraryInstead",
         "DoesntUntap",
+        "DontLoseForNoLife",
+        "DrawInsteadOfGainingLife",
         "EnchantedPermanentRule",
         "EnteringDoesntCauseTriggers",
         "GrantsTriggerToCreatures",
         "LandOfTypeTappedForManaAddsMana",
         "LandsOfTypeAreCreatures",
         "LandsOfTypeAreType",
+        "LoseLifeEqualToLifeTotalAsEnters",
+        "MaySkipDrawStepDrawForNoAttacks",
         "MultiManaLandsProduceColorless",
         "PermanentsGet",
         "PermanentsHaveActivatedAbility",
         "PlayersSkipUntapSteps",
+        "RedirectUnblockedCreaturesDamageToSelf",
+        "RemoveCounterToPreventEachDamage",
         "SpellTaxPerOtherSpellThisTurn",
         "SpendManaAsThoughAnotherColor",
         "SpendOnlyColorOnX",
@@ -10495,6 +10528,13 @@
    "module": "mtg_bot.effects.pt_formulas",
    "qualname": "DomainPT"
   },
+  "DontLoseForNoLife": {
+   "category": "DontLoseForNoLife",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "DontLoseForNoLife"
+  },
   "DoomsdayPile": {
    "category": "Effect",
    "fields": [
@@ -10711,6 +10751,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.layout_face_effects",
    "qualname": "DrawHalfLibraryRoundedUp"
+  },
+  "DrawInsteadOfGainingLife": {
+   "category": "DrawInsteadOfGainingLife",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "DrawInsteadOfGainingLife"
   },
   "DrawIsFirstInOwnDrawStep": {
    "category": "ObjectPredicate",
@@ -14780,6 +14827,13 @@
    "module": "mtg_bot.effects.generic.layout_face_effects",
    "qualname": "LoseLifeEqualToEventAmount"
   },
+  "LoseLifeEqualToLifeTotalAsEnters": {
+   "category": "LoseLifeEqualToLifeTotalAsEnters",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "LoseLifeEqualToLifeTotalAsEnters"
+  },
   "LoseLifePerCounterOnSource": {
    "category": "Effect",
    "fields": [
@@ -15159,6 +15213,32 @@
    "module": "mtg_bot.effects.generic.cube_creatures_ub",
    "qualname": "MayMillDamageThenMayTakeCreature"
   },
+  "MayPayForMorePreventionThisTurn": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "cost",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "MayPayForMorePreventionThisTurn"
+  },
   "MayPlayFromGraveyardThisTurn": {
    "category": "Effect",
    "fields": [],
@@ -15194,6 +15274,26 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.alpha_auras",
    "qualname": "MayRemoveCounterFromSourceThen"
+  },
+  "MaySkipDrawStepDrawForNoAttacks": {
+   "category": "MaySkipDrawStepDrawForNoAttacks",
+   "fields": [
+    {
+     "annotation": "tuple[str, ...]",
+     "name": "keywords",
+     "required": true,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "MaySkipDrawStepDrawForNoAttacks"
   },
   "MayTapOrUntapTarget": {
    "category": "Effect",
@@ -15745,6 +15845,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "OneOrMoreBatch"
+  },
+  "OnlyOwnerMayActivate": {
+   "category": "Condition",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "OnlyOwnerMayActivate"
   },
   "OpponentControlsMoreLandsThanYou": {
    "category": "StatePredicate",
@@ -16654,6 +16761,23 @@
    "module": "mtg_bot.effects.modifiers",
    "qualname": "PowerToughnessBonus"
   },
+  "PreventAllButFromChosenUnblockedCreature": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "left",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "PreventAllButFromChosenUnblockedCreature"
+  },
   "PreventAllCombatDamageThisTurn": {
    "category": "Effect",
    "fields": [],
@@ -16694,6 +16818,74 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.roto_damage",
    "qualname": "PreventCombatDamageToAndByTarget"
+  },
+  "PreventNextDamageThisTurn": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "Union[int, Formula]",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "items": [
+       {
+        "t": "int"
+       },
+       {
+        "categories": [
+         "Formula"
+        ],
+        "t": "ref"
+       }
+      ],
+      "t": "union"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "name": "recipient",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "PreventNextDamageThisTurn"
+  },
+  "PreventNextTimeChosenSourceDamagesYou": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str | None",
+     "default": null,
+     "name": "color",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "opt"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "gain_life",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "PreventNextTimeChosenSourceDamagesYou"
   },
   "Pump": {
    "category": "Effect",
@@ -18371,6 +18563,47 @@
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "ReconfigureUnattach"
   },
+  "RedirectNextDamageFromSelfToOwner": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "name": "amount",
+     "required": true,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "RedirectNextDamageFromSelfToOwner"
+  },
+  "RedirectNextTimeChosenSourceDamagesTargetToYou": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "RedirectNextTimeChosenSourceDamagesTargetToYou"
+  },
+  "RedirectUnblockedCreaturesDamageToSelf": {
+   "category": "RedirectUnblockedCreaturesDamageToSelf",
+   "fields": [
+    {
+     "annotation": "bool",
+     "name": "while_untapped",
+     "required": true,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "RedirectUnblockedCreaturesDamageToSelf"
+  },
   "ReflexiveWhenYouDo": {
    "category": "Effect",
    "fields": [
@@ -18557,6 +18790,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.targeted_removal",
    "qualname": "RemoveAllMatching"
+  },
+  "RemoveCounterToPreventEachDamage": {
+   "category": "RemoveCounterToPreventEachDamage",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "counter",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "RemoveCounterToPreventEachDamage"
   },
   "RemoveCountersFromSelfCost": {
    "category": "CostAtom",
@@ -21248,6 +21498,13 @@
    "module": "mtg_bot.effects.generic.roto_mana",
    "qualname": "SacrificeSourceThen"
   },
+  "SacrificeThatManyNontokenPermanentsOrLose": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "SacrificeThatManyNontokenPermanentsOrLose"
+  },
   "SawAttacksOptionalSacDrawEffect": {
    "category": "Effect",
    "fields": [],
@@ -22206,6 +22463,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.alpha_creatures",
    "qualname": "SourceInCombatWith"
+  },
+  "SourcesOwnerLosesHalfLifeRoundedUp": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_d",
+   "qualname": "SourcesOwnerLosesHalfLifeRoundedUp"
   },
   "SpellCastFromGraveyard": {
    "category": "Condition",

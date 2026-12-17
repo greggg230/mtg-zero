@@ -122,6 +122,70 @@
   ]
  },
  {
+  "name": "Circle of Protection: Blue",
+  "oracle_id": "d7572f17-f85d-45c0-ac64-43aac760eafe",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "A source of damage is a permanent, a spell on the stack (including one that creates a permanent), or any object referred to by an object on the stack. A source doesn’t need to be capable of dealing damage to be a legal choice."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can be used even when there is no damage to prevent. It prevents the next damage (if any) from the source this turn."
+   }
+  ]
+ },
+ {
+  "name": "Circle of Protection: Green",
+  "oracle_id": "41b0f347-1398-4778-bf3f-4007d8a77162",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "A source of damage is a permanent, a spell on the stack (including one that creates a permanent), or any object referred to by an object on the stack. A source doesn’t need to be capable of dealing damage to be a legal choice."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can be used even when there is no damage to prevent. It prevents the next damage (if any) from the source this turn."
+   }
+  ]
+ },
+ {
+  "name": "Circle of Protection: Red",
+  "oracle_id": "df2738fe-9cd1-4347-8808-105fcfde1190",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "A source of damage is a permanent, a spell on the stack (including one that creates a permanent), or any object referred to by an object on the stack. A source doesn’t need to be capable of dealing damage to be a legal choice."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can be used even when there is no damage to prevent. It prevents the next damage (if any) from the source this turn."
+   }
+  ]
+ },
+ {
+  "name": "Circle of Protection: White",
+  "oracle_id": "5f46f86a-9779-4ed3-99cb-76a03d380598",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "A source of damage is a permanent, a spell on the stack (including one that creates a permanent), or any object referred to by an object on the stack. A source doesn’t need to be capable of dealing damage to be a legal choice."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can be used even when there is no damage to prevent. It prevents the next damage (if any) from the source this turn."
+   }
+  ]
+ },
+ {
   "name": "Clockwork Beast",
   "oracle_id": "eb97c8db-ac6c-476c-b14d-87785e9c82f0",
   "rulings": [
@@ -183,6 +247,11 @@
     "text": "A permanent with indestructible can't be destroyed, but it can still be sacrificed, exiled, put into a graveyard, and so on."
    }
   ]
+ },
+ {
+  "name": "Conservator",
+  "oracle_id": "1940e56d-0972-4ca4-946c-bbd42dde1dcb",
+  "rulings": []
  },
  {
   "name": "Control Magic",
@@ -451,6 +520,17 @@
   "rulings": []
  },
  {
+  "name": "Forcefield",
+  "oracle_id": "bd6823fb-a696-4e6d-9c5e-3b55dfe03730",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "This can’t be used to prevent damage caused by a blocked creature with Trample ability."
+   }
+  ]
+ },
+ {
   "name": "Gaea's Liege",
   "oracle_id": "8d134a60-e1e5-4163-8bdc-36af91567185",
   "rulings": [
@@ -522,6 +602,16 @@
  {
   "name": "Green Ward",
   "oracle_id": "727ab7f2-741e-4442-b5cb-e3032549fa87",
+  "rulings": []
+ },
+ {
+  "name": "Guardian Angel",
+  "oracle_id": "1a91ca69-e890-41dc-866b-3aabf10c9a9c",
+  "rulings": []
+ },
+ {
+  "name": "Healing Salve",
+  "oracle_id": "8da8644c-75a1-4fe9-8e94-900d948d631c",
   "rulings": []
  },
  {
@@ -619,8 +709,34 @@
   "rulings": []
  },
  {
+  "name": "Island Sanctuary",
+  "oracle_id": "7d1769d0-d942-45b3-a31c-2bbe45e68661",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If the replacement effect is applied, the effect will continue until your next turn even if this card leaves the battlefield."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you get multiple draws or you use a spell or ability during the draw step to draw extra cards, you can have the replacement effect apply to any one or all of those. You need only have it apply once to get the effect. If you skip more than one, there is no additional effect."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Since the draw is replaced, you can't use the same draw to do other things."
+   }
+  ]
+ },
+ {
   "name": "Ivory Cup",
   "oracle_id": "8e2017c3-057d-4e30-bd60-f486fddbc6ca",
+  "rulings": []
+ },
+ {
+  "name": "Jade Monolith",
+  "oracle_id": "1e105ab7-fb10-4cfd-ac2f-5e11488cf1b0",
   "rulings": []
  },
  {
@@ -782,6 +898,57 @@
     "date": "2009-10-01",
     "source": "wotc",
     "text": "If multiple effects modify your hand size, apply them in timestamp order. For example, if you put Null Profusion (an enchantment that says your maximum hand size is two) onto the battlefield and then put Library of Leng onto the battlefield, you'll have no maximum hand size. However, if those permanents entered in the opposite order, your maximum hand size would be two."
+   }
+  ]
+ },
+ {
+  "name": "Lich",
+  "oracle_id": "5b7515f2-7a5a-4e2a-9784-6cbacd768172",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If an opponent steals control of Lich and no other effect prevents you from losing with a life total of zero, you will lose the game due to a zero life total as a State-Based Action before you can take any actions. The last sentence doesn't apply in this case since the Lich didn't leave the battlefield."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If an opponent steals control of Lich, their life total does not change. The life total changes for a player only when it enters under that player's control."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you have multiple Lich cards on the battlefield, you must sacrifice a permanent for each damage done to you for each Lich. This is because the sacrifice is a triggered ability. But you only draw one card for each life gained regardless of how many Liches you have. This is because the draw is a replacement effect and not a triggered one. You lose if any one of the Liches leaves the battlefield."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you take more than one damage at a time, sacrifice the permanents for that damage simultaneously. This allows you to sacrifice both a creature and any Aura that is on it all at once."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can lose life and take damage, and thereby have a negative life total, while Lich is on the battlefield."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can't pay life, just like any player at less than one life can't pay life. You can pay zero life if you want."
+   },
+   {
+    "date": "2010-08-15",
+    "source": "wotc",
+    "text": "Note that usually you will have 0 or less life at the time Lich leaves the battlefield causing you to lose as a State-Based Action before the last ability can even go on the stack."
+   },
+   {
+    "date": "2010-08-15",
+    "source": "wotc",
+    "text": "The last ability will cause you to lose the game even if you somehow manage to have a life total greater than 0 at the time the Lich leaves the battlefield or if some other effect would prevent you from losing for having 0 life. If, on the other hand, some effect such as that from Platinum Angel says that you can't lose the game then even the last ability of the Lich cannot cause you to do so. The ability will just resolve and the game will continue as normal."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "The last ability will cause you to lose the game even if you somehow manage to have a life total greater than 0 at the time the Lich is put into the graveyard or if some other effect would prevent you from losing for having 0 life. If, on the other hand, some effect such as that from Platinum Angel says that you can't lose the game then even the last ability of the Lich cannot cause you to do so. The ability will just resolve and the game will continue as normal."
    }
   ]
  },
@@ -1095,6 +1262,27 @@
   ]
  },
  {
+  "name": "Personal Incarnation",
+  "oracle_id": "6e49a5b8-6bc4-4c7b-82c1-957f1fb0ca5f",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The owner of the Incarnation loses life when it is destroyed, not the controller. So if you control your opponent's Incarnation you can let it die to make them lose life."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You do not lose life if this card is exiled or sent someplace without going to the graveyard first."
+   },
+   {
+    "date": "2007-02-01",
+    "source": "wotc",
+    "text": "If you attempt to halve a negative life total, you halve 0. This means that the life total stays the same. A life total of -10 would remain -10."
+   }
+  ]
+ },
+ {
   "name": "Pestilence",
   "oracle_id": "dafe63ef-f3d6-45e7-877a-573da92ba85e",
   "rulings": [
@@ -1205,6 +1393,17 @@
   "rulings": []
  },
  {
+  "name": "Reverse Damage",
+  "oracle_id": "eaaf7c30-f463-4115-a40e-7dc717063413",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It only affects damage dealt by the source one time. If the source damages you a second time this turn, the damage will not be reversed."
+   }
+  ]
+ },
+ {
   "name": "Righteousness",
   "oracle_id": "3f6b2f76-0364-415e-a6a2-e9e5bf31b745",
   "rulings": [
@@ -1212,6 +1411,32 @@
     "date": "2009-10-01",
     "source": "wotc",
     "text": "A “blocking creature” is one that has been declared as a blocker this combat, or one that was put onto the battlefield blocking this combat. Unless that creature leaves combat, it continues to be a blocking creature through the end of combat step, even if the creature or creatures it was blocking are no longer on the battlefield or have otherwise left combat."
+   }
+  ]
+ },
+ {
+  "name": "Rock Hydra",
+  "oracle_id": "aff84707-f5f8-4f53-869e-feec78da8d8d",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If put onto the battlefield without casting it from your hand, X will be zero."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Once on the battlefield, the X is considered to be zero when calculating its mana cost."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "If damage that would be dealt to Rock Hydra can't be prevented, you still remove a +1/+1 counter from it for each 1 damage dealt."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "You can activate the activated ability that prevents damage any time, even if no source seems likely to deal damage to you in the near future. It will prevent the next 1 damage that would be dealt this turn, even if that turns out to be much later in the turn."
    }
   ]
  },
@@ -1235,6 +1460,11 @@
     "text": "You must sacrifice exactly one creature to cast this spell; you cannot cast it without sacrificing a creature, and you cannot sacrifice additional creatures."
    }
   ]
+ },
+ {
+  "name": "Samite Healer",
+  "oracle_id": "95a0ca48-d924-47f4-86ed-42c673ee778c",
+  "rulings": []
  },
  {
   "name": "Scavenging Ghoul",
@@ -1471,6 +1701,27 @@
   "name": "Uthden Troll",
   "oracle_id": "d6329dcc-b450-482a-8ee3-45449f7a4b3d",
   "rulings": []
+ },
+ {
+  "name": "Veteran Bodyguard",
+  "oracle_id": "d29078c0-1fb8-437a-81d1-bb319f646941",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Damage goes to the Bodyguard as long as he is untapped. This works even if he is blocking."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If a creature is blocked but Trample damage is still done to a player, this damage can't be redirected to the Bodyguard because the Bodyguard only takes damage from unblocked creatures."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you have multiple Veteran Bodyguards, you can decide which one receives the redirected damage each time damage would be dealt to you."
+   }
+  ]
  },
  {
   "name": "Volcanic Eruption",
