@@ -52174,4 +52174,9 @@ The independent checker (`rules_check.rs`) lacked two of lane b's restrictions, 
 (Ironclaw Orcs) and "can't attack unless defending player controls an Island" (Sea Serpent), and so called a Lure and a Nettling
 Imp disobeyed that can't be obeyed (508.1d, 509.1c; fuzz seeds 5251 and 20911). The engine was right in both.
 
+Results on 2238b97d: gate.py suite passed (3,575 engine tests; 2,000 games each of four pools) and gate.py engine passed (every
+digest as recorded: cube b6021c57c36dc795, encoding-free 2ee3f2b7d92bbbd7; farm compatibility; one live-run test fenced). Alpha
+fuzz: 6,000 games clean (seeds 0, 20000 and 30000 on), every card used; `--chance 10` 300 games on seeds 5000 and 40000,
+`--belief 2` and `--hidden` 300 each, all clean.
+
 Tests: `tests/cards_alpha_x.rs`.
