@@ -2966,6 +2966,7 @@ fn encoding_gap_census() {
                             engine::layers::Until::Forever => "Forever",
                             engine::layers::Until::YourNextTurn => "YourNextTurn",
                             engine::layers::Until::EndOfCombat => "EndOfCombat",
+                            engine::layers::Until::WhileCounter(_) => "WhileCounter",
                             engine::layers::Until::WhileOnBattlefield(_) => "WhileOnBattlefield",
                             engine::layers::Until::WhileSource => "WhileSource",
                         };

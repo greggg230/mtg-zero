@@ -5,9 +5,10 @@
 use super::Lowerer;
 use crate::alpha_f::AF;
 use crate::copies::Except;
-use crate::db::{types, Filter};
+use crate::db::{types, Counter, Filter, Mod};
+use crate::layers::Until;
 use crate::mana::ManaMask;
-use crate::program::{Amount, Builder, Ext, Op, SpellOf, Who};
+use crate::program::{Amount, Builder, Ext, On, Op, SpellOf, Who};
 use card_ir::{cats, nodes};
 
 fn af(op: AF) -> Op {
@@ -70,9 +71,45 @@ pub(crate) fn lower_effect_alpha_f(l: &mut Lowerer, b: &mut Builder, e: &cats::E
             b.op(af(AF::BecomeCopyKeepingColor { tgt }));
             b.patch(may);
         }
+        // "Put a <counter> counter on target non-<type> land. That land is a
+        // <type> for as long as it has a <counter> counter on it." (CR
+        // 305.7, 611.2b; `layer4.rs`.)
+        E::PutCounterOnTargetLandItIsTypeWhileItHasIt(nodes::PutCounterOnTargetLandItIsTypeWhileItHasIt { counter, land_type, excluded }) => {
+            const WHAT: &str = "PutCounterOnTargetLandItIsTypeWhileItHasIt";
+            let Some(sub) = super::alpha_b::basic_land_type(l, &format!("{WHAT}.land_type"), land_type) else { return true };
+            let Some(not) = super::alpha_b::basic_land_type(l, &format!("{WHAT}.excluded"), excluded) else { return true };
+            let Some(k) = named_counter(l, WHAT, counter) else { return true };
+            let f = Filter::And(Box::new(Filter::Type(types::LAND)), Box::new(Filter::Not(Box::new(Filter::Subtype(not)))));
+            let tgt = b.target(f, 1, 1);
+            b.op(af(AF::PutCounterFromThis { tgt, counter: k }));
+            b.op(Op::Ext(Ext::Apply { on: On::Target(tgt), mods: vec![Mod::LandType(sub)], until: Until::WhileCounter(k) }));
+        }
+        // "At the beginning of each of your upkeeps for the rest of the game,
+        // remove all <counter> counters from a land that a <counter> counter
+        // was put onto with this <permanent> but that a <counter> counter has
+        // not been removed from with this <permanent>." (CR 603.7.)
+        E::EachOfYourUpkeepsUnmarkALandOfThisPermanent(nodes::EachOfYourUpkeepsUnmarkALandOfThisPermanent { counter }) => {
+            let Some(k) = named_counter(l, "EachOfYourUpkeepsUnmarkALandOfThisPermanent", counter) else { return true };
+            let mut d = Builder::default();
+            d.op(af(AF::RemoveCountersPutWithThis { counter: k }));
+            let k = l.delayed_ability(d.finish());
+            b.op(Op::Ext(Ext::Delay { k, when: crate::db::DelayedWhen::EachOfYourUpkeeps, about: crate::program::About::Nothing }));
+        }
         _ => return false,
     }
     true
+}
+
+/// A counter with a name and no rules of its own (CR 122.1): what
+/// `Until::WhileCounter` is encoded with.
+fn named_counter(l: &mut Lowerer, what: &str, s: &str) -> Option<Counter> {
+    match super::effect_ext::counter_by_name(l, s) {
+        k @ Counter::Named(_) if !s.is_empty() => Some(k),
+        _ => {
+            l.unsupported(format!("{what}.counter({s})"));
+            None
+        }
+    }
 }
 
 /// "... except ... it has "<triggered ability>"" (CR 707.9a): the ability as a

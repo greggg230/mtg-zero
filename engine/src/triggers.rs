@@ -902,10 +902,10 @@ impl Game {
             W::EndOfCombat => step == crate::game::Step::EndCombat,
             // (Checked only as a step begins: one created during its
             // controller's upkeep waits for their next one.)
-            W::YourNextUpkeep => step == crate::game::Step::Upkeep && ap == d.controller,
+            W::YourNextUpkeep | W::EachOfYourUpkeeps => step == crate::game::Step::Upkeep && ap == d.controller,
         };
-        let (now, later): (Vec<_>, Vec<_>) = self.delayed.iter().copied().partition(|d| fires(d));
-        self.delayed = later;
+        let now: Vec<_> = self.delayed.iter().copied().filter(|d| fires(d)).collect();
+        self.delayed.retain(|d| !fires(d) || d.when == W::EachOfYourUpkeeps);
         for d in now {
             self.waiting.push(PendingTrigger {
                 controller: d.controller,

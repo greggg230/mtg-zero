@@ -102,6 +102,11 @@ impl Game {
             Ext::Apply { on, mods, until } => {
                 let Some(until) = self.until_for(f, *until) else { return Flow::Next };
                 for c in self.objs_on(f, on) {
+                    // ("For as long as it has a <counter> counter": one
+                    // without any has no effect, CR 611.2b.)
+                    if matches!(until, crate::layers::Until::WhileCounter(k) if self.counters_on(c, k) == 0) {
+                        continue;
+                    }
                     let r = self.obj_ref(c);
                     for m in mods {
                         self.add_effect(Affected::Obj(r), m.clone(), until, f.controller);

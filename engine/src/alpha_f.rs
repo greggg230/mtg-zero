@@ -4,7 +4,9 @@
 //! they play a card. Each instruction is named after the rules action and
 //! cites its rule.
 
-use crate::game::Game;
+use crate::db::Counter;
+use crate::decision::{Choice, DecisionKind, Opt};
+use crate::game::{Game, Mark};
 use crate::ids::{CardIdx, Target, Zone};
 use crate::layers::{Affected, Until};
 use crate::mana::ManaMask;
@@ -21,20 +23,27 @@ pub enum AF {
     /// doesn't copy its colour (it keeps its own, CR 707.9c) and it has "this
     /// ability" (707.9a: the table's `CardDb::exc_trigger`). No duration.
     BecomeCopyKeepingColor { tgt: u8 },
+    /// Put a counter on each legal target of `tgt` (CR 122.6) and record that
+    /// it was put there with the source (`Mark::CounterPutWith`).
+    PutCounterFromThis { tgt: u8, counter: Counter },
+    /// The source's controller chooses a permanent that one of these counters
+    /// was put onto with the source, that none has been removed from with it
+    /// and that has one, and removes all of them (as it resolves, CR 608.2d).
+    RemoveCountersPutWithThis { counter: Counter },
 }
 
 impl AF {
     /// Does the op read its triggered ability's event?
     pub fn uses_event(&self) -> bool {
         match self {
-            AF::BecomesColor { .. } | AF::BecomeCopyKeepingColor { .. } => false,
+            AF::BecomesColor { .. } | AF::BecomeCopyKeepingColor { .. } | AF::PutCounterFromThis { .. } | AF::RemoveCountersPutWithThis { .. } => false,
         }
     }
 
     /// The forward jump target of a control-flow op.
     pub fn jump_target(&mut self) -> Option<&mut u16> {
         match self {
-            AF::BecomesColor { .. } | AF::BecomeCopyKeepingColor { .. } => None,
+            AF::BecomesColor { .. } | AF::BecomeCopyKeepingColor { .. } | AF::PutCounterFromThis { .. } | AF::RemoveCountersPutWithThis { .. } => None,
         }
     }
 }
@@ -73,6 +82,66 @@ impl Game {
                 self.day_night_any_time();
                 Flow::Next
             }
+            AF::PutCounterFromThis { tgt, counter } => {
+                for c in self.objs_on(f, &crate::program::On::Target(*tgt)) {
+                    self.add_counters(c, *counter, 1);
+                    let m = (self.obj_ref(c), Mark::CounterPutWith(f.source));
+                    if self.counters_on(c, *counter) > 0 && !self.marks.contains(&m) {
+                        self.marks.push(m);
+                    }
+                }
+                Flow::Next
+            }
+            AF::RemoveCountersPutWithThis { counter } => {
+                let with = Mark::CounterPutWith(f.source);
+                let p = f.controller;
+                match self.answer.take() {
+                    Some(Choice::Card(c)) => {
+                        let r = self.obj_ref(c);
+                        let n = self.remove_counters(c, *counter, crate::num::Count::MAX);
+                        self.marks.retain(|m| *m != (r, with));
+                        self.note(|g| format!("P{p} removes {n} counters from {}", g.name(c)));
+                        Flow::Next
+                    }
+                    Some(other) => unreachable!("a permanent to remove counters from, not {other:?}"),
+                    None => {
+                        let opts: Vec<Opt> = self
+                            .battlefield
+                            .iter()
+                            .copied()
+                            .filter(|&c| self.marks.contains(&(self.obj_ref(c), with)) && self.counters_on(c, *counter) > 0)
+                            .map(|c| Opt { action: self.perm_action(p, c), choice: Choice::Card(c) })
+                            .collect();
+                        if opts.is_empty() {
+                            return Flow::Next;
+                        }
+                        self.ask(crate::flow::Task::Run(f.clone()), p, DecisionKind::ChoosePermanent, opts);
+                        Flow::Suspend
+                    }
+                }
+            }
+        }
+    }
+
+    /// What tells the object `r` a counter was put on a land with
+    /// (`Mark::CounterPutWith`) from another, for a hash of the game: its
+    /// place (`live`), or once it is gone the delayed or waiting ability or
+    /// the stack item it is the source of.
+    pub(crate) fn put_with_key(&self, r: crate::ids::ObjRef, live: u64) -> (u64, u64) {
+        if self.live(r) {
+            return (0, live);
+        }
+        if let Some(i) = self.delayed.iter().position(|d| d.source == r) {
+            return (1, i as u64);
+        }
+        let on_stack = |s: &crate::game::StackItem| matches!(s.kind, crate::game::StackKind::Ability { source, .. } if source == r);
+        if let Some(i) = self.stack.iter().position(on_stack) {
+            return (2, i as u64);
+        }
+        match self.waiting.iter().position(|t| t.source == r) {
+            Some(i) => (3, i as u64),
+            // (No ability of it is left to read the record.)
+            None => (4, 0),
         }
     }
 
@@ -90,6 +159,23 @@ impl Game {
             }
         }
         out
+    }
+}
+
+/// A card's record of the permanents a counter was put onto with it
+/// (`Mark::CounterPutWith`) names no kind of counter: each card's abilities
+/// that write or read it are about one kind.
+pub(crate) fn check(defs: &[crate::db::CardDef]) {
+    for d in defs {
+        let kinds: Vec<Counter> = crate::lower::graveyard_order::programs(d)
+            .iter()
+            .flat_map(|ab| ab.program.iter())
+            .filter_map(|o| match o {
+                crate::program::Op::Ext(crate::program::Ext::AlphaF(AF::PutCounterFromThis { counter, .. } | AF::RemoveCountersPutWithThis { counter })) => Some(*counter),
+                _ => None,
+            })
+            .collect();
+        assert!(kinds.windows(2).all(|w| w[0] == w[1]), "{}: counters of two kinds put on with it (Mark::CounterPutWith)", d.name);
     }
 }
 

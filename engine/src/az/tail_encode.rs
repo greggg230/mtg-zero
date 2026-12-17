@@ -178,7 +178,8 @@ pub mod lk {
     /// `Mark::Triggered`: the granted trigger of B's card triggered `N` times this turn for A,
     /// granted by object `B` (Nadu's "only twice each turn").
     pub const K_TRIGGERED: usize = 4;
-    /// `Mark::Reanimated`: Aura A put creature B onto the battlefield.
+    /// `Mark::Reanimated`: Aura A put creature B onto the battlefield. (With `K_EXILED_WITH`:
+    /// `Mark::CounterPutWith`, object B put a counter onto land A; ENGINE.md 290.6.)
     pub const K_REANIMATED: usize = 5;
     /// `Mark::ExiledToPay`: spell A's delve exiled card B (CR 607.2q).
     pub const K_EXILED_TO_PAY: usize = 6;
@@ -1181,6 +1182,12 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
             W::YourNextTurnEndStep => 4,
             W::EndOfCombat => 5,
             W::YourNextUpkeep => 6,
+            // ("Your next main phase" and "your next upkeep" together: no
+            // other moment has two, ENGINE.md 290.6.)
+            W::EachOfYourUpkeeps => {
+                s[dl::WHEN + 3] = 1.0;
+                6
+            }
         };
         s[dl::WHEN + w] = 1.0;
         s[if d.controller == cx.me { dl::MINE } else { dl::THEIRS }] = 1.0;
@@ -1392,6 +1399,15 @@ fn until(cx: &Cx, s: &mut [f32], u: crate::layers::Until) {
             0
         }
         U::Forever => 1,
+        // (No duration and "until your next turn" together, and the counter's
+        // name where a copy exception's is, ENGINE.md 290.6. The lowering
+        // makes it with named counters only.)
+        U::WhileCounter(k) => {
+            let crate::db::Counter::Named(id) = k else { unreachable!("a duration while it has a {k:?} counter (lower/alpha_f.rs refuses it)") };
+            s[ef::UNTIL + 2] = 1.0;
+            bits(&mut s[ef::EXC_NAME_DIGITS..ef::EXC_NAME_DIGITS + 32], name_id(cx.g.db.subtype_name(id)) as u64);
+            1
+        }
         U::YourNextTurn => 2,
         U::WhileOnBattlefield(r) => {
             cx.write_ref(&mut s[ef::UNTIL_OBJ..ef::UNTIL_OBJ + rf::W], r);
@@ -1511,6 +1527,9 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
         let s = &mut x[CODE..];
         s[ef::PRESENT] = 1.0;
         copy_vals(g, cx.ids, s, &c.vals);
+        // ("Except it doesn't copy that creature's color": its colours are
+        // worked out again when an earlier copy effect ends, CR 707.9c.)
+        s[ef::REPLACE] = c.keeps_color as u8 as f32;
         until(cx, s, c.until);
     }
 }
@@ -1734,6 +1753,8 @@ fn write_links(cx: &Cx, list: &[Option<CardIdx>], tail: &mut TailBuf) {
             Mark::Triggered { def, slot, src, .. } => (lk::K_TRIGGERED, Some(def), Some(slot), Some(src)),
             Mark::Reanimated(x) => (lk::K_REANIMATED, None, None, Some(x)),
             Mark::ExiledToPay(x) => (lk::K_EXILED_TO_PAY, None, None, Some(x)),
+            // (And `K_EXILED_WITH`, below: no other kind has two.)
+            Mark::CounterPutWith(x) => (lk::K_REANIMATED, None, None, Some(x)),
             Mark::DelvePromised => (lk::K_DELVE_PROMISED, None, None, Some(o)),
             _ => continue,
         };
@@ -1762,6 +1783,7 @@ fn write_links(cx: &Cx, list: &[Option<CardIdx>], tail: &mut TailBuf) {
                 st[lk::ACTIVE] = g.loss_ts(o.idx).is_none_or(|l| ts > l) as u8 as f32;
             }
             Mark::LeaveTrigger { exile, .. } => st[lk::EXILE] = exile as u8 as f32,
+            Mark::CounterPutWith(_) => st[lk::KIND + lk::K_EXILED_WITH] = 1.0,
             Mark::Triggered { turn, n, .. } => {
                 st[lk::N] = n as f32 / 2.0;
                 st[lk::CURRENT_TURN] = (turn == g.turn.number as u16) as u8 as f32;

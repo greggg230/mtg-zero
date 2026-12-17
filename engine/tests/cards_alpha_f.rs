@@ -4,9 +4,9 @@
 //! rulings (`// ruling: <hash8>`, `data/rulings/alpha.rulings.json`), in Alpha's
 //! own card table (`CardDb::alpha`).
 
-use super::cards_alpha_c::{activate, announce, attack, bf, cast, db, in_gy, life, log, on_bf, opts, pass_to, player, resolve, scen, tapped, to_turn_of, until_priority};
+use super::cards_alpha_c::{activate, announce, bf, cast, db, in_gy, life, log, on_bf, opts, pass_to, player, resolve, scen, tapped, to_turn_of, until_priority};
 use engine::db::{types, Counter, Kw, Mod};
-use engine::{CardIdx, Choice, DecisionKind, Game, PlayerId, Step, Target, Zone};
+use engine::{CardIdx, Choice, DecisionKind, Game, Step, Zone};
 
 const W: u8 = 1;
 const U: u8 = 2;
@@ -551,4 +551,154 @@ fn a_doppelganger_loses_the_ability_with_all_abilities() {
     g.refresh_decision();
     to_my_upkeep(&mut g);
     assert!(at_priority(&g) && g.stack().is_empty(), "{}", opts(&g));
+}
+
+// ---- Cyclopean Tomb (CR 305.7, 603.7, 611.2b) ------------------------------
+
+fn mire() -> Counter {
+    Counter::Named(db().subtype_id("counter:mire").unwrap())
+}
+
+fn is_swamp(g: &Game, c: CardIdx) -> bool {
+    g.has_subtype(c, db().subtype_id("Swamp").unwrap())
+}
+
+/// P0's Tomb(s) and P1's `lands` in P0's upkeep.
+fn tomb(tombs: &[&str], lands: &[&str], mine: &[&str], gy_spell: &[&str]) -> Game {
+    scen()
+        .battlefield(0, tombs)
+        .battlefield(0, mine)
+        .battlefield(1, lands)
+        .hand(1, gy_spell)
+        .pool(0, [0, 0, 0, 0, 0, 8], 0)
+        .pool(1, RICH, 0)
+        .at(Step::Upkeep, 0)
+        .start()
+}
+
+fn mark_land(g: &mut Game, tomb: CardIdx, land: CardIdx) {
+    let t = g.tgt(land);
+    activate(g, tomb, &[t]);
+    resolve(g, &[]);
+    assert!(is_swamp(g, land) && g.counters_on(land, mire()) == 1, "{}", log(g));
+}
+
+#[test]
+fn cyclopean_tomb_makes_a_land_a_swamp_while_it_has_the_counter() {
+    // ruling: 853f6a05
+    // ruling: 675a8a62
+    let mut g = tomb(&["Cyclopean Tomb"], &["Tundra", "Swamp", "Grizzly Bears", "Plains"], &["Forest"], &["Disenchant", "Armageddon"]);
+    let t = bf(&g, 0, "Cyclopean Tomb");
+    let [tundra, plains, swamp] = ["Tundra", "Plains", "Swamp"].map(|n| bf(&g, 1, n));
+    let forest = bf(&g, 0, "Forest");
+    g.choose(Choice::Ability(t, engine::db::AbilitySlot::Activated(0)));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let mut want = vec![g.tgt(forest), g.tgt(tundra), g.tgt(plains)];
+    let mut got = g.offered();
+    want.sort_by_key(|c| format!("{c:?}"));
+    got.sort_by_key(|c| format!("{c:?}"));
+    assert_eq!(got, want, "non-Swamp lands only, not {swamp:?}");
+    let x = g.tgt(tundra);
+    g.choose(x);
+    until_priority(&mut g, &[]);
+    resolve(&mut g, &[]);
+    assert!(is_swamp(&g, tundra) && tapped(&g, t));
+    for n in ["Plains", "Island"] {
+        assert!(!g.has_subtype(tundra, db().subtype_id(n).unwrap()), "CR 305.7: only a Swamp");
+    }
+    assert_eq!(g.types_of(tundra), types::LAND);
+    assert_eq!(g.supertypes_of(tundra), 0, "no supertype is added");
+    // It doesn't end with the Tomb.
+    g.pass();
+    let x = g.tgt(t);
+    cast(&mut g, 1, "Disenchant", &[x]);
+    resolve(&mut g, &[]);
+    assert_eq!(in_gy(&g, 0, "Cyclopean Tomb"), 1);
+    assert!(is_swamp(&g, tundra));
+    // At its controller's next upkeep the counter goes and the land is itself.
+    to_turn_of(&mut g, 1);
+    assert!(is_swamp(&g, tundra));
+    to_my_upkeep(&mut g);
+    assert_eq!(g.stack().len(), 1, "{}", log(&g));
+    resolve(&mut g, &[]);
+    assert_eq!(g.counters_on(tundra, mire()), 0);
+    assert!(!is_swamp(&g, tundra) && g.has_subtype(tundra, db().subtype_id("Island").unwrap()));
+}
+
+#[test]
+fn cyclopean_tomb_works_only_in_its_controllers_upkeep() {
+    let mut g = tomb(&["Cyclopean Tomb"], &["Plains"], &[], &[]);
+    let t = bf(&g, 0, "Cyclopean Tomb");
+    let ab = Choice::Ability(t, engine::db::AbilitySlot::Activated(0));
+    assert!(g.has_option(ab));
+    pass_to(&mut g, |g| g.turn().step == Step::Main1 && at_priority(g));
+    assert!(!g.has_option(ab));
+    let g = scen().battlefield(0, &["Cyclopean Tomb"]).battlefield(1, &["Plains"]).pool(0, RICH, 0).at(Step::Upkeep, 1).start();
+    assert!(!g.has_option(Choice::Ability(bf(&g, 0, "Cyclopean Tomb"), engine::db::AbilitySlot::Activated(0))));
+}
+
+#[test]
+fn cyclopean_tomb_unmarks_one_land_each_upkeep_for_the_rest_of_the_game() {
+    // ruling: 9014a932
+    let mut g = tomb(&["Cyclopean Tomb", "Cyclopean Tomb"], &["Plains", "Island", "Mountain", "Mox Ruby", "Mox Sapphire"], &["Sol Ring"], &["Shatter"]);
+    let tombs: Vec<CardIdx> = g.permanents_of(0).filter(|&c| g.name(c) == "Cyclopean Tomb").collect();
+    let [plains, island, mountain] = ["Plains", "Island", "Mountain"].map(|n| bf(&g, 1, n));
+    mark_land(&mut g, tombs[0], plains);
+    mark_land(&mut g, tombs[1], mountain);
+    to_turn_of(&mut g, 1);
+    to_my_upkeep(&mut g);
+    mark_land(&mut g, tombs[0], island);
+    g.pass();
+    let x = g.tgt(tombs[0]);
+    cast(&mut g, 1, "Shatter", &[x]);
+    resolve(&mut g, &[]);
+    to_turn_of(&mut g, 1);
+    for (n, left) in [(2, island), (1, plains)] {
+        to_my_upkeep(&mut g);
+        assert_eq!(g.stack().len(), 1, "triggers each upkeep");
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChoosePermanent) || g.stack().is_empty());
+        if n == 2 {
+            // Its own two lands, not the other Tomb's: a real choice.
+            let mut o = g.offered();
+            o.sort_by_key(|c| format!("{c:?}"));
+            let mut w = vec![Choice::Card(plains), Choice::Card(island)];
+            w.sort_by_key(|c| format!("{c:?}"));
+            assert_eq!(o, w);
+            g.choose(Choice::Card(left));
+        }
+        until_priority(&mut g, &[]);
+        assert!(!is_swamp(&g, left), "{}", log(&g));
+        assert!(is_swamp(&g, mountain), "another Tomb's");
+        to_turn_of(&mut g, 1);
+    }
+    // For the rest of the game: it triggers with nothing left to do.
+    to_my_upkeep(&mut g);
+    assert_eq!(g.stack().len(), 1);
+    resolve(&mut g, &[]);
+    assert!(is_swamp(&g, mountain) && g.counters_on(mountain, mire()) == 1);
+}
+
+#[test]
+fn a_land_that_left_is_a_new_object_the_tomb_never_marked() {
+    // CR 400.7: the counter, the effect and the record go with the land.
+    let mut g = tomb(&["Cyclopean Tomb"], &["Plains"], &["Forest"], &[]);
+    let t = bf(&g, 0, "Cyclopean Tomb");
+    let plains = bf(&g, 1, "Plains");
+    mark_land(&mut g, t, plains);
+    assert_eq!(g.marks_of(plains).len(), 1);
+    g.move_to(plains, Zone::Hand);
+    g.move_to(plains, Zone::Battlefield);
+    assert!(g.marks_of(plains).is_empty() && g.effects().is_empty() && !is_swamp(&g, plains));
+}
+
+#[test]
+fn cyclopean_tomb_and_kormus_bell() {
+    // CR 613.8: the land is a Swamp before "all Swamps are 1/1 black
+    // creatures" looks; the Tomb can be older or newer.
+    let mut g = tomb(&["Cyclopean Tomb", "Kormus Bell"], &["Tundra"], &[], &[]);
+    let t = bf(&g, 0, "Cyclopean Tomb");
+    let tundra = bf(&g, 1, "Tundra");
+    assert!(!g.is_creature(tundra));
+    mark_land(&mut g, t, tundra);
+    assert!(g.is_creature(tundra) && g.pt(tundra) == (1, 1) && g.colors_of(tundra) == B);
 }

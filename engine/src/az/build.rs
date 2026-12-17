@@ -265,12 +265,13 @@ fn when_name(w: DelayedWhen) -> &'static str {
         DelayedWhen::YourNextTurnEndStep => "your_next_turn_end_step",
         DelayedWhen::EndOfCombat => "end_of_combat",
         DelayedWhen::YourNextUpkeep => "your_next_upkeep",
+        DelayedWhen::EachOfYourUpkeeps => "each_of_your_upkeeps",
     }
 }
 
 fn when_of(s: &str) -> Result<DelayedWhen, String> {
     use DelayedWhen::*;
-    [NextEndStep, NextCleanup, NextUpkeep, YourNextMainPhase, YourNextTurnEndStep, EndOfCombat, YourNextUpkeep].into_iter().find(|&w| when_name(w) == s).ok_or_else(|| format!("build: unknown delayed moment {s:?}"))
+    [NextEndStep, NextCleanup, NextUpkeep, YourNextMainPhase, YourNextTurnEndStep, EndOfCombat, YourNextUpkeep, EachOfYourUpkeeps].into_iter().find(|&w| when_name(w) == s).ok_or_else(|| format!("build: unknown delayed moment {s:?}"))
 }
 
 fn slot_json(s: AbilitySlot) -> (&'static str, u8) {
@@ -844,6 +845,7 @@ impl Describer<'_> {
             for &(r, m) in marks {
                 match m {
                     Mark::ExiledToPay(x) => mk.push(json!({"on": self.obj(r)?, "exiled_to_pay": self.obj(x)?})),
+                    Mark::CounterPutWith(x) => mk.push(json!({"on": self.obj(r)?, "counter_put_with": self.obj(x)?})),
                     other => return unsupported(format!("the mark {other:?}")),
                 }
             }
@@ -1247,6 +1249,7 @@ impl Describer<'_> {
             Until::Forever => json!("forever"),
             Until::YourNextTurn => json!("your_next_turn"),
             Until::EndOfCombat => json!("end_of_combat"),
+            Until::WhileCounter(k) => json!({"while_counter": counter_name(self.g, k)}),
             Until::WhileOnBattlefield(r) => json!({"while_on_battlefield": self.obj(r)?}),
             Until::WhileSource => return unsupported("an unlowered duration"),
         };
@@ -1664,6 +1667,9 @@ impl Builder<'_> {
             Some(Value::String(s)) if s == "your_next_turn" => Until::YourNextTurn,
             Some(Value::String(s)) if s == "end_of_combat" => Until::EndOfCombat,
             Some(Value::Object(u)) if u.contains_key("while_on_battlefield") => Until::WhileOnBattlefield(self.obj(&u["while_on_battlefield"])?),
+            Some(Value::Object(u)) if u.contains_key("while_counter") => {
+                Until::WhileCounter(counter_of(self.db, u["while_counter"].as_str().ok_or("build: while_counter is a counter's name")?)?)
+            }
             Some(x) => return Err(format!("build: unknown effect duration {x}")),
         };
         let controller = need_player(o, "controller", "effect")?;
@@ -2292,9 +2298,14 @@ impl Builder<'_> {
         }
         for e in arr(d, "marks")? {
             let eo = obj(e, "a mark")?;
-            keys(eo, &["on", "exiled_to_pay"], "a mark")?;
+            keys(eo, &["on", "exiled_to_pay", "counter_put_with"], "a mark")?;
             let on = self.obj(eo.get("on").ok_or("build: mark.on is required")?)?;
-            let x = self.obj(eo.get("exiled_to_pay").ok_or("build: a mark is exiled_to_pay (the only kind built)")?)?;
+            if let Some(x) = eo.get("counter_put_with") {
+                let x = self.obj(x)?;
+                self.g.marks.push((on, Mark::CounterPutWith(x)));
+                continue;
+            }
+            let x = self.obj(eo.get("exiled_to_pay").ok_or("build: a mark is exiled_to_pay or counter_put_with (the kinds built)")?)?;
             self.g.marks.push((on, Mark::ExiledToPay(x)));
         }
         for r in arr(d, "discarded")? {

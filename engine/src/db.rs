@@ -819,6 +819,10 @@ pub enum DelayedWhen {
     /// ENGINE.md 124.1): an upkeep of theirs that begins after it was
     /// created (one in progress has begun already, CR 603.7a, 503.1a).
     YourNextUpkeep,
+    /// At the beginning of each of its controller's upkeeps for the rest of
+    /// the game (CR 603.7b: its duration; Cyclopean Tomb, ENGINE.md 290.6):
+    /// it stays after it triggers.
+    EachOfYourUpkeeps,
 }
 
 impl EventKind {
@@ -2716,6 +2720,7 @@ impl CardDb {
         db.ac = crate::alpha_c::AcDb::of(&db.defs);
         db.ab = crate::alpha_b::AbDb::of(&db.defs);
         db.exc_trigger = crate::alpha_f::exc_trigger(&db.defs);
+        crate::alpha_f::check(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

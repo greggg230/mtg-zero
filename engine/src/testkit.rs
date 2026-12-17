@@ -794,6 +794,7 @@ impl Game {
                 crate::layers::Until::YourNextTurn => 2,
                 crate::layers::Until::EndOfCombat => 5,
                 crate::layers::Until::WhileOnBattlefield(r) => 3000 + live_place(r),
+                crate::layers::Until::WhileCounter(k) => h64(&(k, "while it has a counter")),
                 crate::layers::Until::WhileSource => unreachable!("a lowered duration"),
             };
             v.extend([canon.map_or(e.ts as u64, |k| k.rank(e.ts)), e.controller as u64, until]);
@@ -822,6 +823,7 @@ impl Game {
             let what = match m {
                 crate::game::Mark::ExiledToPay(x) => 1_000_000 + live_place(x),
                 crate::game::Mark::Reanimated(x) => 2_000_000 + live_place(x),
+                crate::game::Mark::CounterPutWith(x) => h64(&(self.put_with_key(x, live_place(x)), "put with")),
                 crate::game::Mark::Triggered { def, slot, turn, n, src } => h64(&(def, slot, turn, n, live_place(src))),
                 // (Its timestamp by its rank: the loop hash.)
                 crate::game::Mark::Granted { def, slot, this_turn, ts } if canon.is_some() => {

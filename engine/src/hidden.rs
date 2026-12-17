@@ -486,7 +486,7 @@ impl Game {
         }
         for &(o, m) in &self.marks {
             let named = match m {
-                crate::game::Mark::Reanimated(x) | crate::game::Mark::ExiledToPay(x) => Some(x),
+                crate::game::Mark::Reanimated(x) | crate::game::Mark::ExiledToPay(x) | crate::game::Mark::CounterPutWith(x) => Some(x),
                 crate::game::Mark::Triggered { src, .. } => Some(src),
                 crate::game::Mark::AltGranted { granter, .. } => Some(granter),
                 _ => None,

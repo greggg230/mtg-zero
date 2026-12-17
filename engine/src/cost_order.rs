@@ -769,6 +769,12 @@ impl Game {
                     out.0 |= mod_change(&e.m);
                 }
             }
+            // ("For as long as it has a <counter> counter", CR 611.2b.)
+            if let (crate::layers::Until::WhileCounter(_), crate::layers::Affected::Obj(r)) = (e.until, &e.on) {
+                if w.counters.contains(&r.idx) {
+                    out.0 |= mod_change(&e.m);
+                }
+            }
         }
         // (An Equipment's granted abilities; a Blood Moon's land types and
         // abilities; W3's granted subtypes and abilities; a reconfigure

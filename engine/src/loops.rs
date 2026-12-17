@@ -501,6 +501,7 @@ impl Game {
             Until::YourNextTurn => 2,
             Until::WhileSource => 4,
             Until::EndOfCombat => 5,
+            Until::WhileCounter(k) => crate::testkit::h64(&(*k, "while it has a counter")),
             Until::WhileOnBattlefield(r) => 3000 + self.view_live_place(viewer, *r),
         }
     }

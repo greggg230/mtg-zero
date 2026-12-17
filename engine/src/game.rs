@@ -1207,6 +1207,10 @@ pub enum Mark {
     /// This reanimating Aura put this creature onto the battlefield (and
     /// enchants it).
     Reanimated(ObjRef),
+    /// A counter was put onto this land with that object (the permanent whose
+    /// ability did it) and none has been removed from it with that object
+    /// since (Cyclopean Tomb; ENGINE.md 290.6).
+    CounterPutWith(ObjRef),
     /// This spell was cast when a sorcery couldn't have been (Necromancy).
     NotSorceryTiming,
     /// The triggered ability (`slot` of `def`) a static ability grants this

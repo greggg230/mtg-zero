@@ -886,7 +886,7 @@ impl Game {
         // `twin_of`).
         for &(_, m) in marks {
             match m {
-                Mark::Reanimated(x) | Mark::ExiledToPay(x) => n.obj(x),
+                Mark::Reanimated(x) | Mark::ExiledToPay(x) | Mark::CounterPutWith(x) => n.obj(x),
                 Mark::Triggered { src, .. } => n.obj(src),
                 Mark::AltGranted { granter, .. } => n.obj(granter),
                 Mark::Entered { .. }

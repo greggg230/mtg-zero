@@ -51,7 +51,7 @@ fn scope_pred(l: &mut Lowerer, what: &str, p: &cats::ObjectPredicate) -> Option<
 }
 
 /// The interned basic land type `name` (CR 305.6).
-fn basic_land_type(l: &mut Lowerer, what: &str, name: &str) -> Option<u16> {
+pub(super) fn basic_land_type(l: &mut Lowerer, what: &str, name: &str) -> Option<u16> {
     if !crate::layer4::BASIC_LAND_TYPES.iter().any(|x| x.0 == name) {
         l.unsupported(format!("{what}({name}: no basic land type)"));
         return None;

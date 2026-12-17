@@ -1285,6 +1285,52 @@ pub fn perturbations() -> Vec<Perturbation> {
             let o = a.g.obj_ref(other);
             mark(&mut a.g, c, crate::game::Mark::Reanimated(o))
         }),
+        // Limited Edition Alpha, lane F (ENGINE.md 290.6).
+        p!(rare "a counter was put on a land with a permanent", "Game.marks", |a, _r| {
+            let ss = slots(&a.g);
+            let (&c, &other) = (ss.first()?, ss.get(1)?);
+            let o = a.g.obj_ref(other);
+            mark(&mut a.g, c, crate::game::Mark::CounterPutWith(o))
+        }),
+        p!(rare "a land has a basic land type while it has a counter", "Game.effects", |a, r| {
+            let k = crate::db::Counter::Named(a.g.db.subtype_id("counter:mire")?);
+            let c = pick(&slots(&a.g).into_iter().filter(|&c| a.g.is_type(c, types::LAND)).collect::<Vec<_>>(), r)?;
+            let t = a.g.db.subtype_id("Swamp")?;
+            effect_until(&mut a.g, c, Mod::LandType(t), Until::WhileCounter(k), 0)
+        }),
+        p!("a delayed trigger waits for each of its controller's upkeeps", "Game.delayed", |a, r| {
+            let c = pick(&slots(&a.g), r)?;
+            let d = crate::game::Delayed {
+                when: crate::db::DelayedWhen::EachOfYourUpkeeps,
+                controller: a.g.objs[c.i()].controller,
+                source: a.g.obj_ref(c),
+                source_def: a.g.objs[c.i()].def,
+                slot: 0,
+                ev: Default::default(),
+                turn: a.g.turn.number,
+            };
+            a.g.delayed.push(d);
+            Some(a.g.name(c).to_string())
+        }),
+        p!(rare "a copy effect's exception gave it a triggered ability", "Game.copies", |a, _r| {
+            a.g.db.exc_trigger?;
+            let ss = slots(&a.g);
+            let fx = a.g.copies.iter_mut().find(|x| ss.contains(&x.obj.idx))?;
+            fx.vals.exc.trigs += 1;
+            Some(format!("{} of them", fx.vals.exc.trigs))
+        }),
+        p!(rare "a copy effect doesn't copy the color", "Game.copies", |a, _r| {
+            a.g.db.exc_trigger?;
+            let ss = slots(&a.g);
+            let fx = a.g.copies.iter_mut().find(|x| ss.contains(&x.obj.idx))?;
+            fx.keeps_color = !fx.keeps_color;
+            Some(format!("{}", fx.keeps_color))
+        }),
+        p!(rare "a spell becomes another color", "Game.effects", |a, _r| {
+            let (_, c) = *stack_spells(&a.g).first()?;
+            let m = 1 << (0..5).find(|k| a.g.colors_of(c) != 1 << k)?;
+            effect_until(&mut a.g, c, Mod::Colors(m), Until::Forever, 0)
+        }),
         p!("a spell was cast when a sorcery couldn't have been", "Game.marks", |a, _r| {
             let (_, c) = *stack_spells(&a.g).first()?;
             mark(&mut a.g, c, crate::game::Mark::NotSorceryTiming)
@@ -2736,7 +2782,7 @@ pub const V7_FIXED: [&str; 42] = [
 /// variant, the perturbation that makes it. `tests/v7_tails.rs` checks that
 /// every variant has one (`mark_variant`, an exhaustive match) and the gate
 /// that each reaches the encoding.
-pub const MARK_PERTURBATIONS: [(&str, &str); 36] = [
+pub const MARK_PERTURBATIONS: [(&str, &str); 37] = [
     ("Entered", "a permanent entered with a big kicker count and X"),
     ("PriestPending", "Containment Priest's replacement waits for a copy choice"),
     ("Exhausted", "a permanent was exhausted (an exhaust ability)"),
@@ -2773,6 +2819,7 @@ pub const MARK_PERTURBATIONS: [(&str, &str); 36] = [
     ("ManaSpent", "the mana spent to cast a permanent"),
     ("AltGranted", "a spell's granted alternative cost came from another permanent"),
     ("FreeFromHand", "a spell was cast from its caster's hand free"),
+    ("CounterPutWith", "a counter was put on a land with a permanent"),
 ];
 
 /// The variant's name of a mark (`MARK_PERTURBATIONS`): an exhaustive match,
@@ -2798,6 +2845,7 @@ pub fn mark_variant(m: &crate::game::Mark) -> &'static str {
         M::KickerX(_) => "KickerX",
         M::Saddled(_) => "Saddled",
         M::ModesUsed(_) => "ModesUsed",
+        M::CounterPutWith(_) => "CounterPutWith",
         M::Parity(_) => "Parity",
         M::Reanimated(_) => "Reanimated",
         M::NotSorceryTiming => "NotSorceryTiming",
