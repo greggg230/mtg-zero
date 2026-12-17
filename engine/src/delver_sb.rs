@@ -58,11 +58,11 @@ impl Game {
                         (p, n as crate::num::Wide * *times as crate::num::Wide)
                     })
                     .collect();
-                for (p, n) in amounts {
+                for &(p, n) in &amounts {
                     // (0: no damage at all, CR 120.8; `deal_damage` deals none.)
                     self.note(|_| format!("P{p}: {n} damage (each player, by count)"));
-                    self.deal_damage(src, Target::Player(p), n);
                 }
+                self.deal_damage_batch(amounts.into_iter().map(|(p, n)| (src, Target::Player(p), n)).collect());
                 Flow::Next
             }
         }

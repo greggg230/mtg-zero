@@ -293,6 +293,8 @@ pub(crate) fn lower_condition(l: &mut Lowerer, c: &cats::Condition) -> Option<Co
         // declared" (CR 506.8; ENGINE.md 290.5).
         E::DuringCombatWindow(nodes::DuringCombatWindow { window }) => super::alpha_e::window(l, "DuringCombatWindow.window", window).map(Cond::InWindow),
         E::DuringYourTurn(nodes::DuringYourTurn {}) => Some(Cond::YourTurn),
+        // "Only this creature's owner may activate this ability" (ENGINE.md 290.4).
+        E::OnlyOwnerMayActivate(nodes::OnlyOwnerMayActivate {}) => Some(Cond::OwnsSource),
         // "As long as an artifact entered the battlefield under your control
         // this turn" (Mechan Shieldmate; ENGINE.md 99.11).
         E::ControlledArtifactEnteredThisTurn(nodes::ControlledArtifactEnteredThisTurn {}) => Some(Cond::ArtifactEnteredThisTurn),

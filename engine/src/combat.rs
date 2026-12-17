@@ -65,6 +65,19 @@ impl Game {
                 // CR 701.38a: goaded, it attacks a player other than the
                 // goader if able: goaded by its own controller (2p), it
                 // attacks the defending player, not a planeswalker.
+                // (If able: not a player it can't attack, 508.1c-d.)
+                // (A creature put onto the battlefield attacking isn't
+                // declared: no such restriction, 508.4c.)
+                let declared = self.agenda.iter().any(|t| matches!(t, Task::DeclareAttackers { .. }));
+                let barred = declared && self.cant_attack_player(card, dp);
+                if barred {
+                    let opts = walkers
+                        .into_iter()
+                        .map(|w| Opt { action: self.perm_action(p, w), choice: Choice::Target(Target::Obj(self.obj_ref(w))) })
+                        .collect();
+                    self.ask(Task::AttackTarget { card }, p, DecisionKind::AttackTarget, opts);
+                    return;
+                }
                 if self.goaded_by(card, p) || self.must_attack_player(card) {
                     return;
                 }
@@ -95,6 +108,15 @@ impl Game {
             && (!self.is_sick(c) || self.has_kw(c, Kw::Haste) || self.flags_of(c).attack_as_though_haste)
             && (!self.has_kw(c, Kw::Defender) || self.flags_of(c).attack_despite_defender)
             && self.attack_needs_met(c)
+            && (self.ad.no_attack.is_empty() || self.something_to_attack(c))
+    }
+
+    /// Is there a player or planeswalker `c` may attack (CR 508.1c: "you
+    /// can't be attacked except by ...", which says nothing about that
+    /// player's planeswalkers; ENGINE.md 290.4)?
+    fn something_to_attack(&self, c: CardIdx) -> bool {
+        let dp = opp(self.objs[c.i()].controller);
+        !self.cant_attack_player(c, dp) || !self.walkers_of(dp).is_empty()
     }
 
     /// Can `b` block `a` (CR 509.1b restrictions)? Flying attackers need
@@ -584,12 +606,18 @@ impl Game {
         }
         // CR 510.2: all at once. Sources are read before anything changes.
         let list = std::mem::take(&mut self.combat_dmg);
-        let sources: Vec<_> = list.iter().map(|&(s, _, _)| self.damage_source_of(s)).collect();
-        let refs: Vec<_> = list.iter().map(|&(s, _, _)| self.obj_ref(s)).collect();
+        let list: Vec<_> = list.iter().map(|&(s, t, n)| (self.damage_source_of(s), t, n as crate::num::Wide)).collect();
         let mut to_players: Vec<(crate::ids::ObjRef, crate::ids::PlayerId, i64)> = Vec::new();
         let mut to_creatures: Vec<(crate::ids::ObjRef, crate::ids::ObjRef, i64)> = Vec::new();
         let mut to_walkers: Vec<(crate::ids::ObjRef, crate::ids::ObjRef, i64)> = Vec::new();
         self.combat_damage_now = true;
+        // (What prevents or redirects it first, all of it one event: CR
+        // 120.4b, 615.7, 616.1; a choice still to make comes before it,
+        // `combat_damage_task`; ENGINE.md 290.4.)
+        let Some(settled) = self.settle_damage(list) else {
+            self.combat_damage_now = false;
+            return;
+        };
         // Combat damage each source dealt in all (one "deals damage" event
         // per source: the damage is dealt at once, CR 510.2). (Totals in
         // `Wide`: exact; an event amount past `num::AMOUNT_MAX` aborts.)
@@ -598,12 +626,13 @@ impl Game {
         // "is dealt damage" event per recipient: Screaming Nemesis blocked by
         // two creatures triggers once, for the total; ruling 66fc62ef).
         let mut by_recipient: Vec<(crate::ids::ObjRef, crate::num::Wide)> = Vec::new();
-        for ((&(_, t, n), src), r) in list.iter().zip(sources).zip(refs) {
+        for crate::alpha_d::Hit { src, to: t, n, .. } in settled.hits {
+            let r = src.obj.expect("a creature in combat");
             // (A creature or planeswalker recipient, as the damage is dealt.)
             let to_creature = matches!(t, Target::Obj(o) if self.live(o) && self.is_creature(o.idx));
             let to_walker =
                 matches!(t, Target::Obj(o) if self.live(o) && self.is_type(o.idx, crate::db::types::PLANESWALKER));
-            let dealt = self.deal_damage(src, t, n);
+            let dealt = self.deal_damage_now(src, t, n);
             if dealt > 0 {
                 match by_source.iter_mut().find(|x| x.0 == r) {
                     Some(x) => x.1 += dealt as crate::num::Wide,
@@ -713,6 +742,7 @@ impl Game {
         if batch {
             self.end_batch();
         }
+        self.after_prevention();
     }
 
     /// Lethal damage for assignment purposes (CR 510.1c-d, 702.19b, 702.2c):

@@ -1270,6 +1270,8 @@ impl Game {
         let (side, c, k) = match o.choice {
             Choice::Card(c) | Choice::Target(Target::Obj(crate::ids::ObjRef { idx: c, .. })) if (act::MY_PERM..act::MY_PERM + act::PERM_N).contains(&a) => (0, c, 0),
             Choice::Card(c) | Choice::Target(Target::Obj(crate::ids::ObjRef { idx: c, .. })) if (act::OPP_PERM..act::OPP_PERM + act::PERM_N).contains(&a) => (1, c, 0),
+            // (An ability only the permanent's owner may activate, ENGINE.md 290.4.)
+            Choice::Ability(c, _) if (act::OPP_PERM..act::OPP_PERM + act::PERM_N).contains(&a) => (1, c, 0),
             Choice::Ability(c, _) if (act::ACTIVATE..act::ACTIVATE + act::PERM_N * stride).contains(&a) => (2, c, (a - act::ACTIVATE) % stride),
             _ => return None,
         };

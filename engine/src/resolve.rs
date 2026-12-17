@@ -493,6 +493,9 @@ impl Game {
             }
             let op = &prog[f.pc as usize];
             let queued = self.agenda.len();
+            // (A choice about damage the op deals: asked with the game as it
+            // is now, ENGINE.md 290.4.)
+            let before = if self.db.ad.damage { self.before_damage().map(|g| (g, f.clone())) } else { None };
             // (A token replacement's question, before and after: EoE W6.)
             let snap = if self.w6.seen & crate::eoe_w6::SEEN_W6_TOKENS != 0 {
                 if self.w6.token_asking.take().is_some() {
@@ -508,6 +511,11 @@ impl Game {
             let flow = self.exec(&mut f, op);
             self.w6.token_frame = false;
             self.w6.actor = actor;
+            if let Some((g, at)) = before {
+                if self.damage_question(g, || Task::Run(at)) {
+                    return;
+                }
+            }
             if let Some(snap) = snap {
                 self.w6.token_answer = None;
                 if self.w6_token_question(snap) {
@@ -728,9 +736,8 @@ impl Game {
             Op::DealDamage { amount, to } => {
                 let n = self.amount(f, amount);
                 let src = self.frame_damage_source(f);
-                for t in self.targets_of(f, to) {
-                    self.deal_damage(src, t, n);
-                }
+                let to = self.targets_of(f, to);
+                self.deal_damage_each(src, to, n);
                 Flow::Next
             }
             Op::DamageAll { amount, ref filter } => {
@@ -739,10 +746,8 @@ impl Game {
                 let ctx = crate::cast::Ctx { controller: f.controller, source: Some(f.source) };
                 let all: Vec<CardIdx> =
                     self.battlefield.iter().copied().filter(|&c| self.card_matches(filter, c, &ctx)).collect();
-                for c in all {
-                    let t = Target::Obj(self.obj_ref(c));
-                    self.deal_damage(src, t, n);
-                }
+                let to: Vec<Target> = all.into_iter().map(|c| Target::Obj(self.obj_ref(c))).collect();
+                self.deal_damage_each(src, to, n);
                 Flow::Next
             }
             Op::DamagePlayer { amount, who } => {

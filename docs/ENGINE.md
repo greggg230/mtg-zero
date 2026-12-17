@@ -51872,6 +51872,84 @@ third, a hybrid cost of the colour, or a mana ability that sacrifices another pe
   source doesn't have, and mana restricted by hand in the middle of a payment (which can make that payment impossible) is
   left out of the hidden-information test for these positions.
 
+### 290.4 Lane D: prevention, redirection and replaced draws, 16 cards (branch `alpha-d`)
+
+Circle of Protection: Blue, Green, Red and White, Conservator, Forcefield, Guardian Angel, Healing Salve, Island Sanctuary,
+Jade Monolith, Lich, Personal Incarnation, Reverse Damage, Rock Hydra, Samite Healer, Veteran Bodyguard. All 16 are in
+`alpha_supported.txt`. docs/shortcuts.md is unchanged, no encoding layout changed.
+
+#### 290.4.1 What was built
+
+| Part | Where |
+|---|---|
+| The IR | `ir/mtgz_ir/cards/parser/alpha_d.py`, `effects/generic/alpha_d.py`; `data/cards/*`, `generated.rs` re-exported, no card of another pool changed |
+| Lowering | `lower/alpha_d.rs`: the printing's board rules into `AdDef`, the effects into `AD` ops |
+| Rules | `alpha_d.rs`: `AdDef` (printing facts), `AdDb` (table facts; other tables run as before), `AdState` (the shields, the permissions, who can't be attacked), `Game::settle_damage`, the choices; hooks in `combat.rs`, `resolve.rs`, `flow.rs`, `cast.rs`, `sba.rs`, `game.rs` |
+| Every instruction that deals damage | one damage event a time, `Game::deal_damage_batch` / `deal_damage_each`; `deal_damage` is one source, one recipient; `deal_damage_now` is the old `deal_damage`, after the settling |
+| Tests | `tests/cards_alpha_d.rs`, `tests/ir/test_alpha_d.py`, `tests/az.rs` (`alpha_d_positions`, `the_alpha_d_facts_are_encoded`), 12 perturbations of `AdState` |
+| Independent checker | `rules_check.rs`: 704.5a's exception, 508.1c |
+
+#### 290.4.2 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| The damage event | 120.4b, 510.2, 616.1 | All the damage one instruction (or one combat damage step) deals is settled before any is dealt. The affected player, or the affected permanent's controller, applies one effect at a time until none applies; both players': the active player first. Each effect is applied once to a piece of damage (614.5); damage that was redirected meets the effects on its new recipient (616.1f). One effect left: no question |
+| A question in the middle of an instruction | | The instruction runs again from its start with the answer (`Task::DamageChoice`, its own task below it on the agenda), so each one, whatever deals the damage, has the same choices. Nothing it did before the question stays |
+| Which effect next | 616.1 | `ChooseReplacement`, `NUMBER` + k. Like shields are one option |
+| "The next N damage" from several sources at once | 615.7 | The player chooses how much of each piece of damage it applies to (`DivideDamage`, digits for big amounts); also for Rock Hydra's counters and Personal Incarnation's redirected damage |
+| "The next time a source would deal damage" | 615.8, 609.7b | Applies to all that source deals that recipient in one event, then it is used up. The source's colour is read as it deals the damage; a shield that prevents nothing isn't used up (Forcefield on a creature with 1 power) |
+| "A source of your choice" | 609.7a | Chosen as the effect is created: permanents, spells on the stack, the objects an object on the stack, a waiting shield or a waiting delayed trigger refers to, as they are or last were. A shield for a permanent spell goes on for the permanent it becomes. Objects the chooser can't identify aren't offered |
+| Rock Hydra | 615.1a, 615.12 | Unpreventable damage still removes the counters; shields aren't reduced by it |
+| Veteran Bodyguard | 614.9, 509.1h | "Unblocked creatures" from the declaration of blockers on, and as it last existed for an ability of one that left (608.2h); combat damage or not |
+| "You gain life equal to the damage prevented this way" | 615.5 | Right after the damage event |
+| Guardian Angel's "you may pay {1} any time you could cast an instant" | 116.2c, 116.3 | A special action: `NUMBER` + 0 at priority, no stack; of several permissions, which (`Task::PayToPrevent`) |
+| "Only this creature's owner may activate this ability" | 602.2 | Offered to the owner, whoever controls it (the permanent's `OPP_PERM` id), and not to its controller |
+| Lich | 614.1a, 614.1c, 704.5a | Its entry loses the life there is (none of a negative total). A gain of life is draws, once, however many Liches; "whenever you're dealt damage" is one trigger for the whole event, its sacrifices one event |
+| Island Sanctuary | 614.10, 121.6, 508.1c | Each draw in the draw step is asked about, the draws of one instruction one after the other; a skipped draw isn't a draw. "Can't be attacked except by ..." is about the player: their planeswalkers can still be attacked, and a creature put onto the battlefield attacking isn't declared (508.4c) |
+
+#### 290.4.3 Readings
+
+* **Power Leak's "prevent X of that damage"** is the ability's own self-replacement effect (614.15), so it is applied
+  before any shield (616.1a): lane a's reading (290.1.4) stands, and the order with other effects is now the rules'.
+* **Half of a negative life total is 0** (the ruling on Personal Incarnation).
+* **A shield on damage that can't be prevented stays** (615.12: "existing damage prevention shields won't be reduced").
+* **Guardian Angel's permission outlives its target**: the mana may still be paid, for nothing.
+
+#### 290.4.4 Encoding
+
+No layout change. Each public fact is a token of the `delayed` segment (`Game::ad_tokens`, `az/tail_encode.rs`
+`write_damage_facts`): both kind floats set, as a turn fact's (290.2), and a `SLOT` past every fact's. Shields, like ones
+once with their number; permissions with their cost; who can't be attacked, by which keywords; the unblocked creatures that
+left this turn. While a choice about damage is asked, also the damage settled so far, what was applied to it, and the
+option number of each effect. The viewers' views and the objects last known information must keep (`ad_refs`) come from the
+same list.
+
+While such a choice is asked the row shows the shields as they are by then, not the list the instruction began with: the
+second can't change alone, so the gate's shield perturbations skip those positions. The hidden-information test's exception
+for mana restricted by hand in the middle of a payment also covers the choice between permissions that cost mana.
+
+#### 290.4.5 Limits, each refused loudly as the table loads
+
+Alpha has none of these (`AdDb::check`): a mana ability that deals damage beside effects that prevent or redirect it; one
+that gives life beside "draw that many cards instead"; another replacement of a draw (dredge, miracle, ...) beside Island
+Sanctuary; two abilities only the owner may activate on one permanent; a permission whose cost isn't generic mana.
+
+#### 290.4.6 Found, not changed
+
+* The colours of a spell as a source of damage are its printed ones (`Game::frame_damage_source`). Right for every card
+  before lane f's: an effect that changes a spell's colour must change it there too, or a Circle chosen for the new colour
+  won't stop the spell.
+
+#### 290.4.7 Results
+
+* **Tests**: `cards_alpha_d` 62, also in debug; `tests/ir` 2,908 (24 of them `test_alpha_d.py`); the full engine and
+  card_ir suites green (`cards_suite` 1,962, `rules_suite` 511, `az` 63). The 26 rulings are each tagged on a test;
+  `tools/rulings_doc.py`: none untested.
+* **Digests**, all equal: cube b6021c57c36dc795, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
+  b7669c0704ab168b, driver 836b241287e47c5b, the pairs' bc9f2c62f6ee4376, 05c705f22222ebc8 and 8c07a986e9a0298e.
+* **Fuzz** (`--pool alpha`, focus the 16 cards): 1,500 games clean, all 16 played in every shard; 150 games each with
+  `--belief 2`, `--chance 10` and `--hidden`, all clean.
+
 ### 290.5 Lane E: banding and the cards that rewrite combat (10 cards; branch `alpha-e`)
 
 Benalish Hero, Blaze of Glory, Camouflage, False Orders, Helm of Chatzuk, Mesa Pegasus, Nettling Imp, Raging River, Siren's

@@ -859,6 +859,7 @@ impl Game {
             | Cond::YourUpkeep
             | Cond::InWindow(_)
             | Cond::SourceFoughtThisCombat
+            | Cond::OwnsSource
             | Cond::AttackedWithSubtype(_) => false,
         }
     }

@@ -2,6 +2,7 @@
 //! 290.7): where two lanes wrote to the same rule, the rule with both.
 
 use super::cards_alpha_c::*;
+use super::cards_alpha_e as band;
 use engine::db::Counter;
 use engine::{CardIdx, Choice, DecisionKind, Game, Step, Zone};
 
@@ -309,4 +310,99 @@ fn orcish_artillery_damages_both_before_anyone_loses() {
     resolve(&mut g, &[]);
     assert!(g.is_over());
     assert_eq!(life(&g), [0, 0], "{}", log(&g));
+}
+
+// ---- prevention and combat (lanes D and E) ------------------------------------
+
+/// Combat damage goes on until the step after it.
+fn end_combat(g: &mut Game) {
+    pass_to(g, |g| matches!(g.turn().step, Step::EndCombat | Step::Main2));
+}
+
+/// The defending player gives a banding blocker all the damage (CR 702.22j)
+/// and a shield prevents it: the division looks at no prevention (510.1c).
+#[test]
+fn a_shielded_banding_blocker_takes_it_all() {
+    let mut g = scen()
+        .battlefield(0, &["Hill Giant"])
+        .battlefield(1, &["Benalish Hero", "Grizzly Bears", "Plains"])
+        .hand(1, &["Healing Salve"])
+        .start();
+    let (a, h, b) = (bf(&g, 0, "Hill Giant"), bf(&g, 1, "Benalish Hero"), bf(&g, 1, "Grizzly Bears"));
+    band::attack(&mut g, &[a]);
+    band::block(&mut g, &[(h, a), (b, a)]);
+    g.pass();
+    let t = g.tgt(h);
+    cast(&mut g, 1, "Healing Salve", &[Choice::Number(1), t]);
+    resolve(&mut g, &[]);
+    band::to_damage(&mut g);
+    assert_eq!(g.pending_decision().unwrap().player, 1);
+    g.choose(Choice::Number(3));
+    end_combat(&mut g);
+    assert_eq!((on_bf(&g, 1, "Benalish Hero"), on_bf(&g, 1, "Grizzly Bears"), on_bf(&g, 0, "Hill Giant")), (1, 1, 0), "{}", log(&g));
+}
+
+/// A band is several sources: a Circle stops one creature's damage.
+#[test]
+fn a_circle_stops_one_creature_of_a_band() {
+    let mut g = scen()
+        .battlefield(0, &["Benalish Hero", "Hill Giant"])
+        .battlefield(1, &["Circle of Protection: Red", "Plains"])
+        .start();
+    let (h, a, c) = (bf(&g, 0, "Benalish Hero"), bf(&g, 0, "Hill Giant"), bf(&g, 1, "Circle of Protection: Red"));
+    band::attack_in_bands(&mut g, &[h, a], &[(a, h)]);
+    g.pass();
+    let t = g.tgt(a);
+    activate(&mut g, c, &[]);
+    resolve(&mut g, &[t]);
+    end_combat(&mut g);
+    assert_eq!(life(&g), [20, 19], "{}", log(&g));
+}
+
+/// A blocked band is blocked as a whole (CR 702.22h): what its trampler deals
+/// the player isn't an unblocked creature's, so not Veteran Bodyguard's.
+#[test]
+fn a_blocked_bands_trampler_isnt_the_bodyguards() {
+    let mut g = scen()
+        .battlefield(0, &["Benalish Hero", "War Mammoth"])
+        .battlefield(1, &["Veteran Bodyguard", "Mons's Goblin Raiders"])
+        .start();
+    let (h, w) = (bf(&g, 0, "Benalish Hero"), bf(&g, 0, "War Mammoth"));
+    let (v, r) = (bf(&g, 1, "Veteran Bodyguard"), bf(&g, 1, "Mons's Goblin Raiders"));
+    band::attack_in_bands(&mut g, &[h, w], &[(w, h)]);
+    band::block(&mut g, &[(r, h)]);
+    while g.turn().step < Step::EndCombat {
+        // The Mammoth: the least to the Raiders, the rest to the player.
+        let c = if g.kind() == Some(DecisionKind::AssignDamage) { g.offered()[0] } else { Choice::Pass };
+        g.choose(c);
+    }
+    assert!(life(&g)[1] < 20, "{}", log(&g));
+    assert_eq!(g.obj(v).damage, 0, "{}", log(&g));
+}
+
+/// A creature Island Sanctuary keeps from attacking isn't made to by Siren's
+/// Call, which destroys it all the same: it didn't attack (CR 508.1d).
+#[test]
+fn sirens_call_destroys_what_island_sanctuary_stopped() {
+    let mut g = scen()
+        .battlefield(0, &["Island Sanctuary", "Island"])
+        .hand(0, &["Siren's Call"])
+        .battlefield(1, &["Hill Giant", "Scryb Sprites"])
+        .at(Step::End, 1)
+        .start();
+    let s = bf(&g, 0, "Island Sanctuary");
+    pass_to(&mut g, |g| g.has_option(Choice::Card(s)));
+    g.choose(Choice::Card(s));
+    pass_to(&mut g, |g| g.turn().active == 1 && g.turn().step == Step::Upkeep && g.turn().priority == 0);
+    cast(&mut g, 0, "Siren's Call", &[]);
+    resolve(&mut g, &[]);
+    pass_to(&mut g, |g| g.kind() == Some(DecisionKind::DeclareAttackers) || g.turn().step > Step::DeclareAttackers);
+    let (h, f) = (bf(&g, 1, "Hill Giant"), bf(&g, 1, "Scryb Sprites"));
+    assert!(!g.has_option(Choice::Card(h)), "{}", opts(&g));
+    assert!(!g.has_option(Choice::Pass) || g.obj(f).attacking, "the Sprites must attack: {}", opts(&g));
+    if g.kind() == Some(DecisionKind::DeclareAttackers) && g.has_option(Choice::Card(f)) {
+        g.choose(Choice::Card(f));
+    }
+    to_turn_of(&mut g, 0);
+    assert_eq!((on_bf(&g, 1, "Hill Giant"), on_bf(&g, 1, "Scryb Sprites"), life(&g)[0]), (0, 1, 19), "{}", log(&g));
 }

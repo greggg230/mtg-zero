@@ -43,7 +43,7 @@ pub(crate) fn printing_board_rules(
                 | R::SpendOnlyColorOnX(_)
         )
     };
-    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r) && !super::alpha_b::is_board_rule_b(r) && !super::alpha_e::is_board_rule_e(r) && !alpha_c(r)).count();
+    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_a::handles(r) && !super::alpha_b::is_board_rule_b(r) && !super::alpha_d::handles(r) && !super::alpha_e::is_board_rule_e(r) && !alpha_c(r)).count();
     if statics > 0 && ty & types::PERMANENT == 0 {
         l.unsupported("CardPrinting.board_rules(not a permanent)");
         return (out, granted);
@@ -128,7 +128,14 @@ pub(crate) fn printing_board_rules(
             | R::CanBlockAdditional(_)
             | R::LandsOfTypeAreCreatures(_)
             | R::LandsOfTypeAreType(_)
-            | R::LandOfTypeTappedForManaAddsMana(_) => {}
+            | R::LandOfTypeTappedForManaAddsMana(_)
+            // (Lane D's: `alpha_d::printing_board_rules`.)
+            | R::RemoveCounterToPreventEachDamage(_)
+            | R::RedirectUnblockedCreaturesDamageToSelf(_)
+            | R::LoseLifeEqualToLifeTotalAsEnters(_)
+            | R::DontLoseForNoLife(_)
+            | R::DrawInsteadOfGainingLife(_)
+            | R::MaySkipDrawStepDrawForNoAttacks(_) => {}
         }
     }
     (out, granted)

@@ -469,6 +469,9 @@ impl Game {
         if self.facts.iter().any(|x| x.a.is_some_and(&mut f) || x.b.is_some_and(&mut f)) {
             return true;
         }
+        if self.ad_refs().into_iter().any(&mut f) {
+            return true;
+        }
         for l in &self.links {
             if f(l.source) || f(l.card) {
                 return true;

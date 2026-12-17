@@ -127,7 +127,7 @@ fn to_step(g: &mut Game, s: Step, p: PlayerId) {
 
 /// The active player attacks with `who` (from a step before the attack); then
 /// priority in the declare attackers step, or the next decision after it.
-fn attack(g: &mut Game, who: &[CardIdx]) {
+pub(super) fn attack(g: &mut Game, who: &[CardIdx]) {
     go_until(g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareAttackers));
     for &c in who {
         g.choose(Choice::Card(c));
@@ -139,7 +139,7 @@ fn attack(g: &mut Game, who: &[CardIdx]) {
 
 /// The blocks (blocker, attacker), every other creature doesn't block; ends
 /// with priority in the declare blockers step.
-fn block(g: &mut Game, pairs: &[(CardIdx, CardIdx)]) {
+pub(super) fn block(g: &mut Game, pairs: &[(CardIdx, CardIdx)]) {
     go_until(g, &|_| None, &|g| g.kind() == Some(DecisionKind::DeclareBlockers) || g.turn().step > Step::DeclareBlockers);
     for &(b, a) in pairs {
         for _ in 0..50 {
@@ -178,7 +178,7 @@ fn offers_block(g: &mut Game, b: CardIdx, a: CardIdx) -> bool {
 
 /// The active player attacks with `who`, the first of each pair of `bands` in a
 /// band with the second (an earlier attacker in slot order, the band's first).
-fn attack_in_bands(g: &mut Game, who: &[CardIdx], bands: &[(CardIdx, CardIdx)]) {
+pub(super) fn attack_in_bands(g: &mut Game, who: &[CardIdx], bands: &[(CardIdx, CardIdx)]) {
     attack(g, who);
     while g.kind() == Some(DecisionKind::ChoosePermanent) {
         let c = asked_blocker(g);
@@ -206,7 +206,7 @@ fn decider(g: &Game) -> PlayerId {
     g.pending_decision().expect("a decision").player
 }
 
-fn to_damage(g: &mut Game) {
+pub(super) fn to_damage(g: &mut Game) {
     go_until(g, &|_| None, &|g| g.kind() == Some(DecisionKind::AssignDamage) || g.turn().step > Step::CombatDamage);
     assert_eq!(g.kind(), Some(DecisionKind::AssignDamage), "{}", log(g));
 }

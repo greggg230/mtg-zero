@@ -323,6 +323,13 @@ impl Named<'_> {
             Task::ColorsSpent { p: _, spell, sets: _ } => self.obj(*spell),
             Task::ChooseRoute { p: _, card, face: _ } => self.card(*card),
             Task::EnterAsCopy { card, note: _, since: _, page: _ } => self.card(*card),
+            // (What a choice about damage names is in `Game::ad_refs`.)
+            Task::DamageChoice(_) | Task::PayToPrevent { .. } | Task::SkipDraw { .. } => {}
+            Task::Prevent { to, n: _, p: _ } => {
+                if let crate::ids::Target::Obj(r) = to {
+                    self.obj(*r);
+                }
+            }
             Task::Special { p: _, card, sp: _ } => self.card(*card),
             // (No object: players, stack ids - the stack is read whole -, steps, pages.)
             Task::PlayDraw { .. }
@@ -697,6 +704,8 @@ impl Game {
             log: _,
             peeks: _,
             log_mark: _,
+            // (`ad_refs`, below.)
+            ad: _,
         } = self;
         let mut n = Named { g: self, out: Vec::new() };
         // Other objects' references: an attachment, a block, an attack on a planeswalker.
@@ -961,6 +970,9 @@ impl Game {
         }
         let crate::alpha_c::AcState { damage_taken: _, turn_untapped_lands: _, combat_damage_point: _, no_regen, life_for_mana: _ } = ac;
         for &r in no_regen {
+            n.obj(r);
+        }
+        for r in self.ad_refs() {
             n.obj(r);
         }
         let mut out = n.out;

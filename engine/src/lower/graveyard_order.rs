@@ -386,6 +386,8 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::LandsC(e) => lands_c(e),
         E::AlphaA(e) => alpha_a(e),
         E::AlphaC(e) => alpha_c(e),
+        // (Alpha, lane D, ENGINE.md 290.4: damage and life; no graveyard.)
+        E::AlphaD(_) => None,
         E::AlphaB(e) => alpha_b(e),
         E::AlphaE(e) => alpha_e(e),
     }

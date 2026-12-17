@@ -196,10 +196,11 @@ impl Game {
                         let (pa, pb) = (self.power(a), self.power(b));
                         let (ra, rb) = (self.obj_ref(a), self.obj_ref(b));
                         // Both deal damage at once (701.14a).
-                        self.deal_damage(sa, Target::Obj(rb), pa);
+                        let mut list = vec![(sa, Target::Obj(rb), pa)];
                         if a != b {
-                            self.deal_damage(sb, Target::Obj(ra), pb);
+                            list.push((sb, Target::Obj(ra), pb));
                         }
+                        self.deal_damage_batch(list);
                     }
                 }
                 Flow::Next
@@ -481,7 +482,8 @@ impl Game {
             Ext::DealDivided { to } => {
                 let src = self.frame_damage_source(f);
                 let mut k = 0;
-                for (i, &(r, t)) in f.targets.clone().iter().enumerate() {
+                let mut list = Vec::new();
+                for (i, &(r, t)) in f.targets.iter().enumerate() {
                     if r != *to {
                         continue;
                     }
@@ -494,9 +496,10 @@ impl Game {
                     };
                     // CR 608.2b: an illegal target is not dealt its share.
                     if f.legal.get(i) && live {
-                        self.deal_damage(src, t, share);
+                        list.push((src, t, share.into()));
                     }
                 }
+                self.deal_damage_batch(list);
                 Flow::Next
             }
             Ext::SpellToLibraryOwnerChooses { tgt } => {
@@ -813,9 +816,9 @@ impl Game {
                 } else {
                     self.frame_damage_source(f)
                 };
-                for t in self.targets_of(f, *tgt) {
-                    let dealt = self.deal_damage(src, t, n);
-                    if let (true, Target::Player(p)) = (*no_lifegain && dealt > 0, t) {
+                let ts = self.targets_of(f, *tgt);
+                for d in self.deal_damage_each(src, ts, n) {
+                    if let (true, Target::Player(p)) = (*no_lifegain && d.n > 0, d.to) {
                         self.players[p as usize].cant_gain_life = true;
                         self.note(|_| format!("P{p} can't gain life for the rest of the game"));
                     }
@@ -1231,9 +1234,8 @@ impl Game {
                             self.players[p as usize].energy -= k;
                             self.hist_player(crate::history::HistKind::PlayerCounters, p, -(k as i64), 1);
                             let src = self.frame_damage_source(f);
-                            for t in self.targets_of(f, *tgt) {
-                                self.deal_damage(src, t, crate::num::count_amount(k));
-                            }
+                            let ts = self.targets_of(f, *tgt);
+                            self.deal_damage_each(src, ts, crate::num::count_amount(k));
                             Flow::Next
                         }
                     },
@@ -1726,6 +1728,7 @@ impl Game {
             Ext::LandsC(x) => self.exec_lands_c(f, x),
             Ext::AlphaA(x) => self.exec_alpha_a(f, x),
             Ext::AlphaC(x) => self.exec_alpha_c(f, x),
+            Ext::AlphaD(x) => self.exec_alpha_d(f, x),
             Ext::AlphaB(x) => self.exec_alpha_b(f, x),
             Ext::AlphaE(x) => self.exec_alpha_e(f, x),
             Ext::CreateTokenCopy { .. }

@@ -126,7 +126,14 @@ pub(crate) fn printing_board_rules(l: &mut Lowerer, rules: &[slots::CardPrinting
             | R::EnteringDoesntCauseTriggers(_)
             | R::MultiManaLandsProduceColorless(_)
             | R::SpellTaxPerOtherSpellThisTurn(_)
-            | R::GrantsTriggerToCreatures(_) => {}
+            | R::GrantsTriggerToCreatures(_)
+            // (Lane d's: `alpha_d::printing_board_rules`.)
+            | R::RemoveCounterToPreventEachDamage(_)
+            | R::RedirectUnblockedCreaturesDamageToSelf(_)
+            | R::LoseLifeEqualToLifeTotalAsEnters(_)
+            | R::DontLoseForNoLife(_)
+            | R::DrawInsteadOfGainingLife(_)
+            | R::MaySkipDrawStepDrawForNoAttacks(_) => {}
         }
     }
     out

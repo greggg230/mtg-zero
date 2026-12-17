@@ -336,6 +336,25 @@ impl Game {
                     _ => format!("Activate {}", nm(i)),
                 }
             }
+            // Prevention and redirection, skipped draws (ENGINE.md 290.4).
+            (K::Priority, Choice::Number(_)) => "Pay to prevent damage".into(),
+            (K::ChooseMode, Choice::Item(k)) if matches!(self.agenda.last(), Some(Task::PayToPrevent { .. })) => {
+                let Some(Task::PayToPrevent { p, .. }) = self.agenda.last() else { unreachable!("matched") };
+                match self.may_prevent_now(*p, &self.mana_classes(*p, None)).get(k as usize) {
+                    Some(m) => format!("Pay {}: prevent the next {} damage to {}", m.cost, m.n, tgt(m.to)),
+                    None => format!("Permission {}", k + 1),
+                }
+            }
+            (K::ChooseReplacement, Choice::Item(k)) => match self.agenda.last() {
+                Some(Task::DamageChoice(a)) => self.damage_option_text(a, k),
+                _ => format!("Effect {}", k + 1),
+            },
+            (K::DivideDamage, Choice::Number(n)) if matches!(self.agenda.last(), Some(Task::DamageChoice(_))) => {
+                let Some(Task::DamageChoice(a)) = self.agenda.last() else { unreachable!("matched") };
+                format!("{n} of {}", self.damage_share_text(a))
+            }
+            (K::ChoosePermanent, Choice::Card(i)) if matches!(self.agenda.last(), Some(Task::SkipDraw { .. })) => format!("Skip the draw ({})", nm(i)),
+            (K::ChoosePermanent, Choice::Pass) if matches!(self.agenda.last(), Some(Task::SkipDraw { .. })) => "Draw the card".into(),
             (K::Mulligan, Choice::Pass) => "Keep".into(),
             (K::Mulligan, Choice::Yes) => "Mulligan".into(),
             (K::MulliganBottom, Choice::Card(i)) => format!("Put {} on the bottom", nm(i)),

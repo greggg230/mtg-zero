@@ -44,8 +44,9 @@ impl Game {
                     } else {
                         (self.toughness(c) - self.objs[c.i()].damage as crate::num::Wide).max(0)
                     };
-                    let dealt = self.deal_damage(src, Target::Obj(o), n);
-                    excess = self.is_creature(c) && dealt as crate::num::Wide > lethal;
+                    let dealt: crate::num::Wide =
+                        self.deal_damage_each(src, [Target::Obj(o)], n).iter().filter(|d| d.to == Target::Obj(o)).map(|d| d.n as crate::num::Wide).sum();
+                    excess = self.is_creature(c) && dealt > lethal;
                 }
                 if excess {
                     Flow::Next

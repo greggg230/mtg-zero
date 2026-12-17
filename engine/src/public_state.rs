@@ -209,6 +209,7 @@ pub fn fields() -> Vec<Field> {
         w3: Derived "EoE workstream W3's state: its fields are classified under W3State",
         w6: Derived "EoE workstream W6's state: its fields are classified under W6State",
         ac: Derived "Limited Edition Alpha lane C's state: its fields are classified under AcState",
+        ad: Derived "Limited Edition Alpha lane D's state: its fields are classified under AdState",
         known_pools: Derived "with hidden decks, the pool names each player knows of the other's: set by the match, fixed for the game",
         log: Derived "the human-readable log (tests and the viewer)",
         peeks: Hidden "which entries of a player's library cloud name a card its owner never saw (ENGINE.md 192): the viewer's own knowledge, redrawn in the owner's worlds",
@@ -252,6 +253,21 @@ pub fn fields() -> Vec<Field> {
             combat_damage_point: Derived "the first combat damage step of the turn is past (CR 506.7d-e): the history's phase markers and combat events, and the step (ENGINE.md 290.3)",
             life_for_mana: Derived "an effect until end of turn lets the player pay 1 life for {C}: the history's spell that resolved this turn (layout v9, ENGINE.md 290.3)",
             no_regen: Derived "the objects an effect of this turn says can't be regenerated: the history's spell that did it and its targets (ENGINE.md 290.3)",
+        });
+    }
+    {
+        use crate::alpha_d::AdState;
+        classify!(v, AdState {
+            shields: Public "the effects that prevent or redirect damage this turn (CR 615.3, 614.9; ENGINE.md 290.4); their order in the list is the order they were made in, which no rule reads",
+            may_prevent: Public "who may pay to prevent damage this turn, to what (CR 116.2, ENGINE.md 290.4)",
+            no_attack: Public "who can't be attacked until their next turn, but by what (CR 508.1c, ENGINE.md 290.4)",
+            gone_unblocked: Public "the unblocked creatures that left the battlefield this turn (CR 608.2h, ENGINE.md 290.4)",
+            picks: Derived "transient: the answers of one instruction's damage choices (a pending one's effects are in its task, Game.agenda)",
+            read: Derived "transient: how many of `picks` the instruction has read",
+            question: Derived "transient: the choice an instruction's damage needs, taken as the instruction returns",
+            catching: Derived "transient: set around one instruction",
+            batch: Derived "transient: set around one damage event",
+            gains: Derived "transient: the life one damage event's prevention gains, gained right after it",
         });
     }
     classify!(v, Player {
@@ -590,6 +606,25 @@ fn protection(a: &mut MtgAz, r: &mut Rng, prot: Prot) -> Option<String> {
 /// A counter of kind `k` on permanent `c`, by hand (no events). A +1/+1 counter on a permanent
 /// with a -1/-1 counter removes one instead, and the other way (the state-based action of CR
 /// 704.5q: a decision never sees both on one permanent; ENGINE.md 142).
+/// Is damage being settled, waiting for a choice? Its own state, the shields as
+/// they are by then included, is what the row shows; the list the instruction
+/// began with, which one part of it repeats, can't change alone (ENGINE.md
+/// 290.4).
+fn settling(g: &Game) -> bool {
+    matches!(g.agenda.last(), Some(crate::flow::Task::DamageChoice(_)))
+}
+
+/// One more damage shield (in a game whose cards make some).
+fn ad_shield(g: &mut Game, to: Target, controller: PlayerId, kind: crate::alpha_d::ShieldKind) -> Option<String> {
+    if !g.db.ad.damage || settling(g) {
+        return None;
+    }
+    let s = crate::alpha_d::Shield { kind, to, controller };
+    let text = format!("{s:?}");
+    g.ad.shields.push(s);
+    Some(text)
+}
+
 fn counter(g: &mut Game, c: CardIdx, k: Counter) -> Option<String> {
     let other = match k {
         Counter::P1P1 => Some(Counter::M1M1),
@@ -959,6 +994,86 @@ pub fn perturbations() -> Vec<Perturbation> {
             }
             a.g.count_fact(k, None, 0);
             Some(String::new())
+        }),
+        // (Lane D of Limited Edition Alpha, ENGINE.md 290.4.)
+        p!("the next 1 damage to a player is prevented", "AdState.shields", |a, r| {
+            let p = r.below(2) as u8;
+            ad_shield(&mut a.g, Target::Player(p), p, crate::alpha_d::ShieldKind::PreventNext { n: 1 })
+        }),
+        p!("the next 1 damage to a creature is prevented", "AdState.shields", |a, r| {
+            let c = pick(&slot_creatures(&a.g), r)?;
+            let (to, p) = (Target::Obj(a.g.obj_ref(c)), a.g.objs[c.i()].controller);
+            ad_shield(&mut a.g, to, p, crate::alpha_d::ShieldKind::PreventNext { n: 1 })
+        }),
+        p!("a shield prevents one more damage", "AdState.shields", |a, r| {
+            use crate::alpha_d::ShieldKind as S;
+            let counted: Vec<usize> = (0..a.g.ad.shields.len()).filter(|&i| matches!(a.g.ad.shields[i].kind, S::PreventNext { .. } | S::RedirectNextToOwner { .. })).collect();
+            let i = if settling(&a.g) { return None } else { pick(&counted, r)? };
+            let (S::PreventNext { n } | S::RedirectNextToOwner { n }) = &mut a.g.ad.shields[i].kind else { unreachable!("counted") };
+            *n += 1;
+            Some(format!("shield {i}"))
+        }),
+        p!("the next damage by a permanent is prevented", "AdState.shields", |a, r| {
+            let (c, p) = (pick(&slots(&a.g), r)?, r.below(2) as u8);
+            let src = a.g.obj_ref(c);
+            ad_shield(&mut a.g, Target::Player(p), p, crate::alpha_d::ShieldKind::PreventNextTime { src, color: None, gain: false })
+        }),
+        p!("the next damage by a permanent is prevented while it is of a colour", "AdState.shields", |a, r| {
+            let (c, p, color) = (pick(&slots(&a.g), r)?, r.below(2) as u8, r.below(5) as u8);
+            let src = a.g.obj_ref(c);
+            ad_shield(&mut a.g, Target::Player(p), p, crate::alpha_d::ShieldKind::PreventNextTime { src, color: Some(color), gain: false })
+        }),
+        p!("the next damage by a permanent is prevented and gained as life", "AdState.shields", |a, r| {
+            let (c, p) = (pick(&slots(&a.g), r)?, r.below(2) as u8);
+            let src = a.g.obj_ref(c);
+            ad_shield(&mut a.g, Target::Player(p), p, crate::alpha_d::ShieldKind::PreventNextTime { src, color: None, gain: true })
+        }),
+        p!("all but 1 of a creature's next combat damage is prevented", "AdState.shields", |a, r| {
+            let (c, p) = (pick(&slot_creatures(&a.g), r)?, r.below(2) as u8);
+            let src = a.g.obj_ref(c);
+            ad_shield(&mut a.g, Target::Player(p), p, crate::alpha_d::ShieldKind::PreventAllBut { src, left: 1 })
+        }),
+        p!("the next damage by a permanent to a creature goes to a player", "AdState.shields", |a, r| {
+            let (c, to, p) = (pick(&slots(&a.g), r)?, pick(&slot_creatures(&a.g), r)?, r.below(2) as u8);
+            let (src, to) = (a.g.obj_ref(c), Target::Obj(a.g.obj_ref(to)));
+            ad_shield(&mut a.g, to, p, crate::alpha_d::ShieldKind::RedirectNextTime { src })
+        }),
+        p!("the next 1 damage to a creature goes to its owner", "AdState.shields", |a, r| {
+            let c = pick(&slot_creatures(&a.g), r)?;
+            let (to, p) = (Target::Obj(a.g.obj_ref(c)), a.g.objs[c.i()].owner);
+            ad_shield(&mut a.g, to, p, crate::alpha_d::ShieldKind::RedirectNextToOwner { n: 1 })
+        }),
+        p!("a player may pay to prevent damage", "AdState.may_prevent", |a, r| {
+            if !a.g.db.ad.damage {
+                return None;
+            }
+            let (player, to) = (r.below(2) as u8, r.below(2) as u8);
+            let to = match pick(&slot_creatures(&a.g), r) {
+                Some(c) if r.below(2) == 0 => Target::Obj(a.g.obj_ref(c)),
+                _ => Target::Player(to),
+            };
+            let cost = crate::mana::ManaCost { generic: 1, ..Default::default() };
+            a.g.ad.may_prevent.push(crate::alpha_d::MayPrevent { player, to, cost, n: 1 });
+            Some(format!("player {player}: {to:?}"))
+        }),
+        p!("a player can't be attacked except by creatures that fly", "AdState.no_attack", |a, r| {
+            let player = r.below(2) as u8;
+            let by = vec![Kw::Flying, Kw::Islandwalk];
+            if !a.g.db.ad.skips_draws || a.g.ad.no_attack.iter().any(|x| x.player == player) {
+                return None;
+            }
+            a.g.ad.no_attack.push(crate::alpha_d::NoAttack { player, by });
+            Some(format!("player {player}"))
+        }),
+        p!("an unblocked creature left the battlefield this turn", "AdState.gone_unblocked", |a, r| {
+            let dead: Vec<CardIdx> = (0..2).flat_map(|p| a.g.players[p].graveyard.clone()).filter(|c| a.g.objs[c.i()].inc > 0).collect();
+            let c = if a.g.db.ad.damage { pick(&dead, r)? } else { return None };
+            let gone = crate::ids::ObjRef { inc: a.g.objs[c.i()].inc - 1, ..a.g.obj_ref(c) };
+            if a.g.ad.gone_unblocked.contains(&gone) {
+                return None;
+            }
+            a.g.ad.gone_unblocked.push(gone);
+            Some(a.g.name(c).to_string())
         }),
         p!("two attackers are in a band", "Game.facts", |a, r| {
             let k = crate::alpha_b::FactKind::Banded;
@@ -3733,7 +3848,7 @@ pub fn v8_perturbation_names() -> Vec<&'static str> {
 /// Perturbations added after the pairwise pass's partner draws were fixed (ENGINE.md 270.1): each draws its
 /// partner from a stream of its own, and no other perturbation draws one of them, so every other pair is the
 /// one it was before they joined (`tests/az.rs::public_states_encode_apart`, as layout v8's do).
-pub const OWN_STREAM_PERTURBATIONS: [&str; 13] = [
+pub const OWN_STREAM_PERTURBATIONS: [&str; 25] = [
     "combat damage to and by a creature is prevented this turn",
     // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
     "a draw instruction in progress has one more draw left",
@@ -3750,6 +3865,19 @@ pub const OWN_STREAM_PERTURBATIONS: [&str; 13] = [
     "one more creature died this turn",
     "an effect sets a land's basic land type",
     "an effect lasts until end of combat",
+    // (ENGINE.md 290.4: Alpha's lane D.)
+    "the next 1 damage to a player is prevented",
+    "the next 1 damage to a creature is prevented",
+    "a shield prevents one more damage",
+    "the next damage by a permanent is prevented",
+    "the next damage by a permanent is prevented while it is of a colour",
+    "the next damage by a permanent is prevented and gained as life",
+    "all but 1 of a creature's next combat damage is prevented",
+    "the next damage by a permanent to a creature goes to a player",
+    "the next 1 damage to a creature goes to its owner",
+    "a player may pay to prevent damage",
+    "a player can't be attacked except by creatures that fly",
+    "an unblocked creature left the battlefield this turn",
 ];
 
 /// (`v8_fixed`'s doc above.)

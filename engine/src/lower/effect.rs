@@ -1021,6 +1021,7 @@ pub(crate) fn lower_effect(l: &mut Lowerer, b: &mut Builder, e: &cats::Effect) {
                 && !super::lands_c::lower_effect_lands_c(l, b, other)
                 && !super::alpha_a::lower_effect_alpha_a(l, b, other)
                 && !super::alpha_c::lower_effect_alpha_c(l, b, other)
+                && !super::alpha_d::lower_effect_alpha_d(l, b, other)
                 && !super::alpha_b::lower_effect_alpha_b(l, b, other)
                 && !super::alpha_e::lower_effect_alpha_e(l, b, other)
             {

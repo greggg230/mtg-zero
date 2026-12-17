@@ -1638,6 +1638,195 @@ fn alpha_c_positions() -> Vec<(&'static str, MtgAz)> {
     out
 }
 
+/// The gate's positions of lane D's cards of Limited Edition Alpha (ENGINE.md 290.4): shields of every kind, on players
+/// and creatures, the choices of a source and of the order and the amounts of simultaneous damage, Guardian Angel's
+/// permission, a Lich below 0 life, skipped draws. Random play, fighting more often than a random player.
+fn alpha_d_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step};
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let wrap = |g: &engine::Game| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        a
+    };
+    let lands = ["Plains", "Plains", "Plains", "Scrubland", "Plateau", "Mountain", "Badlands"];
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 4] = [
+        (
+            &["Circle of Protection: Red", "Circle of Protection: White", "Conservator", "Veteran Bodyguard", "Hill Giant", "Craw Wurm"],
+            &["Forcefield", "Samite Healer", "Samite Healer", "Veteran Bodyguard", "Veteran Bodyguard", "Grizzly Bears", "Hill Giant"],
+            &["Earthquake", "Lightning Bolt", "Guardian Angel"],
+            &["Healing Salve", "Lightning Bolt", "Reverse Damage"],
+        ),
+        (
+            &["Personal Incarnation", "Jade Monolith", "Rock Hydra", "Orcish Artillery", "Samite Healer", "Pestilence"],
+            &["Rock Hydra", "Rock Hydra", "Conservator", "Forcefield", "Prodigal Sorcerer", "Jade Monolith"],
+            &["Lightning Bolt", "Guardian Angel", "Healing Salve"],
+            &["Fireball", "Healing Salve", "Guardian Angel"],
+        ),
+        (
+            &["Lich", "Island Sanctuary", "Conservator", "Circle of Protection: Green", "Serra Angel", "Veteran Bodyguard"],
+            &["Island Sanctuary", "Howling Mine", "Circle of Protection: Blue", "Phantom Monster", "Grizzly Bears", "War Mammoth"],
+            &["Healing Salve", "Reverse Damage", "Drain Life"],
+            &["Lightning Bolt", "Guardian Angel", "Earthquake"],
+        ),
+        (
+            &["Samite Healer", "Samite Healer", "Samite Healer", "Juggernaut", "Hill Giant", "Gray Ogre"],
+            &["Conservator", "Conservator", "Veteran Bodyguard", "Forcefield", "Circle of Protection: Red", "Craw Wurm"],
+            &["Guardian Angel", "Guardian Angel", "Lightning Bolt"],
+            &["Guardian Angel", "Reverse Damage", "Healing Salve"],
+        ),
+    ];
+    let mut out = Vec::new();
+    for (i, (a, b, ha, hb)) in boards.iter().enumerate() {
+        for (k, (step, active)) in [(Step::Upkeep, 0), (Step::Main1, 0), (Step::Main1, 1), (Step::End, 1)].into_iter().enumerate() {
+            let mut kinds: Vec<(DecisionKind, String)> = Vec::new();
+            let mut s = Scenario::new(db)
+                .spec(|s| s.auto_single = false)
+                .library(0, &["Plains", "Swamp", "Gray Ogre", "Mountain", "Island", "Swamp", "Fireball", "Forest"])
+                .library(1, &["Swamp", "Forest", "Hill Giant", "Mountain", "Island", "Swamp", "Earthquake", "Plains"])
+                .battlefield(0, &lands)
+                .battlefield(1, &lands)
+                .battlefield(0, &a)
+                .battlefield(1, b)
+                .hand(0, ha)
+                .hand(1, hb);
+            for (p, side) in [(0, *a), (1, *b)] {
+                if side.contains(&"Rock Hydra") {
+                    s = s.counters(p, "Rock Hydra", engine::db::Counter::P1P1, 4);
+                }
+            }
+            if i == 2 {
+                s = s.life(0, 0);
+            }
+            let mut g = s.at(step, active).start();
+            let mut rng = Rng::new(2904 + 10 * i as u64 + k as u64);
+            for n in 0..160 {
+                if g.is_over() {
+                    break;
+                }
+                let d = g.pending_decision().expect("a decision").clone();
+                // (Each kind of decision by the task that asks it, once a game, besides a sample of the rest.)
+                let task = g.agenda_tail(1);
+                let key = (d.kind, task[1..].split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string());
+                if n % 40 == 39 || !kinds.contains(&key) {
+                    out.push(("alpha_d", wrap(&g)));
+                    kinds.push(key);
+                }
+                let fight = matches!(d.kind, DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers);
+                let stay = d.kind == DecisionKind::Priority && rng.below(3) == 0;
+                let skip = (fight && d.options.len() > 1 && d.options[0].choice == Choice::Pass && rng.below(4) > 0) as u32;
+                let c = if stay { Choice::Pass } else { d.options[(skip + rng.below(d.options.len() as u32 - skip)) as usize].choice };
+                g.choose(c);
+            }
+        }
+    }
+    let asks = |t: &str| out.iter().any(|(_, a)| a.g.agenda_tail(1)[1..].starts_with(t));
+    for t in ["DamageChoice", "SkipDraw"] {
+        assert!(asks(t), "a position at {t} ({} positions)", out.len());
+    }
+    let some = |f: &dyn Fn(&engine::Game) -> bool| out.iter().any(|(_, a)| f(&a.g));
+    assert!(some(&|g| g.damage_effects().len() >= 2), "several shields");
+    assert!(some(&|g| g.damage_effects().iter().any(|s| s.starts_with("MayPrevent"))), "a permission");
+    assert!(out.len() >= 60, "{} Alpha positions", out.len());
+    out
+}
+
+/// What lane D's cards of Limited Edition Alpha add to the public state reaches both viewers' rows (ENGINE.md 290.4):
+/// every part of a shield apart, how many like ones there are, the permission, who can't be attacked.
+#[test]
+fn the_alpha_d_facts_are_encoded() {
+    use engine::testkit::Scenario;
+    use engine::{Choice, DecisionKind, Step, Zone};
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let row = |g: &engine::Game, v: usize| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        enc(&a, v)
+    };
+    let all_apart = |what: &str, gs: &[engine::Game]| {
+        for v in 0..2 {
+            for i in 0..gs.len() {
+                for j in 0..i {
+                    assert_ne!(gs[i].view_of(v as u8), gs[j].view_of(v as u8), "{what}: P{v}'s views of {i} and {j}");
+                    assert_ne!(row(&gs[i], v), row(&gs[j], v), "{what}: P{v}'s rows of {i} and {j}");
+                }
+            }
+        }
+    };
+    // Which source a Circle's shield is about, which shields there are (the same abilities activated and resolved
+    // each time: only the choice differs).
+    let board = || {
+        let mut g = Scenario::new(db)
+            .spec(|s| s.auto_single = false)
+            .library(0, &["Island"; 8])
+            .library(1, &["Swamp"; 8])
+            .battlefield(0, &["Circle of Protection: Red", "Plains"])
+            .battlefield(1, &["Hill Giant", "Gray Ogre", "Orcish Oriflamme"])
+            .at(Step::Main1, 0)
+            .start();
+        let c = g.card(0, "Circle of Protection: Red", Zone::Battlefield);
+        g.choose(Choice::Ability(c, engine::db::AbilitySlot::Activated(0)));
+        for _ in 0..20 {
+            if g.kind() == Some(DecisionKind::ChoosePermanent) {
+                break;
+            }
+            let c = if g.has_option(Choice::Pass) { Choice::Pass } else { g.offered()[0] };
+            g.choose(c);
+        }
+        g
+    };
+    let asked = board();
+    assert_eq!(asked.offered().len(), 3);
+    let gs: Vec<_> = asked
+        .offered()
+        .into_iter()
+        .map(|c| {
+            let mut g = asked.clone();
+            g.choose(c);
+            g
+        })
+        .collect();
+    all_apart("the source chosen", &gs);
+    // The order of effects, and the part of the damage each takes: each question's row differs from the next's.
+    let mut g = Scenario::new(db)
+        .spec(|s| s.auto_single = false)
+        .library(0, &["Island"; 8])
+        .library(1, &["Swamp"; 8])
+        .battlefield(0, &["Hill Giant", "Craw Wurm"])
+        .battlefield(1, &["Veteran Bodyguard", "Veteran Bodyguard", "Conservator", "Plains", "Plains", "Plains"])
+        .at(Step::BeginCombat, 0)
+        .start();
+    let cons = g.card(1, "Conservator", Zone::Battlefield);
+    let mut asked = Vec::new();
+    for _ in 0..80 {
+        if g.turn().step == Step::Main2 || g.is_over() {
+            break;
+        }
+        if g.agenda_tail(1).starts_with("[DamageChoice") {
+            asked.push(g.clone());
+        }
+        let ab = Choice::Ability(cons, engine::db::AbilitySlot::Activated(0));
+        let c = if g.has_option(ab) {
+            ab
+        } else if g.kind() == Some(DecisionKind::DeclareAttackers) {
+            *g.offered().last().unwrap()
+        } else if g.has_option(Choice::Pass) {
+            Choice::Pass
+        } else {
+            // (The last effect offered: the shield, then a Bodyguard.)
+            *g.offered().last().unwrap()
+        };
+        g.choose(c);
+    }
+    assert!(asked.len() >= 2, "{} choices\n{}", asked.len(), g.log_lines().join("\n"));
+    all_apart("the choices about one combat's damage", &asked);
+}
+
 /// What lane C's cards of Limited Edition Alpha add to the public state reaches both viewers' rows (layout v9; ENGINE.md
 /// 290.3): Channel's effect, the damage dealt to a player this turn, a creature that can't be regenerated, the opponent
 /// chosen, how many cards a Library of Leng's question is about.
@@ -2648,6 +2837,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(alpha_a_positions());
     pos.extend(alpha_b_positions());
     pos.extend(alpha_c_positions());
+    pos.extend(alpha_d_positions());
     pos.extend(alpha_e_positions());
     let ps = perturbations();
     let lim = limits();
@@ -2916,6 +3106,7 @@ fn public_states_encode_apart() {
     pos.extend(alpha_a_positions());
     pos.extend(alpha_b_positions());
     pos.extend(alpha_c_positions());
+    pos.extend(alpha_d_positions());
     pos.extend(alpha_e_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
@@ -4058,12 +4249,14 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()).chain(alpha_e_positions()) {
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()).chain(alpha_c_positions()).chain(alpha_d_positions()).chain(alpha_e_positions()) {
         for (k, p) in fixed.iter().enumerate() {
             // (Mana restricted by hand in the middle of a payment can make the payment impossible - its options are
             // those that still complete it, ENGINE.md 100.4.9 -: no state of a game, so not asked again. ENGINE.md
             // 290.3's positions are the first at such a step.)
-            let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool));
+            // (Nor at the choice between permissions that cost mana, each one payable: ENGINE.md 290.4.)
+            let paying = matches!(a.g.kind(), Some(DecisionKind::CastMana | DecisionKind::PayMana | DecisionKind::ChooseMana | DecisionKind::PayPool))
+                || a.g.agenda_tail(1).starts_with("[PayToPrevent");
             if spec.starts_with("alpha_") && paying && p.name.starts_with("mana in a pool is restricted") {
                 continue;
             }
