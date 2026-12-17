@@ -15,7 +15,7 @@
 //! * Instructions: [`AB`].
 
 use crate::db::{Counter, EventKind, Filter};
-use crate::decision::{Choice, DecisionKind, Opt};
+use crate::decision::{Choice, DecisionKind, Opt, Page};
 use crate::flow::Task;
 use crate::game::Game;
 use crate::ids::{opp, CardIdx, ObjRef, PlayerId, Zone};
@@ -62,6 +62,14 @@ pub struct AbDb {
     pub activated: bool,
     /// "Can block an additional creature" (`AbDef::extra_blocks`).
     pub also_blocks: bool,
+    /// Some card's ability counts the cards above it in its graveyard
+    /// (`Cond::CardsAboveSourceInGraveyard`): the owner orders the cards put
+    /// into it at once (CR 404.3; [`AbState::group`]).
+    pub graveyard_order: bool,
+    /// What an object was as it left the battlefield can depend on another
+    /// that leaves at the same time, and something asks (CR 603.10a;
+    /// [`AbState::before`]).
+    pub look_back: bool,
 }
 
 impl AbDb {
@@ -93,8 +101,37 @@ impl AbDb {
             also_blocks: defs.iter().any(|d| d.ab.extra_blocks != 0),
             end_of_combat: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::EndOfCombat)),
             to_player: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::DealsDamageToPlayer)),
+            graveyard_order: defs.iter().any(|d| !above_filters(d).is_empty()),
+            look_back: pred(&|p| matches!(p, crate::db::TrigPred::DealtDamageBySource)) || op(&|x| matches!(x, AB::CountersPerCreatureDied { .. })),
         }
     }
+}
+
+/// What the abilities of `d` count above it in its graveyard (CR 404.2).
+pub(crate) fn above_filters(d: &crate::db::CardDef) -> Vec<&Filter> {
+    fn of(c: &crate::db::Cond) -> Vec<&Filter> {
+        match c {
+            crate::db::Cond::CardsAboveSourceInGraveyard { filter, .. } => vec![filter],
+            crate::db::Cond::All(v) => v.iter().flat_map(of).collect(),
+            _ => Vec::new(),
+        }
+    }
+    d.triggers.iter().flat_map(|t| t.pred.intervening()).flat_map(of).collect()
+}
+
+/// What lane B keeps while one event happens; empty whenever a decision is
+/// pending (CR 404.3, 603.10a).
+#[derive(Clone, Default)]
+pub(crate) struct AbState {
+    /// The cards the event in progress put into graveyards, on a table whose
+    /// rules read their order ([`AbDb::graveyard_order`]).
+    pub group: Vec<CardIdx>,
+    /// The groups whose owner has an order to choose (CR 404.3): asked before
+    /// anything else goes on ([`Task::OrderGraveyard`]).
+    pub orders: Vec<(PlayerId, Vec<CardIdx>)>,
+    /// The game immediately before the simultaneous move in progress, on a
+    /// table with [`AbDb::look_back`]: what its objects were (CR 603.10a).
+    pub before: Option<Box<Game>>,
 }
 
 fn pred_has(p: &crate::db::TrigPred, f: &dyn Fn(&crate::db::TrigPred) -> bool) -> bool {
@@ -314,6 +351,118 @@ impl Game {
         let g = &self.players[owner as usize].graveyard;
         let at = g.iter().position(|&c| c == r.idx).expect("a card in its graveyard");
         g[at + 1..].iter().filter(|&&c| !self.is_token(c) && self.card_matches(f, c, &ctx)).count()
+    }
+
+    // ---- the order of cards put into a graveyard at once (CR 404.3) --------------
+
+    /// Of `cards` (in one graveyard, put there at once, from the bottom up),
+    /// those whose order matters: a card that counts what is above it and the
+    /// cards of other identities it counts. Empty if every order is the same
+    /// to every rule.
+    fn orderable(&self, cards: &[CardIdx]) -> Vec<CardIdx> {
+        let Some(&first) = cards.first() else { return Vec::new() };
+        let owner = self.objs[first.i()].owner;
+        let ctx = crate::cast::Ctx { controller: owner, source: None };
+        let readers: Vec<CardIdx> = cards.iter().copied().filter(|&c| !above_filters(self.db.def(self.objs[c.i()].def)).is_empty()).collect();
+        let keep: Vec<CardIdx> = cards
+            .iter()
+            .copied()
+            .filter(|&c| {
+                readers.iter().any(|&r| {
+                    r == c || above_filters(self.db.def(self.objs[r.i()].def)).into_iter().any(|f| self.card_matches(f, c, &ctx))
+                })
+            })
+            .collect();
+        if keep.iter().all(|&c| self.objs[c.i()].def == self.objs[keep[0].i()].def) {
+            return Vec::new();
+        }
+        keep
+    }
+
+    /// The event in progress is over: each owner of cards it put into a
+    /// graveyard at once has their order to choose if it matters (CR 404.3).
+    /// A card whose mover chose it alone is in the order chosen already.
+    pub(crate) fn close_graveyard_group(&mut self) {
+        if self.ab.group.is_empty() {
+            return;
+        }
+        let group = std::mem::take(&mut self.ab.group);
+        // (In the order the players choose, CR 101.4.)
+        for p in [self.turn.active, opp(self.turn.active)] {
+            let cards: Vec<CardIdx> =
+                self.players[p as usize].graveyard.iter().copied().filter(|c| group.contains(c)).collect();
+            let v = self.orderable(&cards);
+            if !v.is_empty() {
+                self.ab.orders.push((p, v));
+            }
+        }
+    }
+
+    /// `Task::OrderGraveyard`: `p` chooses which of `left` (in their
+    /// graveyard, from the bottom up) is the lowest, then the next, until
+    /// the rest's order is the same to every rule. Choice:
+    /// `ChooseGraveyardCard`, one option per identity (cards of one identity
+    /// put there at once are alike).
+    pub(crate) fn order_graveyard(&mut self, p: PlayerId, mut left: Vec<CardIdx>, mut page: Page) {
+        let answer = self.answer.take();
+        if let Some(Choice::Page(to)) = answer {
+            page = to;
+        } else if let Some(ch) = answer {
+            let Choice::Card(c) = ch else { unreachable!("graveyard order answer {ch:?}") };
+            page = Page::FIRST;
+            let gy = &mut self.players[p as usize].graveyard;
+            let at: Vec<usize> = (0..gy.len()).filter(|&i| left.contains(&gy[i])).collect();
+            let order: Vec<CardIdx> = std::iter::once(c).chain(left.iter().copied().filter(|&x| x != c)).collect();
+            for (&i, &x) in at.iter().zip(&order) {
+                gy[i] = x;
+            }
+            left = order[1..].to_vec();
+            self.note(|g| format!("P{p} puts {} below the rest", g.name(c)));
+        }
+        left = self.orderable(&left);
+        if left.is_empty() {
+            return;
+        }
+        let mut seen: Vec<crate::ids::DefId> = Vec::new();
+        let mut items: Vec<Choice> = Vec::new();
+        for &c in &left {
+            let d = self.objs[c.i()].def;
+            if !seen.contains(&d) {
+                seen.push(d);
+                items.push(Choice::Card(c));
+            }
+        }
+        self.ask_objects(Task::OrderGraveyard { p, left, page }, page, p, DecisionKind::ChooseGraveyardCard, &items, Vec::new());
+    }
+
+    // ---- looking back (CR 603.10a) -----------------------------------------------
+
+    /// Run `f` on the game as it was immediately before the simultaneous move
+    /// in progress, or as it is outside one (what an object was as it last
+    /// existed on the battlefield, CR 603.10a, 608.2h).
+    pub(crate) fn as_it_was<T>(&self, f: impl FnOnce(&Game) -> T) -> T {
+        match &self.ab.before {
+            Some(b) => f(b),
+            None => f(self),
+        }
+    }
+
+    /// Match leave-the-battlefield event `ev` in the game as it was before
+    /// the simultaneous move in progress: every object of it was there (CR
+    /// 603.10a). What triggered waits here.
+    pub(crate) fn event_looking_back(&mut self, ev: Event) {
+        let Some(mut b) = self.ab.before.take() else { return self.event(ev) };
+        let swap = |g: &mut Game, b: &mut Game| {
+            std::mem::swap(&mut g.waiting, &mut b.waiting);
+            std::mem::swap(&mut g.held, &mut b.held);
+            std::mem::swap(&mut g.done_once, &mut b.done_once);
+            std::mem::swap(&mut g.batch_fired, &mut b.batch_fired);
+        };
+        swap(self, &mut b);
+        (b.ev_seq, b.leaving_to, b.leaving_choice, b.leaving_card) = (self.ev_seq, self.leaving_to, self.leaving_choice, self.leaving_card);
+        b.event(ev);
+        swap(self, &mut b);
+        self.ab.before = Some(b);
     }
 
     // ---- instructions ---------------------------------------------------------

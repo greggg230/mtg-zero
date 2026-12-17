@@ -493,7 +493,6 @@ fn lower_trig_pred(l: &mut Lowerer, p: &cats::TriggerPredicate) -> Option<TrigPr
                 return None;
             };
             let n = l.int("SourceHasCardsAboveInGraveyard.count", *count, 1, 99) as u8;
-            l.unsupported("SourceHasCardsAboveInGraveyard(the owner's order of simultaneous cards, CR 404.3)");
             Some(TrigPred::If(Cond::CardsAboveSourceInGraveyard { n, filter: Filter::Type(bits) }))
         }
         P::CountersPutBy(nodes::CountersPutBy { by }) => Some(TrigPred::CountersPutBy(*by == enums::Controller::You)),

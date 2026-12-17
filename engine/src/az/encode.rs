@@ -1462,6 +1462,8 @@ fn task_code(t: &Task) -> usize {
         Task::GraveyardCast { .. } => 27,
         // ENGINE.md 100.5.1: which colours the mana spent on a spell was.
         Task::ColorsSpent { .. } => 28,
+        // ENGINE.md 290.2: the order of cards put into a graveyard at once.
+        Task::OrderGraveyard { .. } => 29,
         _ => 18,
     }
 }
@@ -1469,7 +1471,7 @@ fn task_code(t: &Task) -> usize {
 /// The asking-task code of sideboarding (no game task asks it; ENGINE.md
 /// 36.7).
 const TASK_SIDEBOARD: usize = 26;
-const _: () = assert!(TASK_SIDEBOARD + 2 <= ctx::TASKS);
+const _: () = assert!(TASK_SIDEBOARD + 3 < ctx::TASKS);
 
 /// The effect op a frame is at (context block); exhaustive, so a new op is
 /// a compile error here.

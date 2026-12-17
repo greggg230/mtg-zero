@@ -927,11 +927,16 @@ impl Game {
         self.leaving.clear();
         self.batching = true;
         self.new_event();
+        if self.db.ab.look_back {
+            self.ab.before = None;
+            self.ab.before = Some(Box::new(self.clone()));
+        }
     }
 
     pub(crate) fn end_batch(&mut self) {
         self.leaving.clear();
         self.batching = false;
+        self.ab.before = None;
         // The cards the move put into graveyards, matched now, in its event
         // group, with the objects that exist immediately after it (CR 603.6c,
         // 603.10: "from anywhere" doesn't look back; ENGINE.md 220.3).
@@ -1061,6 +1066,7 @@ impl Game {
     #[inline]
     pub(crate) fn new_event(&mut self) {
         self.ev_seq = self.exact_inc(self.ev_seq, "event groups");
+        self.close_graveyard_group();
     }
 
     /// A "whenever one or more ..." ability of `source` (slot `slot`)

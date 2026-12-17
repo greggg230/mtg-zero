@@ -67,6 +67,9 @@ pub(crate) enum Task {
     /// places, any number: ENGINE.md 100.4.8.)
     DeclareAttackers { next: u32 },
     DeclareBlockers { i: u32 },
+    /// CR 404.3: `p` orders the cards `left` that one event put into their
+    /// graveyard, the lowest first (ENGINE.md 290.2).
+    OrderGraveyard { p: PlayerId, left: Vec<CardIdx>, page: crate::decision::Page },
     CombatDamage { first: bool, att: u32 },
     /// (`step`: where the amount's digits stand, ENGINE.md 100.2.)
     AssignDamage { att: CardIdx, j: u32, left: u64, step: crate::decision::NumberStep },
@@ -285,6 +288,11 @@ impl Game {
     pub(crate) fn advance(&mut self) {
         let mut budget = TASK_BUDGET;
         while self.pending.is_none() && self.outcome.is_none() {
+            // (The owners' order of cards put into a graveyard at once, CR
+            // 404.3: before anything else goes on.)
+            while let Some((p, left)) = self.ab.orders.pop() {
+                self.agenda.push(Task::OrderGraveyard { p, left, page: crate::decision::Page::FIRST });
+            }
             let t = self.agenda.pop().expect("the agenda is never empty while the game runs");
             self.run_task(t);
             if self.loop_open.is_some() {
@@ -358,6 +366,13 @@ impl Game {
             return;
         }
         assert!(!options.is_empty(), "{kind:?} with no options");
+        // Cards an event put into a graveyard at once, in an order their
+        // owner has to choose (CR 404.3): first, then this choice again.
+        self.close_graveyard_group();
+        if !self.ab.orders.is_empty() {
+            self.agenda.push(task);
+            return;
+        }
         // A graveyard card's option outside Priority: its slot in the
         // decision's graveyard list (ENGINE.md 65.10).
         self.name_graveyard_options(player, kind, &mut options);
@@ -508,6 +523,7 @@ impl Game {
             Task::PriorityAsk { page } => self.priority_ask(page),
             Task::DeclareAttackers { next } => self.declare_attackers(next),
             Task::DeclareBlockers { i } => self.declare_blockers(i),
+            Task::OrderGraveyard { p, left, page } => self.order_graveyard(p, left, page),
             Task::CombatDamage { first, att } => self.combat_damage(first, att),
             Task::AssignDamage { att, j, left, step } => self.assign_damage(att, j, left, step),
             Task::CleanupDiscard => self.cleanup_discard(),

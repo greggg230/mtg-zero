@@ -78,6 +78,7 @@ Mox Jet
 Mox Pearl
 Mox Ruby
 Mox Sapphire
+Nether Shadow
 Nightmare
 Northern Paladin
 Obsianus Golem

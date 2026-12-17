@@ -1421,6 +1421,75 @@ fn hogaak_positions() -> Vec<(&'static str, MtgAz)> {
     out
 }
 
+/// The gate's positions of Limited Edition Alpha's table, lane B's cards (ENGINE.md 290.2): its lords,
+/// anthems and regeneration, the facts of a turn (what dealt damage to what, activations, what fought, what
+/// died), Clockwork Beast's counters, the order of a graveyard. Two boards played at random, a position
+/// every few decisions. (No match format plays the table: the spec is constructed play's, the game Alpha's.)
+fn alpha_b_positions() -> Vec<(&'static str, MtgAz)> {
+    use engine::testkit::Scenario;
+    use engine::Step;
+    let db = CardDb::alpha();
+    let deck: Vec<&str> = std::iter::repeat_n("Island", 60).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": deck, "p1": deck}}).to_string()).unwrap();
+    let wrap = |g: &engine::Game| {
+        let mut a = MtgAz::new_game(&sp, 2, 290).unwrap();
+        a.g = g.clone();
+        a
+    };
+    let plus = engine::db::Counter::Named(db.subtype_id("counter:+1/+0").unwrap());
+    let mut out = Vec::new();
+    let boards: [(&[&str], &[&str], &[&str], &[&str]); 2] = [
+        (
+            &["Clockwork Beast", "Dragon Whelp", "Sengir Vampire", "Zombie Master", "Scathe Zombies", "Bad Moon", "Mountain", "Mountain", "Swamp", "Swamp"],
+            &["Cockatrice", "Wall of Bone", "Scavenging Ghoul", "Goblin King", "Mons's Goblin Raiders", "Castle", "Swamp", "Mountain", "Forest", "Plains"],
+            &["Wrath of God", "Death Ward", "Lightning Bolt"],
+            &["Righteousness", "Lightning Bolt", "Gray Ogre"],
+        ),
+        (
+            &["Lord of the Pit", "Stone Giant", "Nether Shadow", "Gray Ogre", "Orcish Artillery", "The Hive", "Plains", "Plains", "Plains", "Plains", "Swamp"],
+            &["Hypnotic Specter", "Juggernaut", "Demonic Hordes", "Nether Shadow", "Scavenging Ghoul", "Plague Rats", "Swamp", "Swamp", "Swamp", "Island"],
+            &["Wrath of God", "Nightmare"],
+            &["Force of Nature", "Terror"],
+        ),
+    ];
+    fn hand<'a>(names: &[&'a str]) -> Vec<&'a str> {
+        names.iter().copied().filter(|n| CardDb::alpha().supported().any(|s| s == *n)).collect()
+    }
+    for (i, (a, b, ha, hb)) in boards.iter().enumerate() {
+        for (k, (step, active)) in [(Step::Upkeep, 0), (Step::Main1, 0), (Step::Main1, 1)].into_iter().enumerate() {
+            let mut s = Scenario::new(db)
+                .spec(|s| s.auto_single = false)
+                .library(0, &["Plains", "Swamp", "Gray Ogre", "Mountain", "Island", "Swamp"])
+                .library(1, &["Swamp", "Forest", "Hill Giant", "Mountain", "Island", "Swamp"])
+                .battlefield(0, a)
+                .battlefield(1, b)
+                .hand(0, &hand(ha))
+                .hand(1, &hand(hb))
+                .graveyard(0, &["Nether Shadow", "Gray Ogre", "Hill Giant", "Grizzly Bears"])
+                .graveyard(1, &["Gray Ogre", "Nether Shadow", "Hill Giant"]);
+            if i == 0 {
+                s = s.counters(0, "Clockwork Beast", plus, 5);
+            }
+            let mut g = s.at(step, active).start();
+            let mut rng = Rng::new(290 + 10 * i as u64 + k as u64);
+            for n in 0..90 {
+                if g.is_over() {
+                    break;
+                }
+                let d = g.pending_decision().expect("a decision");
+                if n % 6 == 0 || matches!(d.kind, engine::DecisionKind::ChooseGraveyardCard) {
+                    out.push(("alpha_b", wrap(&g)));
+                }
+                let c = d.options[rng.below(d.options.len() as u32) as usize].choice;
+                g.choose(c);
+            }
+        }
+    }
+    assert!(out.len() >= 40, "{} Alpha positions", out.len());
+    assert!(out.iter().any(|(_, a)| a.g.kind() == Some(engine::DecisionKind::ChooseGraveyardCard)), "an order of a graveyard is asked");
+    out
+}
+
 /// The gate's positions of the Legacy Lands cards of lane A (ENGINE.md 270.1; constructed play's
 /// table): Dark Depths with ice counters, its state trigger on the stack and Marit Lage; Thespian's
 /// Stage as a copy of Dark Depths; Blast Zone's charge counters; Maze of Ith's prevention on an
@@ -1996,6 +2065,7 @@ fn public_state_reaches_the_encoding() {
     pos.extend(lands_a_positions());
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
+    pos.extend(alpha_b_positions());
     let ps = perturbations();
     let lim = limits();
     let known = known_gaps();
@@ -2260,6 +2330,7 @@ fn public_states_encode_apart() {
     pos.extend(lands_a_positions());
     pos.extend(lands_c_positions());
     pos.extend(lands_int_positions());
+    pos.extend(alpha_b_positions());
     let ps = perturbations();
     let lim: Vec<&str> = limits().iter().map(|l| l.name).collect();
     let known = known_gaps();
@@ -3400,7 +3471,7 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()) {
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()) {
         for (k, p) in fixed.iter().enumerate() {
             let mut b = a.clone();
             let Some(what) = p.run(&mut b, &mut rngs[k]) else { continue };

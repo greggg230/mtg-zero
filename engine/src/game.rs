@@ -1051,6 +1051,8 @@ pub struct Game {
     pub(crate) marks: Vec<(ObjRef, Mark)>,
     /// Public facts that last for this turn or this combat (ENGINE.md 290.2).
     pub(crate) facts: Vec<crate::alpha_b::Fact>,
+    /// What the event in progress needs (CR 404.3, 603.10a; ENGINE.md 290.2).
+    pub(crate) ab: crate::alpha_b::AbState,
     /// EoE workstream W3's state (ENGINE.md 99.13): phasing, granted
     /// triggered abilities, regeneration.
     pub(crate) w3: crate::eoe_w3::W3State,
@@ -1486,6 +1488,7 @@ impl Game {
             choosing_for: 0,
             marks: Vec::new(),
             facts: Vec::new(),
+            ab: Default::default(),
             w3: Default::default(),
             w6: Default::default(),
             known_pools: [None, None],
@@ -2630,13 +2633,13 @@ impl Game {
         if from == Zone::Battlefield && !self.quiet_leave {
             // Void: a nonland permanent (as it last existed on the
             // battlefield) left it this turn (ENGINE.md 99.4).
-            if !self.is_type(idx, crate::db::types::LAND) {
+            if !self.as_it_was(|g| g.is_type(idx, crate::db::types::LAND)) {
                 self.void_turn = self.turn.number;
             }
             if to == Zone::Graveyard {
-                self.event(Event::obj(EventKind::Dies, old));
+                self.event_looking_back(Event::obj(EventKind::Dies, old));
             }
-            if to == Zone::Graveyard && self.db.ab.died && self.is_creature(idx) {
+            if to == Zone::Graveyard && self.db.ab.died && self.as_it_was(|g| g.is_creature(idx)) {
                 self.count_fact(crate::alpha_b::FactKind::CreaturesDied, None, 0);
             }
             // (Where it goes, for "dies or is put into exile": read as the
@@ -2648,13 +2651,13 @@ impl Game {
                 self.leaving_choice = choice_left_to(results);
                 self.leaving_card = idx;
             }
-            self.event(Event::obj(EventKind::LeavesBattlefield, old));
+            self.event_looking_back(Event::obj(EventKind::LeavesBattlefield, old));
             self.leaving_to = 0;
             self.leaving_choice = 0;
         }
         // (Last known power: a stored amount, ENGINE.md 100.7.)
         let lki_power = if from == Zone::Battlefield {
-            let p = self.power(idx);
+            let p = self.as_it_was(|g| g.power(idx));
             Some((old.inc, self.exact(p, "a last known power")))
         } else {
             None
@@ -2674,12 +2677,12 @@ impl Game {
         // value", ENGINE.md 226).
         if from == Zone::Battlefield {
             let v = self.copiable(idx);
-            let mv = self.mana_value_of(idx);
+            let mv = self.as_it_was(|g| g.mana_value_of(idx));
             self.lki_copy.push((old, v, mv));
             if let Some(h) = self.objs[idx.i()].attached {
                 self.lki_attached.push((old, h));
             }
-            let d = self.damage_source_of(idx);
+            let d = self.as_it_was(|g| g.damage_source_of(idx));
             if self.seen & SEEN_LKI_DAMAGE != 0 {
                 self.lki_damage.push((old, d));
             }
@@ -2687,7 +2690,7 @@ impl Game {
             // (Its controller as it last existed too: "that creature's
             // controller", ENGINE.md 99.12.)
             if self.db.watch_toughness || self.db.watch_lki_controller {
-                let t = self.toughness(idx);
+                let t = self.as_it_was(|g| g.toughness(idx));
                 let t = self.exact(t, "a last known toughness");
                 self.lki_toughness.push((old, t, self.objs[idx.i()].controller));
             }
@@ -2964,6 +2967,11 @@ impl Game {
         // instead never does). No look back (CR 603.6c, 603.10): matched with
         // the objects that exist immediately after the event, so in a
         // simultaneous move once it is over (`end_batch`; ENGINE.md 220.3).
+        // (Ordered by its owner with what goes there at the same time, CR
+        // 404.3.)
+        if to == Zone::Graveyard && self.db.ab.graveyard_order && !self.is_token(idx) {
+            self.ab.group.push(idx);
+        }
         if to == Zone::Graveyard && self.seen & SEEN_RARE_EVENTS != 0 && !self.is_token(idx) {
             let ev = Event { kind: EventKind::PutIntoGraveyard, a: crate::triggers::Subj::Player(owner), b: crate::triggers::Subj::Obj(new), amount: 0 };
             if self.batching {
@@ -3677,7 +3685,7 @@ impl Game {
             return;
         }
         let r = self.obj_ref(idx);
-        self.event(Event::obj(EventKind::IsSacrificed, r));
+        self.event_looking_back(Event::obj(EventKind::IsSacrificed, r));
         self.hist_cause = Some((idx, crate::history::cause::SACRIFICE));
         self.move_card(idx, Zone::Graveyard, Pos::Top);
     }

@@ -1083,3 +1083,199 @@ fn the_hive_makes_wasps() {
     assert_eq!((pt(&g, w), g.types_of(w), g.colors_of(w)), ((1, 1), types::ARTIFACT | types::CREATURE, 0));
     assert!(g.has_kw(w, Kw::Flying) && g.has_subtype(w, sub("Insect")) && g.is_token(w));
 }
+
+// ---- Nether Shadow ------------------------------------------------------------------------
+
+/// P`p`'s graveyard, from the bottom up.
+fn gy(g: &Game, p: PlayerId) -> Vec<&'static str> {
+    g.player(p).graveyard.iter().map(|&c| g.name(c)).collect()
+}
+
+/// From P1's turn to P0's draw step, answering yes or no to "you may".
+fn shadow_returns(g: &mut Game, yes: bool) -> bool {
+    let ans = move |g: &Game| (g.kind() == Some(DecisionKind::YesNo)).then_some(if yes { Choice::Yes } else { Choice::Pass });
+    go_until(g, &ans, &|g| g.turn().active == 0 && g.turn().step == Step::Draw);
+    on_bf(g, 0, "Nether Shadow")
+}
+
+/// "At the beginning of your upkeep, if this card is in your graveyard with
+/// three or more creature cards above it, you may put this card onto the
+/// battlefield" (CR 404.2, 603.4).
+#[test]
+fn nether_shadow_needs_three_creature_cards_above_it() {
+    // ruling: fa233ef9
+    let run = |cards: &[&str], yes: bool| {
+        let mut g = scen().graveyard(0, cards).at(Step::End, 1).start();
+        shadow_returns(&mut g, yes)
+    };
+    assert!(run(&["Nether Shadow", "Gray Ogre", "Grizzly Bears", "Hill Giant"], true));
+    assert!(run(&["Nether Shadow", "Gray Ogre", "Plains", "Grizzly Bears", "Crusade", "Hill Giant"], true));
+    assert!(!run(&["Nether Shadow", "Gray Ogre", "Grizzly Bears", "Hill Giant"], false), "you may");
+    assert!(!run(&["Nether Shadow", "Gray Ogre", "Plains", "Grizzly Bears"], true), "a land isn't a creature card");
+    assert!(!run(&["Gray Ogre", "Nether Shadow", "Grizzly Bears", "Hill Giant"], true), "two above, one below");
+    // (Your upkeep only.)
+    let mut g = scen().graveyard(0, &["Nether Shadow", "Gray Ogre", "Grizzly Bears", "Hill Giant"]).at(Step::End, 0).start();
+    go_until(&mut g, &|_| None, &|g| g.turn().active == 1 && g.turn().step == Step::Draw);
+    assert!(in_gy(&g, 0, "Nether Shadow"));
+}
+
+/// It comes back with haste; it is an ability, which no counterspell stops,
+/// and the condition is checked again as it resolves.
+#[test]
+fn nether_shadow_is_an_ability_with_an_intervening_if() {
+    // ruling: 64af2d5f
+    let set = |hand: &[&str]| {
+        let mut g = scen()
+            .graveyard(0, &["Nether Shadow", "Gray Ogre", "Grizzly Bears", "Hill Giant"])
+            .hand(1, hand)
+            .battlefield(1, &["Island", "Island", "Swamp"])
+            .at(Step::End, 1)
+            .start();
+        go_until(&mut g, &|_| None, &|g| !g.stack().is_empty());
+        g.pass();
+        g
+    };
+    let mut g = set(&["Counterspell"]);
+    let c = g.card(1, "Counterspell", Zone::Hand);
+    assert!(!g.has_option(Choice::Cast(c)), "{}", opts(&g));
+    resolve_with(&mut g, &|g| (g.kind() == Some(DecisionKind::YesNo)).then_some(Choice::Yes));
+    assert!(g.has_kw(bf(&g, 0, "Nether Shadow"), Kw::Haste));
+    // (A creature card above it gone before it resolves: it stays.)
+    let mut g = scen()
+        .graveyard(0, &["Nether Shadow", "Gray Ogre", "Grizzly Bears", "Hill Giant"])
+        .graveyard(1, &["Plains"])
+        .hand(0, &["Ancestral Recall"])
+        .battlefield(0, &["Island"])
+        .at(Step::End, 1)
+        .start();
+    go_until(&mut g, &|_| None, &|g| !g.stack().is_empty());
+    let ogre = g.card(0, "Gray Ogre", Zone::Graveyard);
+    g.move_to(ogre, Zone::Hand);
+    resolve_with(&mut g, &|g| (g.kind() == Some(DecisionKind::YesNo)).then_some(Choice::Yes));
+    assert!(in_gy(&g, 0, "Nether Shadow"));
+}
+
+/// Four Nether Shadows: only the one with three above it triggers, and once
+/// it returns no other has three.
+#[test]
+fn four_nether_shadows_make_no_loop() {
+    // ruling: 86837074
+    let mut g = scen().graveyard(0, &["Nether Shadow"; 4]).at(Step::End, 1).start();
+    let bottom = g.player(0).graveyard[0];
+    assert!(shadow_returns(&mut g, true));
+    assert_eq!(all_bf(&g, "Nether Shadow"), vec![bottom]);
+    assert_eq!(gy(&g, 0), vec!["Nether Shadow"; 3]);
+}
+
+/// Cards put into a graveyard at once go there in the order their owner
+/// chooses (CR 404.3): every place of Nether Shadow is reachable.
+#[test]
+fn the_owner_orders_cards_that_go_to_the_graveyard_at_once() {
+    // ruling: bfaa5f12
+    // ruling: 0bbc6fa1
+    let wrath = |place: usize| {
+        let mut g = scen()
+            .battlefield(0, &["Plains", "Plains", "Plains", "Plains", "Gray Ogre", "Nether Shadow", "Grizzly Bears", "Hill Giant"])
+            .battlefield(1, &["Nether Shadow"])
+            .hand(0, &["Wrath of God"])
+            .at(Step::Main1, 0)
+            .start();
+        let shadow = bf(&g, 0, "Nether Shadow");
+        cast_with(&mut g, 0, "Wrath of God", &|_| None);
+        g.pass();
+        g.pass();
+        let mut asked = 0;
+        while g.kind() == Some(DecisionKind::ChooseGraveyardCard) {
+            assert_eq!(g.pending_decision().unwrap().player, 0);
+            // (One option per card left; the spell isn't there yet.)
+            assert_eq!(g.pending_decision().unwrap().options.len(), 4 - asked, "{}", opts(&g));
+            assert!(in_gy(&g, 0, "Hill Giant") && !in_gy(&g, 0, "Wrath of God"));
+            let next = if asked == place { Choice::Card(shadow) } else { g.pending_decision().unwrap().options.iter().map(|o| o.choice).find(|&c| c != Choice::Card(shadow)).unwrap() };
+            g.choose(next);
+            asked += 1;
+        }
+        let v = gy(&g, 0);
+        assert_eq!((v.len(), v[4]), (5, "Wrath of God"), "the spell goes last");
+        assert_eq!(v.iter().position(|&x| x == "Nether Shadow"), Some(place));
+        // (Placed last but one, the last needs no question; once Nether
+        // Shadow is placed, the rest's order is the same to every rule.)
+        assert_eq!(asked, (place + 1).min(3));
+        // ruling: f8ad0287
+        go_until(&mut g, &|_| None, &|g| g.turn().active == 1);
+        assert_eq!(gy(&g, 0), v);
+        shadow_returns(&mut g, true)
+    };
+    assert_eq!([wrath(0), wrath(1), wrath(2), wrath(3)], [true, false, false, false]);
+}
+
+/// State-based actions (704.3), a discarded hand and cards discarded one
+/// choice at a time: each its owner's order.
+#[test]
+fn other_simultaneous_moves_are_ordered_too() {
+    let count = |g: &mut Game, name: &str| {
+        let mut asked = 0;
+        while !at_priority(g) {
+            if g.kind() == Some(DecisionKind::ChooseGraveyardCard) {
+                asked += 1;
+                let c = g.card(g.pending_decision().unwrap().player, name, Zone::Graveyard);
+                g.choose(if g.has_option(Choice::Card(c)) { Choice::Card(c) } else { g.pending_decision().unwrap().options[0].choice });
+            } else {
+                let c = g.pending_decision().unwrap().options[0].choice;
+                g.choose(c);
+            }
+        }
+        asked
+    };
+    // Lethal damage to both at once.
+    let mut g = scen().battlefield(0, &["Nether Shadow", "Gray Ogre"]).at(Step::Main1, 0).start();
+    for c in [bf(&g, 0, "Nether Shadow"), bf(&g, 0, "Gray Ogre")] {
+        g.set_damage(c, 2);
+    }
+    g.pass();
+    assert_eq!(count(&mut g, "Gray Ogre"), 1);
+    assert_eq!(gy(&g, 0), ["Gray Ogre", "Nether Shadow"]);
+    // Wheel of Fortune: each player's own hand.
+    let mut g = scen()
+        .battlefield(0, &["Mountain", "Mountain", "Mountain"])
+        .hand(0, &["Wheel of Fortune", "Nether Shadow", "Plains"])
+        .hand(1, &["Gray Ogre", "Nether Shadow", "Plains"])
+        .at(Step::Main1, 0)
+        .start();
+    cast_with(&mut g, 0, "Wheel of Fortune", &|_| None);
+    g.pass();
+    g.pass();
+    assert_eq!(count(&mut g, "Nether Shadow"), 1, "P0's one creature card needs no order: {}", log(&g));
+    let creatures: Vec<&str> = gy(&g, 1).into_iter().filter(|&n| n != "Plains").collect();
+    assert_eq!(creatures, ["Nether Shadow", "Gray Ogre"]);
+    // Two cards discarded to hand size: the order they are chosen in.
+    let mut g = scen()
+        .hand(0, &["Nether Shadow", "Gray Ogre", "Plains", "Plains", "Plains", "Plains", "Plains", "Plains", "Plains"])
+        .at(Step::Main2, 0)
+        .start();
+    let pick = |g: &Game| {
+        (g.kind() == Some(DecisionKind::Discard)).then(|| Choice::Card(g.find_card(0, "Gray Ogre", Zone::Hand).unwrap_or_else(|| g.card(0, "Nether Shadow", Zone::Hand))))
+    };
+    go_until(&mut g, &pick, &|g| g.turn().active == 1);
+    assert_eq!(gy(&g, 0), ["Gray Ogre", "Nether Shadow"], "{}", log(&g));
+}
+
+/// An Aura goes to the graveyard with its creature when both are put there
+/// at once, and after it (on top) when its creature died alone (704.5m).
+#[test]
+fn an_aura_follows_its_creature() {
+    // ruling: c3a9b16e
+    let mut g = scen()
+        .battlefield(0, &["Swamp", "Swamp"])
+        .graveyard(0, &["Nether Shadow"])
+        .hand(0, &["Animate Dead"])
+        .at(Step::Main1, 0)
+        .start();
+    let shadow = g.card(0, "Nether Shadow", Zone::Graveyard);
+    cast_at(&mut g, 0, "Animate Dead", shadow);
+    resolve(&mut g);
+    assert!(on_bf(&g, 0, "Nether Shadow") && on_bf(&g, 0, "Animate Dead"), "{}", log(&g));
+    g.set_damage(shadow, 1);
+    g.pass();
+    until_priority(&mut g, &|_| None);
+    assert_eq!(gy(&g, 0), ["Nether Shadow", "Animate Dead"]);
+}

@@ -340,6 +340,7 @@ impl Named<'_> {
             | Task::PriorityAsk { .. }
             | Task::DeclareAttackers { .. }
             | Task::DeclareBlockers { .. }
+            | Task::OrderGraveyard { .. }
             | Task::CombatDamage { .. }
             | Task::CleanupDiscard
             | Task::CleanupRest
@@ -606,6 +607,7 @@ impl Game {
             links,
             delayed,
             facts,
+            ab: _,
             // (Each object's own: `twin_of`.)
             resolved: _,
             permissions,

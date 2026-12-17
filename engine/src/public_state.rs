@@ -133,6 +133,7 @@ pub fn fields() -> Vec<Field> {
         n_self_types: Derived "a fast path: permanents that change their own types",
         leaving: Derived "transient: last known information during one simultaneous move",
         links: Public "cards exiled with a permanent (until it leaves, CR 610.3)",
+        ab: Derived "transient: during one event (cards it put into graveyards, the game before it)",
         facts: Public "facts of this turn or this combat no characteristic shows (ENGINE.md 290.2)",
         delayed: Public "delayed triggered abilities waiting for their moment (CR 603.7)",
         resolved: Public "how many times abilities of objects resolved this turn",
