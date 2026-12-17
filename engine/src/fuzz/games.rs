@@ -282,7 +282,9 @@
 //! 40-card decks of two colours (17 lands, 23 spells of those colours or none, a third of them from
 //! `FUZZ_FOCUS` when it is set: supported cards' names separated by `;`, e.g. the ones just ported),
 //! so the cards are cast. The run prints how many of the table's cards were used (seen on the stack
-//! or the battlefield) and from 2,000 games on fails while one never was. Games only.
+//! or the battlefield) and from 2,000 games on fails while one never was. Its random players favour casting
+//! spells in combat and seldom make mana for no spell (`alpha_priority`): some of the set's spells have their
+//! only moment in combat on the other player's turn. Games only.
 //! `FUZZ_POOL=sealed` (ENGINE.md 101.6): Edge of Eternities sealed decks as the `mtg` spec's
 //! `"sealed"` key makes them: each game's two pools generated from its seed (the `arena`
 //! collation for even seeds, `paper` for odd ones), built by the randomised builder (40 cards,
@@ -1499,6 +1501,29 @@ fn names_next_page(g: &Game, rng: &mut Rng) -> Option<u16> {
     }
     let next = g.pending_decision()?.options.iter().find(|o| matches!(o.choice, crate::Choice::Page(_)))?.action;
     (rng.below(4) != 0).then_some(next)
+}
+
+/// Alpha's random players (`FUZZ_POOL=alpha`) at priority. Several of the set's spells can be cast, or have a target,
+/// only in combat and often only on the other player's turn (Righteousness needs a blocking creature), and an even
+/// pick among a board's actions hardly reaches them: it taps every land for mana in its own upkeep. So in a combat
+/// phase a spell they can cast is cast half the time, chosen evenly among those; and an activation of a mana ability
+/// for no spell (`YES`) is an even pick's option one time in eight only. The other pools draw nothing from `rng` here.
+fn alpha_priority(g: &Game, rng: &mut Rng) -> Option<u16> {
+    use crate::game::Step;
+    if !alpha_mode() || g.kind() != Some(DecisionKind::Priority) {
+        return None;
+    }
+    let combat = matches!(
+        g.turn().step,
+        Step::BeginCombat | Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage | Step::EndCombat
+    );
+    let d = g.pending_decision()?;
+    let casts: Vec<u16> = d.options.iter().filter(|o| matches!(o.choice, crate::Choice::Cast(_))).map(|o| o.action).collect();
+    if combat && !casts.is_empty() && rng.below(2) == 0 {
+        return Some(casts[rng.below(casts.len() as u32) as usize]);
+    }
+    let rest: Vec<u16> = d.options.iter().filter(|o| o.choice != crate::Choice::Yes).map(|o| o.action).collect();
+    (rest.len() < d.options.len() && !rest.is_empty() && rng.below(8) != 0).then(|| rest[rng.below(rest.len() as u32) as usize])
 }
 
 /// The kind of name definition `d` is (`NAME_KINDS`).
@@ -4266,6 +4291,8 @@ pub fn play(seed: u64, checks: bool) -> Played {
             crate::act::PASS
         } else if let Some(next) = names_next_page(&g, &mut rng) {
             next
+        } else if let Some(pick) = alpha_priority(&g, &mut rng) {
+            pick
         } else {
             legal[rng.below(legal.len() as u32) as usize]
         };
