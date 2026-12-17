@@ -3516,7 +3516,12 @@ fn the_v5_facts_encode_no_hidden_information() {
     // (the deck tilt, ENGINE.md 106.3: on hidden-decklist positions one more world dealt by a random deck
     // prediction at tilt 1, from a stream of its own)
     let (mut trng, mut tilted) = (Rng::new(106), 0);
-    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b_positions()) {
+    // (Without Alpha's positions in the middle of casting with mana in a pool: a change made by hand - that mana
+    // restricted to a chosen creature type - leaves the spell begun with it no way to be paid, a state no play
+    // reaches.)
+    let floats = |a: &MtgAz| (0..2).any(|p| a.g.player(p).pool.amt != [0; 6]);
+    let alpha_b = alpha_b_positions().into_iter().filter(|(_, a)| a.g.kind() == Some(DecisionKind::Priority) || !floats(a));
+    for (spec, a) in gate_positions(scale(24) as usize, 61).into_iter().chain(enclosing_picks_positions()).chain(found_positions()).chain(hogaak_positions()).chain(lands_a_positions()).chain(lands_b_positions()).chain(lands_c_positions()).chain(lands_int_positions()).chain(alpha_b) {
         for (k, p) in fixed.iter().enumerate() {
             let mut b = a.clone();
             let Some(what) = p.run(&mut b, &mut rngs[k]) else { continue };

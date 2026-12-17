@@ -377,11 +377,13 @@ fn every_mod_variant_has_a_perturbation_or_is_static_only() {
         let fixed = STATIC_ONLY_MODS.iter().any(|x| x.0 == v);
         assert!(effect.is_some() != fixed, "{v}: a perturbation or static only, not both");
         assert_eq!(m.static_only(), fixed, "{v}: Mod::static_only");
-        // (the effects token's `Mod` one-hot, ENGINE.md 142.7: one index a variant an effect can have)
+        // (the effects token's `Mod` floats, ENGINE.md 142.7: one index a variant an effect can have, or a
+        // pair of its own, ENGINE.md 290.2)
         if !fixed {
-            let i = te::mod_index(m);
-            assert!(i < te::ef::MODS, "{v}");
-            assert_eq!(samples.iter().filter(|x| !x.static_only() && te::mod_index(x) == i).count(), 1, "{v}: its own index");
+            let floats = |x: &engine::db::Mod| (te::mod_index(x), te::mod_second_index(x));
+            let (i, j) = floats(m);
+            assert!(i < te::ef::MODS && j.is_none_or(|j| j < te::ef::MODS && j != i), "{v}");
+            assert_eq!(samples.iter().filter(|x| !x.static_only() && floats(x) == (i, j)).count(), 1, "{v}: its own floats");
         }
         if let Some((_, name)) = effect {
             let p = ps.iter().find(|p| p.name == *name).unwrap_or_else(|| panic!("{v}: no perturbation {name:?}"));

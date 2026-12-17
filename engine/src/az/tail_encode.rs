@@ -1300,6 +1300,16 @@ fn kw_index(k: crate::db::Kw) -> usize {
     }
 }
 
+/// A second index set in `ef::MOD` with `mod_index`'s, for a variant with no index of its own (layout v7's
+/// one-hot is full): `LandType` (CR 305.7) is `BecomeTypes` and `Types` at once, which no other effect is
+/// (ENGINE.md 290.2).
+pub fn mod_second_index(m: &crate::db::Mod) -> Option<usize> {
+    match m {
+        crate::db::Mod::LandType(_) => Some(mod_index(&crate::db::Mod::Types { add: 0, subtypes: Vec::new(), replace: false })),
+        _ => None,
+    }
+}
+
 /// The index of an effect's `Mod` in `ef::MOD`: an exhaustive match. The four variants only
 /// static abilities have never occur in an effect (`Mod::static_only`: `Game::add_effect` refuses
 /// them).
@@ -1320,7 +1330,7 @@ pub fn mod_index(m: &crate::db::Mod) -> usize {
         M::LoseAllAbilities => 11,
         M::AllCreatureTypes => 12,
         M::BecomeTypes { .. } => 13,
-        // (`BecomeTypes` and `Types` together: `write_effects`.)
+        // (With `Types`' too: `mod_second_index`.)
         M::LandType(_) => 13,
         M::GainLatent(_) => 14,
         M::SwitchPt => 15,
@@ -1411,6 +1421,9 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
         let s = &mut x[CODE..];
         s[ef::PRESENT] = 1.0;
         s[ef::MOD + mod_index(&e.m)] = 1.0;
+        if let Some(i) = mod_second_index(&e.m) {
+            s[ef::MOD + i] = 1.0;
+        }
         match &e.m {
             M::Types { add, subtypes: st, replace } => {
                 type_mask(&mut s[ef::TYPES..], *add);
@@ -1421,10 +1434,8 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
                 type_mask(&mut s[ef::TYPES..], *types);
                 subtypes(g, s, st);
             }
-            // A land's basic land type set (CR 305.7, ENGINE.md 290.2): both
-            // kinds at once, and the type.
+            // A land's basic land type set (CR 305.7): the type.
             M::LandType(t) => {
-                s[ef::MOD + mod_index(&M::Types { add: 0, subtypes: Vec::new(), replace: false })] = 1.0;
                 subtypes(g, s, &[*t]);
             }
             M::Colors(m) => {

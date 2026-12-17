@@ -51579,3 +51579,103 @@ The goal: every card of Limited Edition Alpha (LEA, 290 cards) played by the eng
   24 games each, history on -> off: alpha 77.3 -> 9.7 s, eoe 73.6 -> 21.6 s, the default pool 20.7 -> 4.3 s.
 * **Checks**: every behaviour digest equal (cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
   b7669c0704ab168b, driver 836b241287e47c5b); `FUZZ_POOL=alpha` 600 games clean with the history on.
+
+### 290.2 Lane B: creatures, lords, regeneration, type-changing enchantments, 45 cards (branch `alpha-b`, 2026-12-17)
+
+Bad Moon, Castle, Clockwork Beast, Cockatrice, Conversion, Crusade, Death Ward, Demonic Hordes, Dragon Whelp, Drudge Skeletons,
+Force of Nature, Gaea's Liege, Gauntlet of Might, Goblin King, Hypnotic Specter, Ironclaw Orcs, Jade Statue, Juggernaut, Keldon
+Warlord, Kormus Bell, Living Lands, Living Wall, Lord of Atlantis, Lord of the Pit, Nether Shadow, Nightmare, Orcish Artillery,
+Orcish Oriflamme, Phantasmal Forces, Pirate Ship, Plague Rats, Righteousness, Scavenging Ghoul, Sea Serpent, Sedge Troll, Sengir
+Vampire, Stone Giant, The Hive, Thicket Basilisk, Two-Headed Giant of Foriys, Uthden Troll, Wall of Bone, Wall of Brambles,
+Will-o'-the-Wisp, Zombie Master. All 45 are supported (and Psionic Blast, lane-less here: it lowers with Orcish Artillery's
+node). No entry in docs/shortcuts.md, no layout change, every digest equal.
+
+#### 290.2.1 What was built
+
+| Part | Where |
+|---|---|
+| The IR and the parser | `ir/mtgz_ir/effects/generic/alpha_creatures.py` (the nodes), `ir/mtgz_ir/cards/parser/alpha_creatures.py`, `tests/ir/test_alpha_creatures.py` (46) |
+| Lowering | `engine/src/lower/alpha_b.rs`, arms in `effect_ext.rs` (`E::Pump`), `activated.rs`, `trigger.rs`, `printing.rs`, `statics.rs`, `filter.rs` |
+| Rules | `engine/src/alpha_b.rs` (the printing's facts `AbDef`, the table's `AbDb`, `Game::facts`, graveyard order, the look back), `engine/src/layer4.rs` (land types), `combat.rs` (a creature blocking several), `layers.rs`, `eoe_w2.rs`, `triggers.rs`, `game.rs`, `flow.rs`, `pay.rs`, `activate.rs`, `cast_mana.rs` |
+| The independent check | `rules_check.rs`: how many a creature may block, every pair's legality, the division of a blocker's damage |
+| Tests | `engine/tests/cards_alpha_b.rs` (73), `tests/az.rs` (`alpha_b_positions`: four boards at random and a Jade Statue's combat) |
+| Rulings | `data/rulings/alpha.rulings.json` (the 45 cards' 51 distinct texts, all tested), `triage.tsv`; `tools/rulings_doc.py` reads the Alpha file too |
+
+Made general, for the other lanes: `layer4.rs` (any static ability or effect that changes lands' types); `Mod::LandType`;
+`Until::EndOfCombat`; `Game::facts` (`FactKind`: what dealt damage to what this turn, activations of an ability this turn, what
+fought this combat, what else a creature blocks); `AbDef::land_tap_mana` (a triggered mana ability about lands of a type, whoever
+controls them); `AbDef::extra_blocks`; `Task::OrderGraveyard` (404.3); `Game::event_looking_back` / `as_it_was` (603.10a);
+`Game::noncreatures_leave_combat` / `leave_combat` (506.4).
+
+#### 290.2.2 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| "all Forests are 1/1 creatures that are still lands", "all Swamps are 1/1 black creatures ..." | 613.1d, 613.4b, 613.6 | a static ability that adds the creature type, the power and toughness and the colour; what it applied to in layer 4 it applies to in layers 5 and 7b too |
+| "all Mountains are Plains", "target land becomes a Forest until this creature leaves the battlefield" | 305.7, 611.2b, 611.3c | `Mod::LandType`: the land's other land types go, with the abilities of its text; "{T}: Add" its type's mana comes (`CardDb::land_defs`); supertypes and other subtypes stay. The Liege gone before its ability resolves: no effect |
+| those together | 613.7, 613.8 | `Game::land_types`: every type-changing effect in timestamp order, but one that depends on another (applying the other would change what it applies to, or whether it exists) after it; a loop of dependencies in timestamp order; the order worked out again after each. So Living Lands never animates a Taiga under Conversion, and Gaea's Liege makes a Mountain a Forest under it, whichever came first |
+| "the number of Swamps / creatures / Plague Rats / Forests ..." | 604.3, 208.2a | characteristic-defining abilities, read in every zone; Gaea's Liege counts the defending player's Forests once it is attacking, not while attackers are declared (508.1k) |
+| "whenever a Mountain is tapped for mana, its controller adds an additional {R}" | 605.1b, 605.4a | added with the land's mana in a payment and with priority, once per Gauntlet, for either player's Mountain, whatever colour it was tapped for |
+| "becomes a 3/6 Golem artifact creature until end of combat. Activate only during combat" | 205.1b, 511.3 | it keeps its types and subtypes; the effect ends as the combat phase does, so it is a creature through the end of combat step |
+| "can block an additional creature each combat" | 509.1b, 509.1h, 510.1d | `Task::DeclareBlockers` asks the same creature again for a later attacker, so each set of at most two is reached by exactly one line; the completion check of menace is a flow with each blocker's capacity; its controller divides its damage among those still attacking |
+| an attacker or blocker that stops being a creature | 506.4, 509.1h | it leaves combat after the instruction that did it; what it blocked stays blocked |
+| "regenerate" | 701.19a, 614.8 | shields, as the engine had them (99.11-99.14); "can't be regenerated" and toughness 0 pass them |
+| "if this card is in your graveyard with three or more creature cards above it" | 404.2, 603.4 | graveyards are ordered piles; checked as it triggers and as it resolves |
+| cards put into one graveyard at once | 404.3 | their owner orders them, a decision for each place from the bottom up (`ChooseGraveyardCard`), in a table with a card that reads it |
+| "a creature dealt damage by this creature this turn dies" | 603.10a, 608.2h | `FactKind::DealtDamage`; the damage of any time of the turn, both dying at once included |
+| "if this ability has been activated four or more times this turn" | 603.7b | counted as the ability resolves; each from the fourth on makes its own delayed ability |
+| "destroy target creature you control ... at the beginning of the next end step" | 603.7c | it affects the object whoever controls it by then, a creature or not |
+
+#### 290.2.3 Readings taken
+
+* Dragon Whelp's "has been activated four or more times" counts the activations made by the time the ability resolves.
+* Declaring the attackers a double block names is asked in the attackers' order, so a set of attackers is chosen once, not once per
+  order; no rule looks at the order.
+* A permanent "stops being a creature" (506.4) is looked at after each instruction and before state-based actions: nothing can
+  happen in between.
+
+#### 290.2.4 Fixes outside the cards
+
+* **Sacrificing is done by its controller only** (701.21a): `Ext::SacrificeSource` and `SacrificeEventObj` sacrificed their
+  object whoever controlled it. Now only if the ability's controller controls it. Every digest equal.
+* **Leaves-the-battlefield triggers look back to before the whole event** (603.10a): in a table with a card whose trigger can
+  tell (`AbDb::look_back`), the match runs on the game as it was before the batch. Other tables keep their one-at-a-time look.
+
+#### 290.2.5 Found, not changed
+
+* **506.4 elsewhere.** The other tables do not remove from combat a permanent that stops being a creature in
+  mid-combat; the check is on where
+  `AbDb::animates` is set (this table), so as not to move a digest unasked.
+* **404.3 elsewhere.** The cube's Shallow Grave reads a graveyard's order too, and its table does not ask owners to order
+  cards put there at once.
+* `Game::frame_damage_source` (290.1.5's finding).
+
+#### 290.2.6 The encoding
+
+No layout change, and no gap. Layouts' effect tokens had no free kind or duration: `LandType` is the two kinds `Types` and
+`BecomeTypes` at once with its subtype, `EndOfCombat` the durations "until end of turn" and "until your next turn" at once; no
+other effect has two, so they are exact. The facts of a turn are in the input (`facts`), each with a perturbation in the
+public-state gate; the new ones draw from their own stream (`OWN_STREAM_PERTURBATIONS`), so the older pairs stay as they were. The pairwise
+pass is clean on the lane's positions.
+
+#### 290.2.7 Limits (refused loudly, as the table is built)
+
+* In a table with a layer 4 static ability or `LandType`: "nonbasic lands are Mountains", "artifacts are Foods", "every land is a
+  Forest" and the like (their own mechanisms), a land that changes its own types, a copy exception's subtype, a type-changing
+  static ability with a condition or about permanents that may be no lands.
+* In a table where a creature can block several: "whenever this creature blocks" that names no creature (509.3a: once, the
+  engine's event is one per pair).
+
+#### 290.2.8 Results
+
+* `cargo test --release -p engine -p card_ir --no-fail-fast` green: cards_suite 1,758, rules_suite 510, rulings_suite 397,
+  misc_suite 260, az 60 (the public-state gate's two passes included). (The last full run had one failure, az's
+  `the_v5_facts_encode_no_hidden_information`: a change made by hand to a position in mid-cast, a state no play reaches. The test
+  now leaves those positions of the lane out, and the az target was run again whole, green.) `tests/ir` 2,804 passed;
+  `card_ir.py check` and `roundtrip` clean; `rulings_doc.py --check` clean.
+* Digests equal: cube d8e693028c5d69b6, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame b7669c0704ab168b, driver
+  836b241287e47c5b, the pairs' bc9f2c62f6ee4376, 05c705f22222ebc8, 8c07a986e9a0298e.
+* `FUZZ_POOL=alpha`, focused on the 45: 1,500 games clean, all 158 supported cards used; 150 with `--belief 2` (4,736 worlds),
+  150 with `--chance 10` (9,907 walks), 150 with `--hidden` clean.
+* Working out the land types once per change of the board (`layer4.rs`, a memo on the thread checked against everything it was
+  worked out from) took the slowest of three 30-game shards from 831 to 67 s.
