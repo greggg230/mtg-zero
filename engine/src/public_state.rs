@@ -133,6 +133,7 @@ pub fn fields() -> Vec<Field> {
         n_self_types: Derived "a fast path: permanents that change their own types",
         leaving: Derived "transient: last known information during one simultaneous move",
         links: Public "cards exiled with a permanent (until it leaves, CR 610.3)",
+        facts: Public "facts of this turn or this combat no characteristic shows (ENGINE.md 290.2)",
         delayed: Public "delayed triggered abilities waiting for their moment (CR 603.7)",
         resolved: Public "how many times abilities of objects resolved this turn",
         permissions: Public "permissions to play cards from other zones (CR 601.2a)",
@@ -888,6 +889,44 @@ pub fn perturbations() -> Vec<Perturbation> {
             };
             a.g.delayed.push(d);
             Some(format!("at the next end step, about {}", a.g.name(c)))
+        }),
+        p!("a creature dealt another damage this turn", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::DealtDamage;
+            let (x, y) = (pick(&slots(&a.g), r)?, pick(&slot_creatures(&a.g), r)?);
+            let (xr, yr) = (a.g.obj_ref(x), a.g.obj_ref(y));
+            if !a.g.db.ab.records(k) || a.g.fact_holds(k, xr, Some(yr)) {
+                return None;
+            }
+            a.g.note_fact(k, xr, Some(yr));
+            Some(format!("{} to {}", a.g.name(x), a.g.name(y)))
+        }),
+        p!("an ability was activated once more this turn", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::Activated;
+            let c = pick(&slots(&a.g), r)?;
+            if !a.g.db.ab.records(k) {
+                return None;
+            }
+            let cr = a.g.obj_ref(c);
+            a.g.count_fact(k, Some(cr), 0);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("a creature attacked or blocked this combat", "Game.facts", |a, r| {
+            let k = crate::alpha_b::FactKind::Fought;
+            let c = pick(&slot_creatures(&a.g), r)?;
+            let cr = a.g.obj_ref(c);
+            if !a.g.db.ab.records(k) || a.g.fact_holds(k, cr, None) {
+                return None;
+            }
+            a.g.note_fact(k, cr, None);
+            Some(a.g.name(c).to_string())
+        }),
+        p!("one more creature died this turn", "Game.facts", |a, _r| {
+            let k = crate::alpha_b::FactKind::CreaturesDied;
+            if !a.g.db.ab.records(k) {
+                return None;
+            }
+            a.g.count_fact(k, None, 0);
+            Some(String::new())
         }),
         p!("an ability resolved this turn", "Game.resolved", |a, r| {
             let c = pick(&slots(&a.g), r)?;

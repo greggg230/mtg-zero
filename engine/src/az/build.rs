@@ -639,7 +639,7 @@ impl Describer<'_> {
             command, stack, turn, agenda: _, pending: _, answer, waiting, extra_turns, combat_dmg, next_ts: _, next_stack_id: _, outcome: _,
             clouds, tokens: _, first_token: _, batching: _, ev_seq: _, batch_fired: _, ts_group: _, entering_cast: _, entering_evoked: _,
             observer: _, keys, forced: _, forced_at: _, decisions: _, no_auto: _, effects, any_loss: _, counters: _, n_static: _,
-            n_self_types: _, leaving: _, links, delayed, resolved, permissions, combat_damage_now: _, quiet_leave: _, monarch,
+            n_self_types: _, leaving: _, links, delayed, facts, resolved, permissions, combat_damage_now: _, quiet_leave: _, monarch,
             lki_counters: _, entering_escaped: _, entering_x: _, entering_sunburst: _, entering_exiled: _, entering_mods: _,
             entering_counters: _, entering_tapped: _, discard_entered: _, repl_decided: _, route_choice: _, cast_lock, pool_wild: _, entering_dash: _,
             entering_warp: _, miracle_cast, entering_face: _, day, done_once, discarded, temp_triggers, gy_exile, copies,
@@ -801,6 +801,22 @@ impl Describer<'_> {
                 dl.push(Value::Object(m));
             }
             out.insert("delayed".into(), Value::Array(dl));
+        }
+        if !facts.is_empty() {
+            let mut v = Vec::new();
+            for f in facts {
+                let mut m = Map::new();
+                m.insert("kind".into(), json!(f.kind.name()));
+                for (key, r) in [("on", f.a), ("other", f.b)] {
+                    if let Some(r) = r {
+                        m.insert(key.into(), self.obj(r)?);
+                    }
+                }
+                m.insert("ability".into(), json!(f.slot));
+                m.insert("count".into(), json!(f.n));
+                v.push(Value::Object(m));
+            }
+            out.insert("facts".into(), Value::Array(v));
         }
         if !temp_triggers.is_empty() {
             let mut tt = Vec::new();
@@ -1788,7 +1804,7 @@ impl MtgAz {
             d,
             &[
                 "format", "viewer", "deal_seed", "turn", "active", "step", "priority", "passes", "starting", "chooser", "cleanup_again", "decision", "players",
-                "battlefield", "exile", "stack", "emblems", "effects", "delayed", "temp_triggers", "marks", "discarded", "resolved", "done_once",
+                "battlefield", "exile", "stack", "emblems", "effects", "delayed", "facts", "temp_triggers", "marks", "discarded", "resolved", "done_once",
                 "activations", "clouds", "then", "void", "had_attackers",
             ],
             "build",
@@ -2239,6 +2255,14 @@ impl Builder<'_> {
             let source = self.obj(eo.get("source").ok_or("build: delayed.source is required")?)?;
             let ev = self.ev(eo.get("ev"))?;
             self.g.delayed.push(Delayed { when, controller: need_player(eo, "controller", "a delayed trigger")?, source, source_def, slot, ev, turn: uint(eo, "turn", number as u64)? as u32 });
+        }
+        for e in arr(d, "facts")? {
+            let eo = obj(e, "a fact")?;
+            keys(eo, &["kind", "on", "other", "ability", "count"], "a fact")?;
+            let name = eo.get("kind").and_then(|x| x.as_str()).ok_or("build: facts.kind is required")?;
+            let kind = crate::alpha_b::FactKind::ALL.into_iter().find(|k| k.name() == name).ok_or_else(|| format!("build: unknown fact {name:?}"))?;
+            let (a, b) = (self.opt_obj(eo, "on")?, self.opt_obj(eo, "other")?);
+            self.g.facts.push(crate::alpha_b::Fact { kind, a, b, slot: uint(eo, "ability", 0)? as u8, n: uint(eo, "count", 1)? as u32 });
         }
         for e in arr(d, "temp_triggers")? {
             let eo = obj(e, "a temporary trigger")?;

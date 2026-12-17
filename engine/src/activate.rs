@@ -86,6 +86,16 @@ impl Game {
                     .count();
                 count >= *n as usize
             }
+            Cond::DuringCombat => {
+                use crate::game::Step as S;
+                matches!(
+                    self.turn.step,
+                    S::BeginCombat | S::DeclareAttackers | S::DeclareBlockers | S::FirstStrikeDamage | S::CombatDamage | S::EndCombat
+                )
+            }
+            Cond::YourUpkeep => self.turn.step == crate::game::Step::Upkeep && self.turn.active == p,
+            Cond::SourceFoughtThisCombat => source.is_some_and(|s| self.fact_holds(crate::alpha_b::FactKind::Fought, s, None)),
+            Cond::CardsAboveSourceInGraveyard { n, filter } => source.is_some_and(|s| self.cards_above_in_graveyard(s, filter) >= *n as usize),
             // (A gone attacker's card as it left, not its slot's now: ENGINE.md 248.6.)
             Cond::AttackedWithSubtype(k) => pl.attacked_with.iter().any(|&r| self.db.def(self.attacker_def(r)).subtypes.contains(k)),
         }
@@ -444,6 +454,12 @@ impl Game {
         if ad.boast {
             let r = self.obj_ref(card);
             self.marks.push((r, crate::game::Mark::Boasted(self.turn.number as u16)));
+        }
+        if let AbilitySlot::Activated(i) = aslot {
+            if self.db.def(def).ab.counts_activations >> i & 1 != 0 {
+                let r = self.obj_ref(card);
+                self.count_fact(crate::alpha_b::FactKind::Activated, Some(r), i);
+            }
         }
         if ad.mana().is_some() {
             self.agenda.push(Task::ManaNow { src: Src::of(card, slot), step: crate::decision::NumberStep::FIRST });

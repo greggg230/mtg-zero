@@ -288,7 +288,7 @@ def alpha_board_line(line: str):
             ReturnThisCardFromGraveyardToBattlefield,
         )
 
-        return BoardLine(triggers=(TriggeredAbility(
+        return BoardLine(fields={"has_graveyard_triggers": True}, triggers=(TriggeredAbility(
             event=Event.BEGINNING_OF_UPKEEP,
             predicate=Controlled(YOU)
             & ac.SourceHasCardsAboveInGraveyard(count=_NUMBERS[m.group("n")]),

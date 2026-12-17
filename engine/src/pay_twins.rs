@@ -605,6 +605,7 @@ impl Game {
             leaving,
             links,
             delayed,
+            facts,
             // (Each object's own: `twin_of`.)
             resolved: _,
             permissions,
@@ -792,6 +793,9 @@ impl Game {
         for d in delayed {
             n.obj(d.source);
             n.ev(&d.ev);
+        }
+        for x in facts {
+            [x.a, x.b].into_iter().flatten().for_each(|r| n.obj(r));
         }
         for pm in permissions {
             n.obj(pm.card);

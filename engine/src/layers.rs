@@ -193,6 +193,8 @@ impl Game {
             Filter::Controller(y) => (self.objs[c.i()].controller == you) == *y,
             Filter::Token => self.is_token(c),
             Filter::Attacking => self.objs[c.i()].attacking,
+            // (Its name: a copiable value, layer 1; ENGINE.md 290.2.)
+            Filter::Named(n) => self.def_of(c).name == *n,
             // (Counters are no characteristic: nothing recurses.)
             Filter::HasCounter(k) => self.counters_on(c, *k) > 0,
             // (Nor is being tapped: The Seriema's "other tapped legendary
@@ -677,7 +679,12 @@ impl Game {
                         dp -= n as Wide;
                         dt -= n as Wide;
                     }
-                    _ => {}
+                    k => {
+                        if let Some(&(_, a, b)) = self.db.pt_counters.iter().find(|x| x.0 == k) {
+                            dp += a as Wide * n as Wide;
+                            dt += b as Wide * n as Wide;
+                        }
+                    }
                 }
             }
         }
@@ -716,6 +723,19 @@ impl Game {
                 let ctl = self.objs[c.i()].controller;
                 let n = self.battlefield.iter().filter(|&&x| self.scope_matches(f, x, ctl)).count();
                 (n as Wide, printed.1)
+            }
+            PtCda::Count(f) => {
+                let n = {
+                    let ctl = self.objs[c.i()].controller;
+                    self.battlefield.iter().filter(|&&x| self.scope_matches(f, x, ctl)).count() as Wide
+                };
+                (n, n)
+            }
+            PtCda::CountByAttacking(f) => {
+                let ctl = self.objs[c.i()].controller;
+                let whose = if self.objs[c.i()].attacking { crate::ids::opp(ctl) } else { ctl };
+                let n = self.battlefield.iter().filter(|&&x| self.objs[x.i()].controller == whose && self.scope_matches(f, x, ctl)).count() as Wide;
+                (n, n)
             }
             PtCda::Leveler { counter, ranges } => {
                 let n = self.counters_on(c, *counter);

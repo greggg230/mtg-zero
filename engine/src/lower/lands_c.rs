@@ -27,7 +27,7 @@ pub(crate) fn printing_board_rules(
     let mut out = LcDef::default();
     let mut granted = Vec::new();
     // (A state trigger, Dark Depths', is lowered by `lands_a::lower_board_rules`, ENGINE.md 270.1, 270.4.)
-    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_))).count();
+    let statics = rules.iter().filter(|r| !matches!(r, R::StateTrigger(_)) && !super::alpha_b::is_board_rule_b(r)).count();
     if statics > 0 && ty & types::PERMANENT == 0 {
         l.unsupported("CardPrinting.board_rules(not a permanent)");
         return (out, granted);
@@ -81,7 +81,9 @@ pub(crate) fn printing_board_rules(
             }
             // A state-triggered ability (Dark Depths'): `lands_a::lower_board_rules`.
             R::StateTrigger(_) => {}
-            R::CastOnlyBeforeStep(_) | R::UntapLimit(_) => {
+            // (`alpha_b::printing_board_rules_b`, ENGINE.md 290.2.)
+            r if super::alpha_b::is_board_rule_b(r) => {}
+            r => {
                 l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
             }
         }

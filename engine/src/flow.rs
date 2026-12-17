@@ -650,6 +650,7 @@ impl Game {
     // ---- turns and steps (CR 500-514) --------------------------------------
 
     fn begin_turn(&mut self) {
+        self.facts.clear(); // ("This turn" is over.)
         // CR 500.7: extra turns are inserted; the normal order goes on from
         // the last normal turn.
         let next = if self.turn.number == 0 {
@@ -885,6 +886,7 @@ impl Game {
                     Step::Main1 => Some(EventKind::BeginningOfPrecombatMain),
                     Step::BeginCombat => Some(EventKind::BeginningOfCombat),
                     Step::End => Some(EventKind::BeginningOfEndStep),
+                    Step::EndCombat if self.db.ab.end_of_combat => Some(EventKind::EndOfCombat),
                     _ => None,
                 };
                 // CR 714.3c: as the precombat main phase begins, its player

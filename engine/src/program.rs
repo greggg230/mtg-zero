@@ -1016,6 +1016,8 @@ pub enum Ext {
     DelverSb(crate::delver_sb::DelverSb),
     /// Legacy Lands, lane C (ENGINE.md 270.3).
     LandsC(crate::lands_c::LC),
+    /// Limited Edition Alpha, lane B (`alpha_b.rs`, ENGINE.md 290.2).
+    AlphaB(crate::alpha_b::AB),
 }
 
 /// What a delayed trigger is about ("that card", "that much").
@@ -1332,6 +1334,7 @@ impl Op {
             Op::Ext(Ext::SnS(x)) => x.uses_event(),
             Op::Ext(Ext::DelverSb(x)) => x.uses_event(),
             Op::Ext(Ext::LandsC(x)) => x.uses_event(),
+            Op::Ext(Ext::AlphaB(x)) => x.uses_event(),
             Op::DealDamage { amount, .. } | Op::DamageAll { amount, .. } => amt(amount),
             Op::DamagePlayer { amount, who: w } => amt(amount) || who(w),
             Op::Draw { who: w, n } | Op::GainLife { who: w, n } | Op::LoseLife { who: w, n } | Op::DiscardRandom { who: w, n } => {
@@ -1370,6 +1373,7 @@ impl Op {
             Op::Ext(Ext::EoeW6(x)) => x.jump_target(),
             Op::Ext(Ext::DdA(x)) => x.jump_target(),
             Op::Ext(Ext::DoomsdayB(x)) => x.jump_target(),
+            Op::Ext(Ext::AlphaB(x)) => x.jump_target(),
             _ => None,
         }
     }

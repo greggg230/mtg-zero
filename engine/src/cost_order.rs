@@ -296,7 +296,7 @@ fn filter_reads(f: &Filter) -> Reads {
         Filter::Type(_) | Filter::Subtype(_) | Filter::Supertype(_) => k(kind::TYPES),
         Filter::Color(_) | Filter::Colorless => k(kind::COLORS),
         Filter::HasKeyword(_) | Filter::HasActivatedAbility | Filter::HasWarp => k(kind::ABILITIES),
-        Filter::TotalPtAtMost(_) | Filter::PowerAtLeast(_) | Filter::PowerAtMost(_) | Filter::ToughnessAtMost(_) | Filter::PtIs(..) => k(kind::PT),
+        Filter::TotalPtAtMost(_) | Filter::PowerAtLeast(_) | Filter::PowerAtMost(_) | Filter::ToughnessAtMost(_) | Filter::PtIs(..) | Filter::ToughnessLessThanSourcePower => k(kind::PT),
         Filter::Tapped => Reads { tapped: true, ..Reads::default() },
         Filter::HasCounter(_) | Filter::NoCounters(_) | Filter::MvIsSourceCounters(_) => Reads { counters: true, ..Reads::default() },
         Filter::MvAtMostLandsYouControl | Filter::OathTarget => Reads { counts: true, ..Reads::default() },
@@ -698,7 +698,8 @@ impl Game {
         let cda_hit = |c: CardIdx| {
             self.def_of(c).pt_cda.as_ref().is_some_and(|cda| match cda {
                 PtCda::GraveyardTypes { .. } | PtCda::OwnedInExile { .. } => w.zones || !w.leave.is_empty(),
-                PtCda::PowerCount(_) | PtCda::Domain | PtCda::LandsYouControl => !w.leave.is_empty(),
+                PtCda::PowerCount(f) | PtCda::Count(f) | PtCda::CountByAttacking(f) => !w.leave.is_empty() || reads_w(f),
+                PtCda::Domain | PtCda::LandsYouControl => !w.leave.is_empty(),
                 PtCda::Leveler { .. } => w.counters.contains(&c),
             })
         };
@@ -810,7 +811,8 @@ impl Game {
             | Cond::OpponentHasMoreCards
             | Cond::GraveyardAtLeast(_)
             | Cond::Delirium(_)
-            | Cond::LinkedTypesAtLeast(_) => w.zones || leave,
+            | Cond::LinkedTypesAtLeast(_)
+            | Cond::CardsAboveSourceInGraveyard { .. } => w.zones || leave,
             Cond::SourceCountersIn(..) => w.counters.contains(&s),
             Cond::LifeAtMostHalfStart => w.life,
             Cond::All(v) => v.iter().any(|x| self.cond_reads(x, s, w)),
@@ -830,6 +832,9 @@ impl Game {
             | Cond::CompletedDungeon
             | Cond::CityBlessing
             | Cond::LandsPlayedAtLeast(_)
+            | Cond::DuringCombat
+            | Cond::YourUpkeep
+            | Cond::SourceFoughtThisCombat
             | Cond::AttackedWithSubtype(_) => false,
         }
     }

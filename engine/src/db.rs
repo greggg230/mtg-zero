@@ -344,6 +344,15 @@ pub enum PtCda {
     /// Power = the cards its controller owns in exile (face up or down;
     /// not tokens, CR 108.2); toughness = that plus `plus` (Cosmogoyf).
     OwnedInExile { plus: i32 },
+    /// Power and toughness = the permanents matching the filter (a static
+    /// scope filter, relative to its controller; ENGINE.md 290.2: "the number
+    /// of non-Wall creatures you control", "the number of creatures named ...
+    /// on the battlefield").
+    Count(Filter),
+    /// Power and toughness = the permanents matching the filter its controller
+    /// controls, or, while it is attacking, those the defending player controls
+    /// (Gaea's Liege's two abilities).
+    CountByAttacking(Filter),
 }
 
 /// A predicate over targets (players and objects). At top level the type
@@ -484,6 +493,9 @@ pub enum Filter {
     /// put on the stack, each instance counted; Misdirection's "target spell
     /// with a single target", ENGINE.md 124.2).
     SingleTarget,
+    /// A creature with toughness less than the context's source's power (as it
+    /// last existed if it left, CR 608.2h; ENGINE.md 290.2).
+    ToughnessLessThanSourcePower,
 }
 
 /// `Filter::Ability` kinds.
@@ -736,6 +748,12 @@ pub enum EventKind {
     /// left the stack since (`Game::check_state_triggers`; ENGINE.md
     /// 270.1).
     State,
+    /// "At end of combat" (CR 511.2: as the end of combat step begins); the
+    /// active player is the subject (ENGINE.md 290.2).
+    EndOfCombat,
+    /// "Whenever this deals damage to a player", combat damage or not (CR
+    /// 120.3a); subjects: the source, the player (ENGINE.md 290.2).
+    DealsDamageToPlayer,
 }
 
 /// When a delayed triggered ability triggers (CR 603.7).
@@ -790,6 +808,7 @@ impl EventKind {
             | E::BeginningOfPrecombatMain
             | E::BeginningOfCombat
             | E::BeginningOfEndStep
+            | E::EndOfCombat
             | E::CreatureTokensCreated
             | E::ExiledFromLibGy => (&[Slot::Player], &[]),
             E::ToGraveyard | E::CountersAdded => (&[Slot::Obj], &[]),
@@ -797,6 +816,7 @@ impl EventKind {
             E::AttackersUnblocked => (&[Slot::Player], &[Slot::Defender]),
             E::DealsCombatDamage | E::DealsCombatDamageToCreature => (&[Slot::Source], &[Slot::Target]),
             E::CardDiscarded | E::LeavesGraveyard | E::PutIntoGraveyard => (&[Slot::Player], &[Slot::Card]),
+            E::DealsDamageToPlayer => (&[Slot::Source], &[Slot::Player, Slot::Target]),
             E::Delayed | E::State => (&[], &[]),
             E::IsCast => (&[Slot::Spell], &[Slot::Controller]),
             E::BecomesTarget => (&[Slot::Target, Slot::TargetSpell], &[Slot::Controller]),
@@ -931,6 +951,14 @@ pub enum TrigPred {
     /// more +1/+1 counters on ..." (CR 122.6, 122.6a; EoE W6: the event
     /// carries the player, `SEEN_W6_PUTTER`).
     CountersPutBy(bool),
+    /// The subject (an object) was dealt damage by the source this turn
+    /// (`FactKind::DealtDamage`; ENGINE.md 290.2).
+    DealtDamageBySource,
+    /// A `Blocks` event between the source and another creature (either of
+    /// them the blocker) that matches the filter: "whenever this creature
+    /// blocks or becomes blocked by a <creature>" (CR 509.3c-d; ENGINE.md
+    /// 290.2).
+    InCombatWith(Filter),
 }
 
 /// The zone a permanent left the battlefield for (`Game::leaving_to`,
@@ -1095,6 +1123,16 @@ pub enum Cond {
     /// You attacked with a creature of this subtype (its card's printed
     /// subtypes) this turn ("if you attacked with a Spacecraft this turn").
     AttackedWithSubtype(u16),
+    /// During combat (CR 506.1: any step of a combat phase; ENGINE.md 290.2).
+    DuringCombat,
+    /// During your upkeep (CR 503).
+    YourUpkeep,
+    /// The source attacked or blocked this combat (`FactKind::Fought`;
+    /// ENGINE.md 290.2).
+    SourceFoughtThisCombat,
+    /// The source is in a graveyard with at least n cards matching the filter
+    /// above it (CR 404.2; ENGINE.md 290.2).
+    CardsAboveSourceInGraveyard { n: u8, filter: Filter },
 }
 
 /// Does condition `c` read the source of the ability it gates (its
@@ -1104,7 +1142,11 @@ pub enum Cond {
 /// says.
 pub(crate) fn cond_reads_source(c: &Cond) -> bool {
     match c {
-        Cond::SourceAttached | Cond::SourceCountersIn(..) | Cond::LinkedTypesAtLeast(_) => true,
+        Cond::SourceAttached
+        | Cond::SourceCountersIn(..)
+        | Cond::LinkedTypesAtLeast(_)
+        | Cond::SourceFoughtThisCombat
+        | Cond::CardsAboveSourceInGraveyard { .. } => true,
         Cond::All(v) => v.iter().any(cond_reads_source),
         Cond::ControlAtLeast(..)
         | Cond::ControlAtMost(..)
@@ -1136,6 +1178,8 @@ pub(crate) fn cond_reads_source(c: &Cond) -> bool {
         | Cond::OpponentControlsMoreLands
         | Cond::Void
         | Cond::OpponentsControlAtLeast(..)
+        | Cond::DuringCombat
+        | Cond::YourUpkeep
         | Cond::AttackedWithSubtype(_) => false,
     }
 }
@@ -1149,7 +1193,7 @@ impl Cond {
         use crate::ids::Zone;
         match self {
             Cond::HandExactly(_) | Cond::HandAtMost(_) | Cond::OpponentHasMoreCards => zone == Zone::Hand,
-            Cond::GraveyardAtLeast(_) | Cond::Delirium(_) => zone == Zone::Graveyard,
+            Cond::GraveyardAtLeast(_) | Cond::Delirium(_) | Cond::CardsAboveSourceInGraveyard { .. } => zone == Zone::Graveyard,
             Cond::DevotionCoversLibrary(_) | Cond::LibraryEmpty => zone == Zone::Library,
             // (The cards exiled with the static ability's source.)
             Cond::LinkedTypesAtLeast(_) => zone == Zone::Exile,
@@ -1178,6 +1222,9 @@ impl Cond {
             | Cond::OpponentControlsMoreLands
             | Cond::Void
             | Cond::OpponentsControlAtLeast(..)
+            | Cond::DuringCombat
+            | Cond::YourUpkeep
+            | Cond::SourceFoughtThisCombat
             | Cond::AttackedWithSubtype(_) => false,
         }
     }
@@ -2026,6 +2073,8 @@ pub struct CardDef {
     /// The printing facts of the Legacy Lands cards of lane C (ENGINE.md
     /// 270.3).
     pub lc: crate::lands_c::LcDef,
+    /// The printing facts of Limited Edition Alpha's lane B (ENGINE.md 290.2).
+    pub ab: crate::alpha_b::AbDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
     /// `Game::moon_on`, ENGINE.md 99.12).
     pub nonbasic_lands_are_mountains: bool,
@@ -2215,6 +2264,9 @@ pub struct CardDb {
     equipment: Option<u16>,
     /// The finality counter (CR 122.1i), if any card names it.
     pub(crate) finality: Option<Counter>,
+    /// The table's counters other than +1/+1 and -1/-1 that change power and
+    /// toughness (CR 122.1a: "a +X/+Y counter"; ENGINE.md 290.2).
+    pub(crate) pt_counters: Vec<(Counter, i32, i32)>,
     /// The definition of a face-down permanent (CR 708.2a): a 2/2 creature
     /// with no text, no name, no subtypes and no mana cost; its one
     /// "ability" is the special action that turns it face up (708.7). The
@@ -2294,6 +2346,8 @@ pub struct CardDb {
     /// Which of the Legacy Lands lane C rules the table has (ENGINE.md
     /// 270.3).
     pub(crate) lc: crate::lands_c::LcDb,
+    /// What of Alpha's lane B the table reads (ENGINE.md 290.2).
+    pub(crate) ab: crate::alpha_b::AbDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2433,6 +2487,7 @@ impl CardDb {
         db.equipment = db.subtype_id("Equipment");
         // (Placed with the faces, below: after every card and token.)
         db.finality = db.subtype_id("counter:finality").map(Counter::Named);
+        db.pt_counters = db.subtypes.iter().enumerate().filter_map(|(i, s)| crate::alpha_b::pt_counter(s).map(|(p, t)| (Counter::Named(i as u16), p, t))).collect();
         // Tokens the cards create (CR 111), interned during lowering.
         db.token_base = db.defs.len() as DefId;
         db.defs.extend(tokens);
@@ -2563,6 +2618,7 @@ impl CardDb {
         db.w6.kept = kept;
         db.state_triggers = db.defs.iter().any(|d| d.trig_mask & (1u64 << EventKind::State as u32) != 0);
         db.lc = crate::lands_c::LcDb::of(&db.defs);
+        db.ab = crate::alpha_b::AbDb::of(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

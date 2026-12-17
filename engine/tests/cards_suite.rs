@@ -162,3 +162,5 @@ mod cards_m7d;
 mod cards_sneak_show;
 #[path = "cards_lands_b.rs"]
 mod cards_lands_b;
+#[path = "cards_alpha_b.rs"]
+mod cards_alpha_b;

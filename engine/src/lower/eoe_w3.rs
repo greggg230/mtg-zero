@@ -149,6 +149,10 @@ pub(crate) fn lower_effect_w3(l: &mut Lowerer, b: &mut Builder, e: &cats::Effect
             let t = b.target(filter, 1, 1);
             w3(b, W3::Regenerate { on: On::Target(t) });
         }
+        // "Regenerate this creature" (CR 701.19a; ENGINE.md 290.2).
+        E::RegenerateSource(nodes::RegenerateSource {}) => {
+            w3(b, W3::Regenerate { on: On::Source });
+        }
         // "Until end of turn, target creature gains '<triggered ability>'"
         // (CR 613.1f; Requiem Monolith).
         E::GrantTriggeredAbilityUEOT(nodes::GrantTriggeredAbilityUEOT { ability, you_control_only, opponents_only }) => {

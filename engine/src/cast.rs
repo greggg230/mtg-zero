@@ -3646,6 +3646,17 @@ impl Game {
             Filter::MvAtMostLandsYouControl => {
                 self.mana_value_of(c) <= self.count_controlled(ctx.controller, &Filter::Type(crate::db::types::LAND)) as u64
             }
+            Filter::ToughnessLessThanSourcePower => {
+                self.is_creature(c)
+                    && ctx.source.is_some_and(|s| {
+                        let t = self.toughness(c);
+                        if self.live(s) && self.objs[s.idx.i()].zone == Zone::Battlefield {
+                            t < self.power(s.idx)
+                        } else {
+                            self.lki_power_of(s).is_some_and(|p| t < p as crate::num::Wide)
+                        }
+                    })
+            }
             Filter::MvIsSourceCounters(k) => ctx.source.is_some_and(|s| self.mana_value_of(c) as crate::num::Wide == self.source_counters(s, *k)),
         }
     }

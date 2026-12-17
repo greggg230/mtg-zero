@@ -90,6 +90,7 @@ impl Game {
             && !self.objs[c.i()].tapped
             && (!self.is_sick(c) || self.has_kw(c, Kw::Haste))
             && (!self.has_kw(c, Kw::Defender) || self.flags_of(c).attack_despite_defender)
+            && self.attack_needs_met(c)
     }
 
     /// Can `b` block `a` (CR 509.1b restrictions)? Flying attackers need
@@ -114,6 +115,13 @@ impl Game {
         }
         if self.abilities(b).blocks_only_flyers && !ka.has(Kw::Flying) {
             return false;
+        }
+        // "This creature can't block <creatures>" (ENGINE.md 290.2).
+        if let Some(f) = &self.abilities(b).ab.cant_block {
+            let ctx = crate::cast::Ctx { controller: self.objs[b.i()].controller, source: Some(self.obj_ref(b)) };
+            if self.card_matches(f, a, &ctx) {
+                return false;
+            }
         }
         // "This can't block or be blocked by non-Spirit creatures."
         if let Some(s) = self.abilities(b).blocks_only_subtype {
@@ -181,6 +189,7 @@ impl Game {
                 for &c in &attackers {
                     let r = self.obj_ref(c);
                     self.players[ap as usize].attacked_with.push(r);
+                    self.note_fought(c);
                 }
                 // (The history's entries, ENGINE.md 286: after the attackers tapped.)
                 for &c in &attackers {
@@ -271,6 +280,9 @@ impl Game {
                 .iter()
                 .filter_map(|&c| self.objs[c.i()].blocking.map(|a| (c, a)))
                 .collect();
+            for &(c, _) in &blocks {
+                self.note_fought(c);
+            }
             for &(c, a) in &blocks {
                 let mut e = self.hist_ev(crate::history::HistKind::Block);
                 e.player = Some(dp);
@@ -556,6 +568,7 @@ impl Game {
             self.begin_batch();
         }
         for (r, p, n) in to_players {
+            self.dealt_to_player(r, p, n);
             self.event(Event {
                 kind: EventKind::DealsCombatDamage,
                 a: Subj::Obj(r),
@@ -682,6 +695,7 @@ impl Game {
         for &c in &self.w3.phased {
             self.objs[c.i()].struck_first = false;
         }
+        self.facts.retain(|x| !x.kind.this_combat());
     }
 }
 

@@ -89,7 +89,9 @@ impl Game {
                 let ctx = crate::cast::Ctx { controller, source: Some(self.obj_ref(c)) };
                 self.card_matches(f, c, &ctx)
             }
-            other => unreachable!("a state trigger's condition {other:?} (lower/lands_a.rs makes Source only)"),
+            // (Of its controller: "you control no Islands", ENGINE.md 290.2.)
+            TrigPred::State(k) => self.cond_holds_from(k, controller, Some(self.obj_ref(c))),
+            other => unreachable!("a state trigger's condition {other:?} (lower/lands_a.rs makes Source and State)"),
         }
     }
 

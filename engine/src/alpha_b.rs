@@ -1,0 +1,423 @@
+//! Limited Edition Alpha, lane B (ENGINE.md 290.2): the rules its creatures,
+//! lords and regeneration cards need. Named after the rules actions, each
+//! citing its rule; never after a card.
+//!
+//! * [`Fact`]: public facts about objects that last for this turn or this
+//!   combat and that no characteristic, counter or zone shows (what dealt
+//!   damage to what, how many times an ability was activated, what fought,
+//!   what a creature blocks besides its first attacker, how many creatures
+//!   died): one list ([`Game::facts`]) with one encoding.
+//! * "This creature can't block <creatures>" (CR 509.1b): [`AbDef::cant_block`].
+//! * "This creature can't attack unless defending player controls
+//!   <permanent>" (CR 508.1c): [`AbDef::attack_needs`].
+//! * "Can block an additional creature each combat" (CR 509.1b, 509.1g,
+//!   510.1d): [`AbDef::extra_blocks`].
+//! * Instructions: [`AB`].
+
+use crate::db::{Counter, EventKind, Filter};
+use crate::decision::{Choice, DecisionKind, Opt};
+use crate::flow::Task;
+use crate::game::Game;
+use crate::ids::{opp, CardIdx, ObjRef, PlayerId, Zone};
+use crate::num::Wide;
+use crate::resolve::{Flow, Frame};
+use crate::triggers::{Event, Subj};
+
+/// The printing facts lane B adds (`CardDef::ab`).
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
+pub struct AbDef {
+    /// "This creature can't block <creatures matching it>" (CR 509.1b).
+    pub cant_block: Option<Filter>,
+    /// "This creature can't attack unless defending player controls a
+    /// <permanent matching it>" (CR 508.1c): each one's filter.
+    pub attack_needs: Vec<Filter>,
+    /// "This creature can block an additional creature each combat" (CR
+    /// 509.1b): how many besides one (abilities saying so add up).
+    pub extra_blocks: u8,
+    /// Bit i: an effect of activated ability i reads how many times it was
+    /// activated this turn ([`FactKind::Activated`]).
+    pub counts_activations: u64,
+}
+
+/// What of lane B some definition of the table reads (`CardDb::ab`): a fact
+/// is recorded for every object of a game on such a table, whatever the
+/// decks hold (so that no hidden card shows in what is recorded).
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
+pub struct AbDb {
+    /// "A creature dealt damage by this creature this turn"
+    /// (`TrigPred::DealtDamageBySource`).
+    pub damage_by: bool,
+    /// "If this creature attacked or blocked this combat"
+    /// (`Cond::SourceFoughtThisCombat`).
+    pub fought: bool,
+    /// "For each creature that died this turn" ([`AB::CountersPerCreatureDied`]).
+    pub died: bool,
+    /// "Whenever this creature deals damage to <a player>"
+    /// (`EventKind::DealsDamageToPlayer`).
+    pub to_player: bool,
+    /// "At end of combat, ..." (`EventKind::EndOfCombat`).
+    pub end_of_combat: bool,
+    /// "If this ability has been activated n or more times this turn"
+    /// (`AbDef::counts_activations`).
+    pub activated: bool,
+    /// "Can block an additional creature" (`AbDef::extra_blocks`).
+    pub also_blocks: bool,
+}
+
+impl AbDb {
+    /// Can a game of the table hold a fact of kind `k`?
+    pub fn records(&self, k: FactKind) -> bool {
+        match k {
+            FactKind::DealtDamage => self.damage_by,
+            FactKind::Activated => self.activated,
+            FactKind::Fought => self.fought,
+            FactKind::AlsoBlocks => self.also_blocks,
+            FactKind::CreaturesDied => self.died,
+        }
+    }
+
+    pub(crate) fn of(defs: &[crate::db::CardDef]) -> AbDb {
+        let op = |p: &dyn Fn(&AB) -> bool| {
+            defs.iter().any(|d| {
+                crate::lower::graveyard_order::programs(d)
+                    .iter()
+                    .any(|ab| ab.program.iter().any(|o| matches!(o, crate::program::Op::Ext(crate::program::Ext::AlphaB(x)) if p(x))))
+            })
+        };
+        let pred = |p: &dyn Fn(&crate::db::TrigPred) -> bool| defs.iter().any(|d| d.triggers.iter().any(|t| pred_has(&t.pred, p)));
+        AbDb {
+            damage_by: pred(&|p| matches!(p, crate::db::TrigPred::DealtDamageBySource)),
+            fought: pred(&|p| matches!(p, crate::db::TrigPred::If(c) if cond_has(c, &|c| matches!(c, crate::db::Cond::SourceFoughtThisCombat)))),
+            died: op(&|x| matches!(x, AB::CountersPerCreatureDied { .. })),
+            activated: defs.iter().any(|d| d.ab.counts_activations != 0),
+            also_blocks: defs.iter().any(|d| d.ab.extra_blocks != 0),
+            end_of_combat: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::EndOfCombat)),
+            to_player: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == EventKind::DealsDamageToPlayer)),
+        }
+    }
+}
+
+fn pred_has(p: &crate::db::TrigPred, f: &dyn Fn(&crate::db::TrigPred) -> bool) -> bool {
+    use crate::db::TrigPred as P;
+    f(p) || match p {
+        P::And(a, b) | P::Or(a, b) => pred_has(a, f) || pred_has(b, f),
+        P::Not(a) => pred_has(a, f),
+        _ => false,
+    }
+}
+
+fn cond_has(c: &crate::db::Cond, f: &dyn Fn(&crate::db::Cond) -> bool) -> bool {
+    f(c) || matches!(c, crate::db::Cond::All(v) if v.iter().any(|x| cond_has(x, f)))
+}
+
+/// The power and toughness a counter of interned name `s` ("counter:+1/+0")
+/// gives (CR 122.1a, 613.4c); None for any other counter.
+pub(crate) fn pt_counter(s: &str) -> Option<(i32, i32)> {
+    let (p, t) = s.strip_prefix("counter:")?.split_once('/')?;
+    let n = |x: &str| if x.starts_with(['+', '-']) { x.parse::<i32>().ok() } else { None };
+    Some((n(p)?, n(t)?))
+}
+
+/// What a [`Fact`] says.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u8)]
+pub enum FactKind {
+    /// Object `a` dealt damage to object `b` this turn (CR 120).
+    DealtDamage,
+    /// Activated ability `slot` of object `a` was activated `n` times this
+    /// turn (CR 602.2).
+    Activated,
+    /// Creature `a` attacked or blocked this combat (declared as an attacker
+    /// or a blocker, CR 508.1, 509.1).
+    Fought,
+    /// Creature `a` blocks attacking creature `b` besides the one
+    /// `Obj::blocking` names (CR 509.1a with "can block an additional
+    /// creature"), in the order declared.
+    AlsoBlocks,
+    /// `n` creatures died this turn (CR 700.4).
+    CreaturesDied,
+}
+
+impl FactKind {
+    pub const ALL: [FactKind; 5] =
+        [FactKind::DealtDamage, FactKind::Activated, FactKind::Fought, FactKind::AlsoBlocks, FactKind::CreaturesDied];
+
+    /// Its name in a described position (`az/build.rs`).
+    pub fn name(self) -> &'static str {
+        match self {
+            FactKind::DealtDamage => "dealt_damage",
+            FactKind::Activated => "activated",
+            FactKind::Fought => "fought",
+            FactKind::AlsoBlocks => "also_blocks",
+            FactKind::CreaturesDied => "creatures_died",
+        }
+    }
+
+    /// It lasts for the combat phase (else for the turn).
+    pub fn this_combat(self) -> bool {
+        matches!(self, FactKind::Fought | FactKind::AlsoBlocks)
+    }
+}
+
+/// A public fact that lasts for this turn or this combat ([`Game::facts`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Fact {
+    pub kind: FactKind,
+    pub a: Option<ObjRef>,
+    pub b: Option<ObjRef>,
+    pub slot: u8,
+    pub n: u32,
+}
+
+/// Lane B's instructions (`Ext::AlphaB`).
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum AB {
+    /// "Sacrifice a <permanent>. If you can't, <the ops up to `to`>" (CR
+    /// 701.21a, 608.2c): the controller sacrifices a permanent they control
+    /// matching `filter` of their choice, then continues at `to`; with none,
+    /// the next op.
+    SacrificeElse { filter: Filter, to: u16 },
+    /// "Sacrifice a <permanent> of an opponent's choice" (CR 608.2d, 701.21a):
+    /// the controller's opponent chooses a permanent the controller controls
+    /// matching `filter`; its controller sacrifices it.
+    SacrificeOpponentsChoice { filter: Filter },
+    /// "Put a <kind> counter on this creature for each creature that died this
+    /// turn" (CR 122.6, 700.4).
+    CountersPerCreatureDied { counter: Counter },
+    /// "Put up to X <kind> counters on this creature. This ability can't cause
+    /// the total number of <kind> counters on it to be greater than `cap`" (CR
+    /// 107.3, 122.6): the controller chooses how many. Choice: an amount.
+    UpToXCounters { counter: Counter, cap: u8 },
+    /// "If this ability has been activated `n` or more times this turn, ..."
+    /// (as it resolves): fewer, continue at `to`.
+    JumpUnlessActivated { n: u8, to: u16 },
+    /// Delayed triggered ability `k` (CR 603.7) about the creature the source
+    /// blocked or became blocked by, the triggering event's other creature,
+    /// as end of combat's step begins ("destroy that creature at end of
+    /// combat").
+    DelayOtherAtEndOfCombat { k: u8 },
+}
+
+impl AB {
+    /// Does the op read its triggered ability's event?
+    pub fn uses_event(&self) -> bool {
+        matches!(self, AB::DelayOtherAtEndOfCombat { .. })
+    }
+
+    pub(crate) fn jump_target(&mut self) -> Option<&mut u16> {
+        match self {
+            AB::SacrificeElse { to, .. } | AB::JumpUnlessActivated { to, .. } => Some(to),
+            AB::SacrificeOpponentsChoice { .. } | AB::CountersPerCreatureDied { .. } | AB::UpToXCounters { .. } | AB::DelayOtherAtEndOfCombat { .. } => None,
+        }
+    }
+}
+
+impl Game {
+    // ---- facts --------------------------------------------------------------
+
+    /// The count of fact (`kind`, `a`, `slot`), 0 without one.
+    pub(crate) fn fact_count(&self, kind: FactKind, a: Option<ObjRef>, slot: u8) -> u32 {
+        self.facts.iter().find(|x| x.kind == kind && x.a == a && x.slot == slot).map_or(0, |x| x.n)
+    }
+
+    /// Is fact (`kind`, `a`, `b`) recorded?
+    pub(crate) fn fact_holds(&self, kind: FactKind, a: ObjRef, b: Option<ObjRef>) -> bool {
+        self.facts.iter().any(|x| x.kind == kind && x.a == Some(a) && x.b == b)
+    }
+
+    /// Record fact (`kind`, `a`, `b`) once.
+    pub(crate) fn note_fact(&mut self, kind: FactKind, a: ObjRef, b: Option<ObjRef>) {
+        if !self.fact_holds(kind, a, b) {
+            self.facts.push(Fact { kind, a: Some(a), b, slot: 0, n: 1 });
+        }
+    }
+
+    /// One more of counted fact (`kind`, `a`, `slot`).
+    pub(crate) fn count_fact(&mut self, kind: FactKind, a: Option<ObjRef>, slot: u8) {
+        match self.facts.iter().position(|x| x.kind == kind && x.a == a && x.slot == slot) {
+            Some(i) => self.facts[i].n = self.exact_inc(self.facts[i].n, "a fact's count"),
+            None => self.facts.push(Fact { kind, a, b: None, slot, n: 1 }),
+        }
+    }
+
+    /// Damage and combat facts about an object that no longer exists can't
+    /// matter again (CR 400.7: whatever it becomes is a new object): gone.
+    /// Called once the events of the move it left in were matched (603.10a
+    /// looks back). How often an ability was activated stays: a resolving
+    /// ability reads it whatever became of its source (113.7a).
+    pub(crate) fn drop_dead_facts(&mut self) {
+        if self.facts.is_empty() {
+            return;
+        }
+        let mut facts = std::mem::take(&mut self.facts);
+        facts.retain(|x| x.kind == FactKind::Activated || [x.a, x.b].into_iter().flatten().all(|r| self.live(r)));
+        self.facts = facts;
+    }
+
+    /// Source `s` dealt damage to permanent `r` (CR 120.3).
+    pub(crate) fn note_damage_by(&mut self, s: Option<ObjRef>, r: ObjRef) {
+        if let (true, Some(s)) = (self.db.ab.damage_by, s) {
+            self.note_fact(FactKind::DealtDamage, s, Some(r));
+        }
+    }
+
+    /// Creature `c` was declared as an attacker or a blocker.
+    pub(crate) fn note_fought(&mut self, c: CardIdx) {
+        if self.db.ab.fought {
+            let r = self.obj_ref(c);
+            self.note_fact(FactKind::Fought, r, None);
+        }
+    }
+
+    /// "Whenever this deals damage to a player" (CR 120.3a; combat damage and
+    /// any other): one event per source and damaged player of one deal.
+    pub(crate) fn dealt_to_player(&mut self, s: ObjRef, p: PlayerId, n: i64) {
+        if self.db.ab.to_player {
+            self.event(Event { kind: EventKind::DealsDamageToPlayer, a: Subj::Obj(s), b: Subj::Player(p), amount: n as u64 });
+        }
+    }
+
+    // ---- combat ---------------------------------------------------------------
+
+    /// "Can't attack unless defending player controls a <permanent>" (CR
+    /// 508.1c): no such restriction keeps creature `c` from attacking.
+    pub(crate) fn attack_needs_met(&self, c: CardIdx) -> bool {
+        let needs = &self.abilities(c).ab.attack_needs;
+        needs.is_empty() || {
+            let dp = opp(self.objs[c.i()].controller);
+            needs.iter().all(|f| self.count_controlled(dp, f) > 0)
+        }
+    }
+
+    /// The attacking creatures `c` blocks (CR 509.1g), in the order declared.
+    pub fn blocked_by(&self, c: CardIdx) -> Vec<CardIdx> {
+        let Some(first) = self.objs[c.i()].blocking else { return Vec::new() };
+        let mut v = vec![first];
+        if !self.facts.is_empty() {
+            let r = self.obj_ref(c);
+            v.extend(self.facts.iter().filter(|x| x.kind == FactKind::AlsoBlocks && x.a == Some(r)).filter_map(|x| x.b).filter(|&b| self.live(b)).map(|b| b.idx));
+        }
+        v
+    }
+
+    // ---- graveyards -----------------------------------------------------------
+
+    /// The cards above card `r` in its graveyard that match `f` (CR 404.2: a
+    /// graveyard is a single pile, the latest card on top; tokens aren't
+    /// cards, 108.2); none if it isn't that object in a graveyard.
+    pub(crate) fn cards_above_in_graveyard(&self, r: ObjRef, f: &Filter) -> usize {
+        if !self.live(r) || self.objs[r.idx.i()].zone != Zone::Graveyard {
+            return 0;
+        }
+        let owner = self.objs[r.idx.i()].owner;
+        let ctx = crate::cast::Ctx { controller: owner, source: Some(r) };
+        let g = &self.players[owner as usize].graveyard;
+        let at = g.iter().position(|&c| c == r.idx).expect("a card in its graveyard");
+        g[at + 1..].iter().filter(|&&c| !self.is_token(c) && self.card_matches(f, c, &ctx)).count()
+    }
+
+    // ---- instructions ---------------------------------------------------------
+
+    pub(crate) fn exec_alpha_b(&mut self, f: &mut Frame, op: &AB) -> Flow {
+        match op {
+            AB::SacrificeElse { filter, to } => {
+                let p = f.controller;
+                match self.answer.take() {
+                    Some(Choice::Card(c)) => {
+                        self.note(|g| format!("P{p} sacrifices {}", g.name(c)));
+                        self.sacrifice(c);
+                        Flow::Jump(*to)
+                    }
+                    Some(other) => unreachable!("sacrifice answer {other:?}"),
+                    None => {
+                        let ctx = crate::cast::Ctx { controller: p, source: Some(f.source) };
+                        let opts: Vec<Opt> = self
+                            .permanents_of(p)
+                            .filter(|&c| self.card_matches(filter, c, &ctx))
+                            .map(|c| Opt { action: self.perm_action(p, c), choice: Choice::Card(c) })
+                            .collect();
+                        if opts.is_empty() {
+                            return Flow::Next;
+                        }
+                        self.ask(Task::Run(f.clone()), p, DecisionKind::Sacrifice, opts);
+                        Flow::Suspend
+                    }
+                }
+            }
+            AB::SacrificeOpponentsChoice { filter } => {
+                let p = f.controller;
+                let q = opp(p);
+                match self.answer.take() {
+                    Some(Choice::Card(c)) => {
+                        self.note(|g| format!("P{q} chooses {}; P{p} sacrifices it", g.name(c)));
+                        self.sacrifice(c);
+                        Flow::Next
+                    }
+                    Some(other) => unreachable!("sacrifice answer {other:?}"),
+                    None => {
+                        let ctx = crate::cast::Ctx { controller: p, source: Some(f.source) };
+                        let opts: Vec<Opt> = self
+                            .permanents_of(p)
+                            .filter(|&c| self.card_matches(filter, c, &ctx))
+                            .map(|c| Opt { action: self.perm_action(q, c), choice: Choice::Card(c) })
+                            .collect();
+                        if opts.is_empty() {
+                            return Flow::Next;
+                        }
+                        self.ask(Task::Run(f.clone()), q, DecisionKind::ChoosePermanent, opts);
+                        Flow::Suspend
+                    }
+                }
+            }
+            AB::CountersPerCreatureDied { counter } => {
+                let n = self.fact_count(FactKind::CreaturesDied, None, 0);
+                if let Some(&c) = self.objs_on(f, &crate::program::On::Source).first() {
+                    self.add_counters(c, *counter, n as crate::num::Count);
+                }
+                Flow::Next
+            }
+            AB::UpToXCounters { counter, cap } => {
+                let Some(&c) = self.objs_on(f, &crate::program::On::Source).first() else { return Flow::Next };
+                let room = (*cap as Wide - self.counters_on(c, *counter) as Wide).max(0);
+                let hi = room.min(f.spell_x as Wide) as u64;
+                match self.answer.take() {
+                    Some(Choice::Number(k)) => match f.step.answer_amount(0, hi, k) {
+                        crate::decision::NumberAnswer::Next(s) => {
+                            f.step = s;
+                            self.agenda.push(Task::Run(f.clone()));
+                            Flow::Suspend
+                        }
+                        crate::decision::NumberAnswer::Value(n) => {
+                            self.add_counters(c, *counter, n as crate::num::Count);
+                            Flow::Next
+                        }
+                    },
+                    Some(other) => unreachable!("counter amount answer {other:?}"),
+                    None => {
+                        if hi == 0 {
+                            return Flow::Next;
+                        }
+                        self.ask_amount(Task::Run(f.clone()), f.step, f.controller, DecisionKind::ChooseMode, 0, hi);
+                        Flow::Suspend
+                    }
+                }
+            }
+            AB::JumpUnlessActivated { n, to } => {
+                let crate::db::AbilitySlot::Activated(k) = f.ability.slot else { return Flow::Jump(*to) };
+                if self.fact_count(FactKind::Activated, Some(f.source), k) >= *n as u32 {
+                    Flow::Next
+                } else {
+                    Flow::Jump(*to)
+                }
+            }
+            AB::DelayOtherAtEndOfCombat { k } => {
+                let other = if f.ev.obj == Some(f.source) { f.ev.obj2 } else { f.ev.obj };
+                if let Some(o) = other {
+                    let ev = crate::triggers::EvCtx { obj: Some(o), ..Default::default() };
+                    self.add_delayed(f, *k, crate::db::DelayedWhen::EndOfCombat, ev);
+                }
+                Flow::Next
+            }
+        }
+    }
+}

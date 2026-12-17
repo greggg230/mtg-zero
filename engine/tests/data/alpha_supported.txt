@@ -2,6 +2,7 @@ Air Elemental
 Ancestral Recall
 Animate Dead
 Armageddon
+Bad Moon
 Badlands
 Balance
 Basalt Monolith
@@ -12,14 +13,22 @@ Black Lotus
 Blue Elemental Blast
 Bog Wraith
 Braingeyser
+Castle
 Celestial Prism
+Clockwork Beast
 Clone
+Cockatrice
 Counterspell
 Craw Wurm
+Crusade
 Dark Ritual
+Death Ward
+Demonic Hordes
 Demonic Tutor
 Disenchant
 Disrupting Scepter
+Dragon Whelp
+Drudge Skeletons
 Dwarven Demolition Team
 Dwarven Warriors
 Earth Elemental
@@ -27,6 +36,7 @@ Elvish Archers
 Fastbond
 Fire Elemental
 Fog
+Force of Nature
 Forest
 Frozen Shade
 Fungusaur
@@ -34,21 +44,29 @@ Giant Growth
 Giant Spider
 Glasses of Urza
 Goblin Balloon Brigade
+Goblin King
 Granite Gargoyle
 Gray Ogre
 Grizzly Bears
 Hill Giant
 Howl from Beyond
 Hurloon Minotaur
+Hypnotic Specter
 Ice Storm
 Icy Manipulator
+Ironclaw Orcs
 Ironroot Treefolk
 Island
 Jayemdae Tome
+Juggernaut
 Jump
+Keldon Warlord
 Ley Druid
 Lightning Bolt
+Living Wall
 Llanowar Elves
+Lord of Atlantis
+Lord of the Pit
 Mahamoti Djinn
 Mana Vault
 Merfolk of the Pearl Trident
@@ -60,35 +78,50 @@ Mox Jet
 Mox Pearl
 Mox Ruby
 Mox Sapphire
+Nightmare
 Northern Paladin
 Obsianus Golem
+Orcish Artillery
+Orcish Oriflamme
 Pearled Unicorn
+Phantasmal Forces
 Phantom Monster
+Pirate Ship
+Plague Rats
 Plains
 Plateau
 Prodigal Sorcerer
+Psionic Blast
 Raise Dead
 Red Elemental Blast
 Regrowth
 Resurrection
+Righteousness
 Roc of Kher Ridges
 Rod of Ruin
 Royal Assassin
 Savannah
 Savannah Lions
 Scathe Zombies
+Scavenging Ghoul
 Scrubland
 Scryb Sprites
+Sea Serpent
+Sedge Troll
+Sengir Vampire
 Serra Angel
 Shanodin Dryads
 Shatter
 Shivan Dragon
 Sinkhole
 Sol Ring
+Stone Giant
 Stone Rain
 Swamp
 Swords to Plowshares
 Taiga
+The Hive
+Thicket Basilisk
 Time Vault
 Time Walk
 Timetwister
@@ -97,8 +130,11 @@ Tropical Island
 Tundra
 Underground Sea
 Unsummon
+Uthden Troll
 Verduran Enchantress
 Wall of Air
+Wall of Bone
+Wall of Brambles
 Wall of Fire
 Wall of Ice
 Wall of Stone
@@ -109,4 +145,6 @@ War Mammoth
 Water Elemental
 Wheel of Fortune
 White Knight
+Will-o'-the-Wisp
 Wrath of God
+Zombie Master

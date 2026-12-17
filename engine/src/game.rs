@@ -1049,6 +1049,8 @@ pub struct Game {
     /// in the common case): exhaust abilities activated, colours chosen
     /// as a permanent entered, ...
     pub(crate) marks: Vec<(ObjRef, Mark)>,
+    /// Public facts that last for this turn or this combat (ENGINE.md 290.2).
+    pub(crate) facts: Vec<crate::alpha_b::Fact>,
     /// EoE workstream W3's state (ENGINE.md 99.13): phasing, granted
     /// triggered abilities, regeneration.
     pub(crate) w3: crate::eoe_w3::W3State,
@@ -1483,6 +1485,7 @@ impl Game {
             rules_srcs: Vec::new(),
             choosing_for: 0,
             marks: Vec::new(),
+            facts: Vec::new(),
             w3: Default::default(),
             w6: Default::default(),
             known_pools: [None, None],
@@ -2633,6 +2636,9 @@ impl Game {
             if to == Zone::Graveyard {
                 self.event(Event::obj(EventKind::Dies, old));
             }
+            if to == Zone::Graveyard && self.db.ab.died && self.is_creature(idx) {
+                self.count_fact(crate::alpha_b::FactKind::CreaturesDied, None, 0);
+            }
             // (Where it goes, for "dies or is put into exile": read as the
             // event's triggers are matched, ENGINE.md 99.11; each place a
             // pending replacement choice may still send it, ENGINE.md
@@ -3012,6 +3018,10 @@ impl Game {
         // daybound and nightbound apply at once (CR 702.145c-g).
         if loss_ended {
             self.day_night_any_time();
+        }
+        // (In a simultaneous move, once it is over: `end_batch`.)
+        if from == Zone::Battlefield && !self.batching {
+            self.drop_dead_facts();
         }
         new
     }
@@ -3775,6 +3785,7 @@ impl Game {
                 if self.db.watch_damage {
                     self.note_dealt_damage(r);
                 }
+                self.note_damage_by(src.obj, r);
                 // "Whenever this is dealt damage": combat damage from several
                 // sources at once is one event with the total (Screaming
                 // Nemesis's ruling 66fc62ef, CR 510.2; `combat.rs` emits it).
@@ -3819,6 +3830,9 @@ impl Game {
                 b: crate::triggers::Subj::None,
                 amount: amount as u64,
             });
+            if let Target::Player(p) = t {
+                self.dealt_to_player(o, p, amount);
+            }
         }
         amount
     }

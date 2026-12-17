@@ -79,6 +79,9 @@ pub(crate) fn lower_trigger(l: &mut Lowerer, t: &cats::TriggeredAbility, card_ty
         Some(E::BeginningOfPrecombatMain) => Some(EventKind::BeginningOfPrecombatMain),
         Some(E::BeginningOfCombat) => Some(EventKind::BeginningOfCombat),
         Some(E::BeginningOfEndStep) => Some(EventKind::BeginningOfEndStep),
+        // (ENGINE.md 290.2.)
+        Some(E::EndOfCombat) => Some(EventKind::EndOfCombat),
+        Some(E::DealsDamageToPlayer) => Some(EventKind::DealsDamageToPlayer),
         Some(E::DealtDamage) => Some(EventKind::DealtDamage),
         Some(E::CardDiscarded) => Some(EventKind::CardDiscarded),
         // "Whenever you discard ..." (Inti): the same event, by the
@@ -195,6 +198,12 @@ pub(crate) fn lower_trigger(l: &mut Lowerer, t: &cats::TriggeredAbility, card_ty
     if enters && event != EventKind::Enters || cast && event != EventKind::IsCast {
         l.unsupported(format!("TriggerPredicate(how it was cast, on {event:?})"));
     }
+    // (What each reads: a `Blocks` event's creatures, an object's event.)
+    if needs(&pred, &|p| matches!(p, TrigPred::InCombatWith(_))) && event != EventKind::Blocks
+        || needs(&pred, &|p| matches!(p, TrigPred::DealtDamageBySource)) && event != EventKind::Dies
+    {
+        l.unsupported(format!("TriggerPredicate(combat or damage history, on {event:?})"));
+    }
     // Who put counters: a `CountersAdded` event's only (EoE W6).
     if needs(&pred, &|p| matches!(p, TrigPred::CountersPutBy(_))) && event != EventKind::CountersAdded {
         l.unsupported(format!("TriggerPredicate.CountersPutBy(on {event:?})"));
@@ -213,6 +222,7 @@ pub(crate) fn lower_trigger(l: &mut Lowerer, t: &cats::TriggeredAbility, card_ty
             | EventKind::BeginningOfPrecombatMain
             | EventKind::BeginningOfCombat
             | EventKind::BeginningOfEndStep
+            | EventKind::EndOfCombat
     );
     if step {
         // (Not "once harnessed": that says whether the ability exists, and
@@ -320,6 +330,8 @@ fn slots_used(p: &TrigPred) -> Vec<Slot> {
         | TrigPred::SpellMvParity
         | TrigPred::AttacksMonarch
         | TrigPred::LeftTo(_)
+        | TrigPred::DealtDamageBySource
+        | TrigPred::InCombatWith(_)
         | TrigPred::CountersPutBy(_) => Vec::new(),
     }
 }
@@ -471,6 +483,19 @@ fn lower_trig_pred(l: &mut Lowerer, p: &cats::TriggerPredicate) -> Option<TrigPr
         }
         // "Whenever you put one or more +1/+1 counters on ..." (CR 122.6;
         // EoE W6): who put them.
+        // Limited Edition Alpha, lane B (ENGINE.md 290.2).
+        P::DealtDamageBySourceThisTurn(nodes::DealtDamageBySourceThisTurn {}) => Some(TrigPred::DealtDamageBySource),
+        P::SourceInCombatWith(nodes::SourceInCombatWith { other_filter }) => Some(TrigPred::InCombatWith(lower_pred(l, other_filter)?)),
+        P::SourceFoughtThisCombat(nodes::SourceFoughtThisCombat {}) => Some(TrigPred::If(Cond::SourceFoughtThisCombat)),
+        P::SourceHasCardsAboveInGraveyard(nodes::SourceHasCardsAboveInGraveyard { count, card_type }) => {
+            let Some(bits) = types::from_name(card_type) else {
+                l.unsupported(format!("SourceHasCardsAboveInGraveyard.card_type({card_type})"));
+                return None;
+            };
+            let n = l.int("SourceHasCardsAboveInGraveyard.count", *count, 1, 99) as u8;
+            l.unsupported("SourceHasCardsAboveInGraveyard(the owner's order of simultaneous cards, CR 404.3)");
+            Some(TrigPred::If(Cond::CardsAboveSourceInGraveyard { n, filter: Filter::Type(bits) }))
+        }
         P::CountersPutBy(nodes::CountersPutBy { by }) => Some(TrigPred::CountersPutBy(*by == enums::Controller::You)),
         other => {
             l.unsupported(format!("TriggerPredicate:{}", other.tag()));

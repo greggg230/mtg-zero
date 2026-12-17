@@ -682,6 +682,19 @@ impl Game {
                 }
                 _ => false,
             },
+            TrigPred::DealtDamageBySource => match ev.a {
+                Subj::Obj(r) => self.fact_holds(crate::alpha_b::FactKind::DealtDamage, src.r, Some(r)),
+                _ => false,
+            },
+            TrigPred::InCombatWith(f) => {
+                let other = match (ev.kind, ev.a, ev.b) {
+                    (EventKind::Blocks, Subj::Obj(x), Subj::Obj(y)) if x == src.r => y,
+                    (EventKind::Blocks, Subj::Obj(x), Subj::Obj(y)) if y == src.r => x,
+                    _ => return false,
+                };
+                let ctx = crate::cast::Ctx { controller: src.controller, source: Some(src.r) };
+                self.live(other) && self.subject_matches(f, other.idx, &ctx)
+            }
             TrigPred::FormerHost(s) => match ev.subject(*s) {
                 // Evaluated as the host leaves (look back): the Equipment
                 // is still attached to it.
@@ -927,6 +940,7 @@ impl Game {
                 self.event(ev);
             }
         }
+        self.drop_dead_facts();
         self.new_event();
         // The cards exiled until one of them left return now, after the
         // event (CR 610.3), together: those returning to the battlefield

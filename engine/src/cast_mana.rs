@@ -1009,7 +1009,7 @@ impl Game {
         match pr {
             TrigPred::And(a, b) | TrigPred::Or(a, b) => self.pred_reads_tapped(a) || self.pred_reads_tapped(b),
             TrigPred::Not(a) => self.pred_reads_tapped(a),
-            TrigPred::Subject(_, f) | TrigPred::Source(f) => crate::cost_order::filter_reads_tapped(f),
+            TrigPred::Subject(_, f) | TrigPred::Source(f) | TrigPred::InCombatWith(f) => crate::cost_order::filter_reads_tapped(f),
             TrigPred::If(k) | TrigPred::State(k) => self.cond_reads_tapped(k),
             TrigPred::Always
             | TrigPred::IsSelf(_)
@@ -1034,6 +1034,7 @@ impl Game {
             | TrigPred::SpellMvParity
             | TrigPred::AttacksMonarch
             | TrigPred::LeftTo(_)
+            | TrigPred::DealtDamageBySource
             | TrigPred::CountersPutBy(_) => false,
         }
     }

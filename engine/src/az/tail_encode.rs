@@ -138,7 +138,8 @@ const _: () = assert!(ev::W == 167);
 /// which struct, when (`DelayedWhen`, one-hot), until the end of this turn (a temporary one),
 /// its controller, its trigger slot (k + 1) / 8, created this turn and the turns since (squashed /
 /// 4: "your next turn" reads the turn it was made in), its source object and its event (a
-/// temporary trigger's object in the event's `OBJ`).
+/// temporary trigger's object in the event's `OBJ`). Then `Game::facts` (ENGINE.md 290.2): tokens
+/// with both `KIND_DELAYED` and `KIND_TEMP` (`write_tail_segments`).
 pub mod dl {
     use super::{ev, rf};
     pub const PRESENT: usize = 0;
@@ -1203,6 +1204,27 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
         if let Some(r) = t.obj {
             cx.write_ref(&mut s[dl::EV + ev::OBJ..dl::EV + ev::OBJ + rf::W], r);
         }
+    }
+    // Facts of this turn or this combat (`Game::facts`, ENGINE.md 290.2): both kind floats set,
+    // which neither struct above ever has. The kind (k + 1) / 8 as the slot; its objects as the
+    // source and the event's; its count, and an ability's place, as the event's amount.
+    for f in &g.facts {
+        let x = tail.token(seg::DELAYED, k);
+        k += 1;
+        if let Some(d) = f.a.and_then(|r| cx.ref_def(r)) {
+            code(&mut x[..CODE], g.db, ids, d);
+        }
+        let s = &mut x[CODE..];
+        s[dl::PRESENT] = 1.0;
+        s[dl::KIND_DELAYED] = 1.0;
+        s[dl::KIND_TEMP] = 1.0;
+        s[dl::THIS_TURN] = !f.kind.this_combat() as u8 as f32;
+        s[dl::SLOT] = (f.kind as u8 as f32 + 1.0) / 8.0;
+        if let Some(r) = f.a {
+            cx.write_ref(&mut s[dl::SOURCE..dl::SOURCE + rf::W], r);
+        }
+        let e = crate::triggers::EvCtx { obj: f.b, amount: f.n as u64 | (f.slot as u64) << 32, ..Default::default() };
+        cx.write_ev(&mut s[dl::EV..dl::EV + ev::W], &e);
     }
     write_links(cx, list, tail);
     write_exile_offered(cx, tail);

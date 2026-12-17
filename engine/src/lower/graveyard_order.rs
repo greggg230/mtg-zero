@@ -38,7 +38,7 @@ pub struct Reader {
 
 /// Every program of a definition (its spell, triggered abilities, activated abilities that use
 /// the stack wherever they work from), with each mode's.
-fn programs(d: &CardDef) -> Vec<&crate::db::AbilityDef> {
+pub(crate) fn programs(d: &CardDef) -> Vec<&crate::db::AbilityDef> {
     let mut v: Vec<&crate::db::AbilityDef> = Vec::new();
     let acts = d.activated.iter().chain(&d.hand_abilities).chain(&d.gy_abilities).filter_map(|a| match &a.effect {
         ActEffect::Stack(ab) => Some(ab),
@@ -68,13 +68,17 @@ fn graveyard_static(f: &Filter) -> bool {
 /// Does definition `d` (a card in a graveyard) match reader filter `f` (`graveyard_static`)?
 pub fn matches(db: &CardDb, f: &Filter, d: &CardDef) -> bool {
     let _ = db;
+    matches_def(f, d)
+}
+
+fn matches_def(f: &Filter, d: &CardDef) -> bool {
     match f {
         Filter::Type(bits) => d.types & bits != 0,
         Filter::Named(n) => d.name == *n,
         Filter::Any => true,
-        Filter::And(a, b) => matches(db, a, d) && matches(db, b, d),
-        Filter::Or(v) => v.iter().any(|x| matches(db, x, d)),
-        Filter::Not(a) => !matches(db, a, d),
+        Filter::And(a, b) => matches_def(a, d) && matches_def(b, d),
+        Filter::Or(v) => v.iter().any(|x| matches_def(x, d)),
+        Filter::Not(a) => !matches_def(a, d),
         other => panic!("graveyard reader filter {other:?}: not a printed characteristic (R17)"),
     }
 }
@@ -85,6 +89,14 @@ pub fn check_defs<'a>(defs: impl Iterator<Item = (DefId, &'a CardDef)>) -> Resul
     let mut readers: Vec<Reader> = Vec::new();
     let mut bad: Vec<String> = Vec::new();
     for (id, d) in defs {
+        // A trigger's condition on the cards above its source (Alpha, ENGINE.md 290.2).
+        for f in d.triggers.iter().flat_map(|t| t.pred.intervening()).filter_map(cond_reader) {
+            if !graveyard_static(f) || !matches_def(f, d) {
+                bad.push(format!("{} (cards above it in a graveyard matching {f:?}, a set the order of which the layout doesn't hold with the card itself)", d.name));
+            } else if !readers.iter().any(|r| r.filter == *f) {
+                readers.push(Reader { filter: f.clone(), def: id });
+            }
+        }
         for ab in programs(d) {
             for o in &ab.program {
                 let Some(f) = op(o) else { continue };
@@ -372,6 +384,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::SnS(e) => sns(e),
         E::DelverSb(e) => delver_sb(e),
         E::LandsC(e) => lands_c(e),
+        E::AlphaB(e) => alpha_b(e),
     }
 }
 
@@ -545,6 +558,31 @@ fn lands_c(x: &crate::lands_c::LC) -> Option<&Filter> {
     use crate::lands_c::LC as E;
     match x {
         E::DestroySource => None,
+    }
+}
+
+/// Alpha, lane B (ENGINE.md 290.2): sacrifices, counters and delayed triggers read no graveyard
+/// (its positional graveyard condition is `Cond::CardsAboveSourceInGraveyard`, `cond` below).
+fn alpha_b(x: &crate::alpha_b::AB) -> Option<&Filter> {
+    use crate::alpha_b::AB as E;
+    match x {
+        E::SacrificeElse { .. } => None,
+        E::SacrificeOpponentsChoice { .. } => None,
+        E::CountersPerCreatureDied { .. } => None,
+        E::UpToXCounters { .. } => None,
+        E::JumpUnlessActivated { .. } => None,
+        E::DelayOtherAtEndOfCombat { .. } => None,
+    }
+}
+
+/// The filter of a condition that reads a graveyard's order ("with three or more creature cards
+/// above it", CR 404.2): the order it can read is of those cards and the cards that have the
+/// ability, which must match the filter too (the table's check).
+fn cond_reader(c: &crate::db::Cond) -> Option<&Filter> {
+    match c {
+        crate::db::Cond::CardsAboveSourceInGraveyard { filter, .. } => Some(filter),
+        crate::db::Cond::All(v) => v.iter().find_map(cond_reader),
+        _ => None,
     }
 }
 
