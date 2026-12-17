@@ -51959,7 +51959,17 @@ The rest is there: face-down permanents and looking at them (section 31), and on
 
 #### 290.6.8 Results
 
-(pending)
+* **Tests**: `cards_alpha_f` 71, `test_alpha_f.py` 27 (`tests/ir` 2,911), the full engine and card_ir suites green (`cards_suite`
+  1,971, debug too; `rules_suite` 511; `rulings_suite` 397; `az` 63). Every ruling of the 12 cards is tagged on a test or
+  classed in `triage.tsv` (eight need cards or zones this table doesn't have); `tools/rulings_doc.py`: none untested.
+* **Digests**, all equal: cube b6021c57c36dc795, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
+  b7669c0704ab168b, driver 836b241287e47c5b, the pairs bc9f2c62f6ee4376, 05c705f22222ebc8, 8c07a986e9a0298e.
+* **Fuzz** (`--pool alpha`, focus the 12 cards): 1,500 games clean, 258 of the 259 supported cards used in every shard (never
+  Righteousness), all 12 among them; 150 games each with `--belief 2` (4,790 belief worlds), `--chance 10` and `--hidden`,
+  all clean. Not run with `--history`.
+* **The gates' positions**: 2 to 6 of every kind of decision of a commanded play. One combination is left out of the
+  hidden-information test: a player given protection from everything by hand while the Word of Command that must target them
+  is being cast.
 
 ### 290.7 The lanes together (wave 1: 290.1, 290.2, 290.3; branch `feat/alpha-cards`)
 
