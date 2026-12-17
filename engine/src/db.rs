@@ -1571,6 +1571,11 @@ pub struct EntersAsCopy {
     /// "You may have this land enter tapped as a copy of ...": copying, it
     /// enters tapped (Echoing Deeps; ENGINE.md 99.12).
     pub tapped: bool,
+    /// "Except it doesn't copy that creature's color" (CR 707.9c).
+    pub keep_color: bool,
+    /// "Except ... it has "<triggered ability>"" (CR 707.9a): its delayed
+    /// ability k (`delayed_base + k`), counted by `Except::trigs`.
+    pub gain_k: Option<u8>,
 }
 
 /// What an activated ability does.
@@ -2425,6 +2430,10 @@ pub struct CardDb {
     pub(crate) ac: crate::alpha_c::AcDb,
     /// What of Alpha's lane B the table reads (ENGINE.md 290.2).
     pub(crate) ab: crate::alpha_b::AbDb,
+    /// The triggered ability the table's copy exceptions give (CR 707.9a:
+    /// its definition, its trigger slot; `alpha_f::exc_trigger`, ENGINE.md
+    /// 290.6).
+    pub(crate) exc_trigger: Option<(DefId, u8)>,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2706,6 +2715,7 @@ impl CardDb {
         db.aa = crate::alpha_a::AaDb::of(&db.defs);
         db.ac = crate::alpha_c::AcDb::of(&db.defs);
         db.ab = crate::alpha_b::AbDb::of(&db.defs);
+        db.exc_trigger = crate::alpha_f::exc_trigger(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

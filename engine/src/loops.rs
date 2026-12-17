@@ -567,8 +567,8 @@ impl Game {
         v.push(u64::MAX - 22);
         // Copy effects (CR 707, 613.2): in their timestamp order.
         for x in &self.copies {
-            let crate::copies::CopyFx { obj, ts, until, vals, own } = x;
-            v.extend([self.view_live_place(k.viewer, *obj), k.rank(*ts), self.until_canon(k.viewer, until), h64(vals), *own as u64]);
+            let crate::copies::CopyFx { obj, ts, until, vals, own, keeps_color } = x;
+            v.extend([self.view_live_place(k.viewer, *obj), k.rank(*ts), self.until_canon(k.viewer, until), h64(vals), *own as u64, *keeps_color as u64]);
         }
         v.push(u64::MAX - 23);
         let mut ctl = self.w6.control.clone();

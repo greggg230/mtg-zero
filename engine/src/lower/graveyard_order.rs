@@ -387,6 +387,7 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::AlphaA(e) => alpha_a(e),
         E::AlphaC(e) => alpha_c(e),
         E::AlphaB(e) => alpha_b(e),
+        E::AlphaF(e) => alpha_f(e),
     }
 }
 
@@ -619,6 +620,15 @@ fn alpha_b(x: &crate::alpha_b::AB) -> Option<&Filter> {
         E::UpToXCounters { .. } => None,
         E::JumpUnlessActivated { .. } => None,
         E::DelayOtherAtEndOfCombat { .. } => None,
+    }
+}
+
+/// Limited Edition Alpha, lane F (ENGINE.md 290.6): no op reads a graveyard.
+fn alpha_f(x: &crate::alpha_f::AF) -> Option<&Filter> {
+    use crate::alpha_f::AF as E;
+    match x {
+        E::BecomesColor { .. } => None,
+        E::BecomeCopyKeepingColor { .. } => None,
     }
 }
 

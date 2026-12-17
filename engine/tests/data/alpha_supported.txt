@@ -26,6 +26,7 @@ Burrowing
 Castle
 Celestial Prism
 Channel
+Chaoslace
 Clockwork Beast
 Clone
 Cockatrice
@@ -33,6 +34,7 @@ Consecrate Land
 Control Magic
 Conversion
 Copper Tablet
+Copy Artifact
 Counterspell
 Craw Wurm
 Creature Bond
@@ -42,6 +44,7 @@ Cursed Land
 Dark Ritual
 Death Ward
 Deathgrip
+Deathlace
 Demonic Hordes
 Demonic Tutor
 Dingus Egg
@@ -71,6 +74,7 @@ Flight
 Fog
 Force of Nature
 Forest
+Fork
 Frozen Shade
 Fungusaur
 Gaea's Liege
@@ -114,6 +118,7 @@ Lance
 Ley Druid
 Library of Leng
 Lifeforce
+Lifelace
 Lifetap
 Lightning Bolt
 Living Artifact
@@ -162,6 +167,7 @@ Power Surge
 Prodigal Sorcerer
 Psionic Blast
 Psychic Venom
+Purelace
 Raise Dead
 Red Elemental Blast
 Red Ward
@@ -204,6 +210,7 @@ Taiga
 Terror
 The Hive
 Thicket Basilisk
+Thoughtlace
 Throne of Bone
 Time Vault
 Time Walk
@@ -220,6 +227,7 @@ Unholy Strength
 Unsummon
 Uthden Troll
 Verduran Enchantress
+Vesuvan Doppelganger
 Volcanic Eruption
 Wall of Air
 Wall of Bone

@@ -710,13 +710,23 @@ impl Game {
         }
         // A spell, or a source that wasn't on the battlefield this turn: printed.
         let d = self.db.def(f.source_def);
+        // (A spell's colours as they are - an effect's, a copy's "except the
+        // copy is red", ENGINE.md 290.6 -, or as it last existed.)
+        let spell = f.ability.slot == crate::db::AbilitySlot::Spell;
+        let colors = if spell && self.live(f.source) && self.objs[f.source.idx.i()].zone == Zone::Stack {
+            self.colors_of(f.source.idx)
+        } else if let Some(&(_, q)) = self.lki_qualities.iter().rev().find(|x| spell && x.0 == f.source) {
+            q.colors
+        } else {
+            d.colors | if self.marks.is_empty() { 0 } else { self.painted() }
+        };
         DamageSource {
             controller: f.controller,
             deathtouch: d.keywords.has(Kw::Deathtouch),
             lifelink: d.keywords.has(Kw::Lifelink),
             infect: d.keywords.has(Kw::Infect),
-            spell: f.ability.slot == crate::db::AbilitySlot::Spell,
-            colors: d.colors | if self.marks.is_empty() { 0 } else { self.painted() },
+            spell,
+            colors,
             types: d.types,
             obj: Some(f.source),
         }

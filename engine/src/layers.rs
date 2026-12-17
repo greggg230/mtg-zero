@@ -445,7 +445,9 @@ impl Game {
         // Painter's Servant (layer 5): every card, spell and permanent (not
         // an emblem) is the chosen colour too.
         let painted = if !self.marks.is_empty() && self.objs[c.i()].zone != Zone::Command { self.painted() } else { 0 };
-        if self.effects.is_empty() || self.objs[c.i()].zone != Zone::Battlefield {
+        // (A spell's colours change too: "target spell or permanent becomes
+        // red", CR 105.3, ENGINE.md 290.6.)
+        if self.effects.is_empty() || !matches!(self.objs[c.i()].zone, Zone::Battlefield | Zone::Stack) {
             return base | painted;
         }
         let r = self.obj_ref(c);
@@ -1003,6 +1005,14 @@ impl Game {
             // (Effects "for as long as" it remains on the battlefield end
             // as it leaves, CR 611.2b.)
             let left = from == Zone::Battlefield;
+            // (What changed a permanent spell's characteristics goes on
+            // applying to the permanent it becomes: CR 400.7a.)
+            if from == Zone::Stack && to == Zone::Battlefield {
+                let new = self.obj_ref(c);
+                for e in self.effects.iter_mut().filter(|e| e.on == Affected::Obj(old)) {
+                    e.on = Affected::Obj(new);
+                }
+            }
             self.effects.retain(|e| e.on != Affected::Obj(old) && !(left && e.until == Until::WhileOnBattlefield(old)));
             self.effects_changed();
         }

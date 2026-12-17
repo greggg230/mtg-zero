@@ -122,6 +122,11 @@
   ]
  },
  {
+  "name": "Chaoslace",
+  "oracle_id": "08842aa3-f923-46e9-a106-f542331e9cc1",
+  "rulings": []
+ },
+ {
   "name": "Clockwork Beast",
   "oracle_id": "eb97c8db-ac6c-476c-b14d-87785e9c82f0",
   "rulings": [
@@ -217,6 +222,27 @@
   "rulings": []
  },
  {
+  "name": "Copy Artifact",
+  "oracle_id": "80bc56a9-40e0-48da-ae86-190e39c8a4a3",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The artifact to copy is chosen at the time this card enters. If there is no valid artifact to choose, then this card enters as an enchantment that has no effect."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The copy is both an artifact and an enchantment, so it is an artifact-enchantment (perhaps even an artifact-creature-enchantment). It can be affected by anything which affects either type of permanent."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The copy of the artifact is not still blue. It copies the color of the thing it is copying."
+   }
+  ]
+ },
+ {
   "name": "Creature Bond",
   "oracle_id": "70492e32-ba4d-4314-b016-892fb15f7a23",
   "rulings": []
@@ -237,6 +263,27 @@
   "rulings": []
  },
  {
+  "name": "Cyclopean Tomb",
+  "oracle_id": "1edee40f-d153-4d67-aee7-ef08e11e4a79",
+  "rulings": [
+   {
+    "date": "2006-10-15",
+    "source": "wotc",
+    "text": "Will not add or remove the supertype snow to or from a land."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "The delayed triggered ability created when Cyclopean Tomb is put into a graveyard from the battlefield triggers during each of your upkeeps for the rest of the game. As it resolves, you must remove a mire counter from a land that had a mire counter put on it by that instance of Cyclopean Tomb, but it doesn't matter where the mire counter you remove came from. For instance, you could remove mire counters that were put on the land by Gilder Bairn."
+   },
+   {
+    "date": "2008-08-01",
+    "source": "wotc",
+    "text": "The land remains a Swamp as long as it has a mire counter on it. This effect is not tied to the Tomb remaining on the battlefield."
+   }
+  ]
+ },
+ {
   "name": "Death Ward",
   "oracle_id": "0544b707-ec67-43e3-a25d-fd7005ab673d",
   "rulings": []
@@ -244,6 +291,11 @@
  {
   "name": "Deathgrip",
   "oracle_id": "20ae75a7-14ca-4366-af0a-3f3f02159f3f",
+  "rulings": []
+ },
+ {
+  "name": "Deathlace",
+  "oracle_id": "fb80aaba-352a-4b58-8db2-1e02d542819c",
   "rulings": []
  },
  {
@@ -451,6 +503,87 @@
   "rulings": []
  },
  {
+  "name": "Fork",
+  "oracle_id": "50c53ae0-51ba-4046-ac74-87c65e688032",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "For spells that can have a variable number of targets, the controller of the copy must use the same number of targets the original spell did."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Fork does not let you make non-targeting choices about the spell."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Fork will not copy changes made by modifying effects to the spell prior to the use of Fork, such as text-changing effects."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Forking a spell with an X in the cost requires you to use the same X value."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If mana or other costs need to be spent at resolution of the spell, the player of Fork would still be responsible for paying that cost."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If the spell being copied targets a spell on the stack, it is possible to target Fork itself since Fork is still on the stack when you pick the target(s) for the copy. Note that the copy's target will be illegal when it resolves."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you copy a spell for which Buyback has been paid, you get nothing back since the copied spell does not have a card to give you."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It does copy the mana symbols in the mana cost for the card it is copying, but it uses its own color definition and not the one from those mana symbols. This is so it maintains its color just like the text says."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The Fork card goes to the graveyard when it resolves and leaves the copy on the stack. There is no card representing the copy on the stack."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The copy that is placed on the stack is not considered to have been \"cast\"."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "When a spell with additional costs is copied, you don't have to pay those costs again."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You need not (and may not) pay any additional mana or other costs (like sacrifices) to use the spell which is Forked. You get control over a complete copy but can change nothing except the targets."
+   },
+   {
+    "date": "2004-12-01",
+    "source": "wotc",
+    "text": "If you Fork a Spliced spell, the spliced text is added during the announcement of the original spell, and therefore is fully copied by Fork."
+   },
+   {
+    "date": "2009-05-01",
+    "source": "wotc",
+    "text": "The copy will have the same mana cost as the original spell, but will be red rather than whatever color that mana cost would have made it."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "If the targeted spell was kicked, then the copy will be kicked as well. If the targeted spell was not kicked, then the copy will not be kicked."
+   }
+  ]
+ },
+ {
   "name": "Gaea's Liege",
   "oracle_id": "8d134a60-e1e5-4163-8bdc-36af91567185",
   "rulings": [
@@ -579,6 +712,72 @@
     "date": "2008-08-01",
     "source": "wotc",
     "text": "The ability triggers even if the Specter’s damage is being redirected to an opponent. It does not trigger if damage that would have been dealt to the opponent is redirected to a nonopponent player or a creature, or if the damage is prevented."
+   }
+  ]
+ },
+ {
+  "name": "Illusionary Mask",
+  "oracle_id": "05ac866d-0405-4d25-986a-c10fcfc097e6",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Only the controller of the face down creature can look at it."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The creature enters face down, so none of its \"enters\" abilities will trigger or have any effect. Also none of its \"As this enters\" abilities apply."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "The creature's \"enters\" abilities (and any other abilities relating to the creature entering) do not trigger when it turns face up."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "Both the amount and types of mana you spend on {X} are taken into account while you're choosing a creature card from your hand. For example, if you spent {U}{U} on {X}, you can choose a creature card with mana cost {U}{U}, {1}{U}, {2}, or {W/U}{W/U}, among other possibilities, but not one that costs {2}{U} or one that costs {G}."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "If you use the ability to cast a creature card face down, you must keep track of the amount and types of mana you spent on {X}. If that creature spell is moved from the stack to anywhere other than the battlefield, the resulting creature leaves the battlefield, or the game ends, the face-down card is revealed. If its mana cost couldn't be paid by some amount of, or all of, the mana you spent on {X}, all applicable penalties for casting a card illegally are assessed."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "Illusionary Mask's ability will continue to apply to creatures cast face down with it, even if Illusionary Mask has left the battlefield."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "The effect that turns it face-up is a replacement effect. It doesn't use the stack and can't be responded to."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "While the creature card is face down, it's a 2/2 creature with no name, mana cost, color, creature type, abilities, or expansion symbol. Since it has no mana cost, its mana value is 0."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "You actually cast the card face-down, much as when playing a spell with Morph. It can be responded to and countered."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "You can turn a face-down permanent face up if it would have morph while face up. This applies to creatures you cast face down as a result of Illusionary Mask's effect. The rest of Illusionary Mask's effect applies to it as well."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "You may look at a face-down spell or permanent you control at any time."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "You may not turn a face-down spell face up. You may not turn a face-down permanent face up unless it would have morph while face up or an effect specifically allows you to turn it face up. Illusionary Mask's ability has you turn a face-down creature face up if it would assign damage, deal damage, be dealt damage, or become tapped, but not for any other reason. For example, if you use Illusionary Mask's ability to cast a black creature face down, you can't turn it face up just because it's being targeted by Terror."
    }
   ]
  },
@@ -791,6 +990,11 @@
   "rulings": []
  },
  {
+  "name": "Lifelace",
+  "oracle_id": "eec1de80-4b3d-481d-a235-c299e0381830",
+  "rulings": []
+ },
+ {
   "name": "Lifetap",
   "oracle_id": "52ac09af-2aa7-4d80-be26-3e6a6efd5c23",
   "rulings": [
@@ -877,6 +1081,57 @@
     "date": "2017-11-17",
     "source": "wotc",
     "text": "Lure doesn’t give any creatures the ability to block the target creature. It just forces those creatures that are already able to block the creature to do so."
+   }
+  ]
+ },
+ {
+  "name": "Magical Hack",
+  "oracle_id": "cba229fa-9035-405b-b091-3798898a37ee",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Alters all occurrences of the chosen word in the text box and the type line of the given card."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can target a card with no appropriate words on it, or even one with no words at all."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Changing the text of a spell will not allow you to change the targets of the spell because the targets were chosen when the spell was cast. The text change will (probably) cause it to be countered since the targets will be illegal."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you change the text of a spell which is to become a permanent, the permanent will retain the text change until the effect wears off."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It can be used to change a land’s type from one basic land type to another. For example, Forest can be changed to Island so it produces blue mana. It doesn’t change the name of any permanent."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It can’t change a word to the same word. It must be a different word."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It only changes what is printed on the card (or set on a token when it was created or set by a copy effect). It will not change any effects that are on the permanent."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can’t change proper nouns (i.e. card names) such as “Island Fish Jasconius”."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You choose the words to change on resolution."
    }
   ]
  },
@@ -1195,6 +1450,11 @@
   ]
  },
  {
+  "name": "Purelace",
+  "oracle_id": "3773001a-8868-49ec-a406-298cf72359c2",
+  "rulings": []
+ },
+ {
   "name": "Red Ward",
   "oracle_id": "73f84440-425f-4cf5-b01a-3ae89f1f6e37",
   "rulings": []
@@ -1296,6 +1556,62 @@
     "date": "2008-08-01",
     "source": "wotc",
     "text": "Simulacrum is the source of the damage. If an effect needs to know a characteristic of the damage's source, it will see the damage coming from Simulacrum."
+   }
+  ]
+ },
+ {
+  "name": "Sleight of Mind",
+  "oracle_id": "99dba614-40d3-41c1-a3b2-edc8777b010f",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Alters all occurrences of the chosen word in the text box and the type line of the given card."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can target a card with no appropriate words on it, or even one with no words at all."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can target a card with no color words on it."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can’t change a color word to the same color word. It must be a different word."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Changing the text of a spell will not allow you to change the targets of the spell because the targets were chosen when the spell was cast. The text change will (probably) cause it to be countered since the targets will be illegal."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "If you change the text of a spell which is to become a permanent, the permanent will retain the text change until the effect wears off."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It can’t change a word to the same word. It must be a different word."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "It only changes what is printed on the card (or set on a token when it was created or set by a copy effect). It will not change any effects that are on the permanent."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You can’t Sleight proper nouns (i.e. card names). This means that you can’t affect a “Black Vise”."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "You choose the words to change on resolution."
    }
   ]
  },
@@ -1427,6 +1743,11 @@
   ]
  },
  {
+  "name": "Thoughtlace",
+  "oracle_id": "6452b6a6-6235-46a3-a712-a26592450438",
+  "rulings": []
+ },
+ {
   "name": "Throne of Bone",
   "oracle_id": "f73c7edf-ed2c-41e8-ac83-c83ddd543f14",
   "rulings": []
@@ -1471,6 +1792,72 @@
   "name": "Uthden Troll",
   "oracle_id": "d6329dcc-b450-482a-8ee3-45449f7a4b3d",
   "rulings": []
+ },
+ {
+  "name": "Vesuvan Doppelganger",
+  "oracle_id": "aeaccab9-3e2c-4a40-a483-52c4972b2014",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Can switch to the same creature it is currently a copy of."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "Damage is not removed when it changes forms."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "When changing forms, any text changes that exist on the Doppelganger are applied to the new text, if appropriate."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "When it takes on the characteristics of the other card, it is no longer of creature type Shapeshifter."
+   },
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "When the Doppelganger switches creatures, the creature it used to be is not considered to have left the battlefield. Such effects will consider the creature to have left the battlefield when the Doppelganger leaves the battlefield."
+   },
+   {
+    "date": "2004-12-01",
+    "source": "wotc",
+    "text": "If a Doppelganger is flipped, and it copies a flip card in any state, it will copy both \"sides\" of that card but use the flipped side. If a Doppelganger is unflipped, and it copies a flip card in any state, it will copy both \"sides\" of that card but use the unflipped side. In the second case, if it ever meets the flip conditions of its new ability, it will flip and used the flipped side of what it is copying."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "Although Vesuvan Doppelganger's triggered ability is targeted, its \"as this creature enters\" ability is not."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "If another creature copies Vesuvan Doppelganger, the new creature will become a copy of whatever Vesuvan Doppelganger is copying except for its color, will copy Vesuvan Doppelganger's color, and will gain Vesuvan Doppelganger's triggered ability."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "Vesuvan Doppelganger copies a face-down creature, it becomes a face-up 2/2 blue creature with no name and no abilities other than the one it gives itself."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "Vesuvan Doppelganger copies the mana cost of the creature it's copying but doesn't copy its color."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "Vesuvan Doppelganger's triggered ability may cause it to become a copy of itself. A Vesuvan Doppelganger that becomes a copy of a Vesuvan Doppelganger (either itself or a different one) will gain another instance of its triggered ability. Each instance of that ability will trigger during its controller's upkeep. They'll all be put on the stack and resolve one at a time. The last one to resolve determines the Doppelganger's characteristics for the rest of the turn."
+   },
+   {
+    "date": "2007-09-16",
+    "source": "wotc",
+    "text": "When Vesuvan Doppelganger's triggered ability triggers, you must choose a target for it. You determine whether to have the Doppelganger become a copy of that target when the ability resolves."
+   }
+  ]
  },
  {
   "name": "Volcanic Eruption",
@@ -1554,6 +1941,72 @@
   "name": "Wooden Sphere",
   "oracle_id": "0bd8917c-bec4-4603-bc3f-8e0c2afae56a",
   "rulings": []
+ },
+ {
+  "name": "Word of Command",
+  "oracle_id": "e8ad3a77-b293-4d69-b080-27ca9f95d443",
+  "rulings": [
+   {
+    "date": "2004-10-04",
+    "source": "wotc",
+    "text": "To \"play a card\" is to either cast a spell or to put a land onto the battlefield using the main phase special action."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "You do get to choose which lands get tapped. You can make them choose an optional mana generating ability of the land that they tap, such as making them tap and sacrifice the land instead of just tap it."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "During the resolution of this spell, that player plays the chosen card."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "If there is a non-mana way to cast a spell, as with Pitch Spells, you may require that way to be used if it is possible to do so."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "Since this spell is an instant, your opponent gets a chance to respond to it as normal. Once this spell resolves, you look at your opponent's hand and choose a card. Note that it is common practice to respond to Word of Command by using up any spells or mana you have prior to letting it resolve."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "Word of Command can't be used to force a player to play a card that isn't in their hand."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "You control the player while this spell is resolving, which means you get to see anything they can see. If that player is required to search their library as part of playing the card or as part of its resolution if it's cast as a spell, then you can see the cards in that player's library as well."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "You may Command your opponent to play a land (if they have not already done so this turn)."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "You must order your opponent to play the chosen card if it is possible to do so."
+   },
+   {
+    "date": "2011-01-01",
+    "source": "wotc",
+    "text": "Your opponent can't counter the Word of Command after letting you look at their hand, but they can attempt to counter the spell you force them to cast."
+   },
+   {
+    "date": "2016-07-13",
+    "source": "wotc",
+    "text": "Controlling a player doesn't allow you to look at that player's sideboard. If an effect instructs that player to choose a card from outside the game, you can't have that player choose any card."
+   },
+   {
+    "date": "2016-07-13",
+    "source": "wotc",
+    "text": "While controlling another player, you can see all cards in the game that player can see. This includes cards in that player's hand, face-down cards that player controls, and any cards in that player's library the player may look at."
+   }
+  ]
  },
  {
   "name": "Zombie Master",

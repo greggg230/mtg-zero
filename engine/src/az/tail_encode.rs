@@ -1544,6 +1544,13 @@ pub(crate) fn copy_vals(g: &Game, ids: &[u16], s: &mut [f32], vals: &crate::copi
     }
     s[ef::EXC_NO_COST] = e.no_cost as u8 as f32;
     bits(&mut s[ef::EXC_SUPERS..ef::EXC_SUPERS + 8], e.supers as u64);
+    // (How many instances of the ability its exceptions gave it, CR 707.9a: 32
+    // binary digits over the fields only a `Mod` has - protection's qualities,
+    // then the sacrifice mana's and the latent abilities' -, which no copy
+    // effect's token uses; ENGINE.md 290.6.)
+    const { assert!(ef::PROT_N == 19 && ef::LATENT == ef::SAC_MASK + 6 && ef::LATENT_N == 8) };
+    bits(&mut s[ef::PROT..ef::PROT + 19], (e.trigs & 0x7_ffff) as u64);
+    bits(&mut s[ef::SAC_MASK..ef::SAC_MASK + 13], (e.trigs >> 19) as u64);
 }
 
 /// The `counters` segment (`ct::*`; ENGINE.md 142.7).

@@ -163,6 +163,12 @@ pub fn pair_mask(i: usize) -> ManaMask {
     (1 << PAIRS[i].0) | (1 << PAIRS[i].1)
 }
 
+/// The colours of a mask, as WUBRG letters ("colorless" for none).
+pub fn mask_letters(m: ManaMask) -> String {
+    let s: String = "WUBRG".chars().enumerate().filter(|&(i, _)| m >> i & 1 == 1).map(|x| x.1).collect();
+    if s.is_empty() { "colorless".into() } else { s }
+}
+
 pub fn letter_index(s: &str) -> Option<usize> {
     match s {
         "W" => Some(W),

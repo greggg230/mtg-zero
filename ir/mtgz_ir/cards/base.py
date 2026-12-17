@@ -1640,6 +1640,9 @@ class CardPrinting:
     # riders (Phantasmal Image's granted becomes-the-target trigger).
     enters_as_copy_add_triggers: tuple = ()
     enters_as_copy_add_keywords: frozenset[KeywordSpelling] = frozenset()
+    # "... except it doesn't copy that creature's color" (Vesuvan
+    # Doppelganger; CR 707.9c: it keeps its own).
+    enters_as_copy_keep_color: bool = False
     # "... any creature on the battlefield with mana value less than or
     # equal to the amount of mana spent to cast this creature" (Mockingbird;
     # roto integration): candidates are capped by

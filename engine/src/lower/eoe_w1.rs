@@ -112,7 +112,7 @@ pub(crate) fn lower_effect_eoe_w1(l: &mut Lowerer, b: &mut Builder, e: &cats::Ef
         E::CopyTargetInstantOrSorceryYouControl(nodes::CopyTargetInstantOrSorceryYouControl {}) => {
             let f = Filter::Spell(Box::new(and(Filter::Type(types::INSTANT | types::SORCERY), Filter::Controller(true))));
             let t = b.target(f, 1, 1);
-            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::Target(t), who: Who::You, n: Amount::Fixed(1), may: false, new_targets: true }));
+            b.op(Op::Ext(Ext::CopySpell { of: SpellOf::Target(t), who: Who::You, n: Amount::Fixed(1), may: false, new_targets: true, exc: crate::copies::Except::default() }));
         }
         // Mirrorpool: "Create a token that's a copy of target creature you
         // control." (CR 707.2: its copiable values.)

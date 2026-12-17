@@ -1727,6 +1727,7 @@ impl Game {
             Ext::AlphaA(x) => self.exec_alpha_a(f, x),
             Ext::AlphaC(x) => self.exec_alpha_c(f, x),
             Ext::AlphaB(x) => self.exec_alpha_b(f, x),
+            Ext::AlphaF(x) => self.exec_alpha_f(f, x),
             Ext::CreateTokenCopy { .. }
             | Ext::BecomeCopy { .. }
             | Ext::CopySpell { .. }

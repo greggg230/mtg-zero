@@ -176,6 +176,7 @@
    "Bounce",
    "Cascade",
    "ChangeControllerToCombatDamageSource",
+   "ChangeTextOfTargetSpellOrPermanent",
    "ChangeTheTargetOfTargetWithASingleTarget",
    "ChooseModes",
    "ChooseNameExileThenRevealUntilNamed",
@@ -189,8 +190,10 @@
    "ConditionalIfYouControlSubtype",
    "ConditionalIfYouGainedLifeAtLeast",
    "ConditionalOnTappedCreatures",
+   "ControlTargetOpponentWhileTheyPlayAChosenCard",
    "CoordinatedClobberingEffect",
    "CopyEachTokenYouControlEnteredThisTurn",
+   "CopyTargetInstantOrSorcerySpellAsColor",
    "CopyTargetInstantOrSorcerySpellYouControl",
    "CopyTargetInstantOrSorceryYouControl",
    "CopyThisSpell",
@@ -304,6 +307,7 @@
    "DrawPerOpponentWhoLostLifeThisTurn",
    "DyadrineAttackEffect",
    "EachChoosesOneOfEachTypeSacrificesRest",
+   "EachOfYourUpkeepsUnmarkALandOfThisPermanent",
    "EachOpponentChoiceDestroyOneAtRandom",
    "EachOpponentDiscards",
    "EachOpponentDiscardsOrLosesLife",
@@ -426,6 +430,7 @@
    "ManifestDread",
    "ManifestDreadThenAttachSelf",
    "ManifestDreadThenPutPlusOneCountersOnIt",
+   "MayCastCreatureCardForManaSpentOnXFaceDown",
    "MayCastSorceriesAsThoughFlashUntilYourNextTurn",
    "MayCastSpellFromGraveyardNow",
    "MayCastTargetGraveyardCardThisTurn",
@@ -500,6 +505,7 @@
    "PutChargeCountersOnSelf",
    "PutChargeCountersOnTargetSpacecraftOrPlanetYouControl",
    "PutCounterDoublingOnSecondResolution",
+   "PutCounterOnTargetLandItIsTypeWhileItHasIt",
    "PutCountersOnTargetAndAddSubtype",
    "PutCountersUntapItBecomesCreature",
    "PutCreatureFromHandHasteSacrificeAtNextEndStep",
@@ -630,6 +636,7 @@
    "SourceDealsToughnessDamageToDeadCreaturesController",
    "SourceFightsTarget",
    "SourceGainsStaticAbility",
+   "SourceMayBecomeCopyOfTargetKeepingColor",
    "Surveil",
    "SurveyMechanActivationEffect",
    "SwapArtifactWithGraveyardArtifact",
@@ -677,6 +684,7 @@
    "TargetPlayerPutsGraveyardOnBottomRandom",
    "TargetPlayerRevealsHandYouChooseDiscard",
    "TargetPlayerTakesExtraTurn",
+   "TargetSpellOrPermanentBecomesColor",
    "TerminalVelocityEffect",
    "TerrapactIntimidatorETBEffect",
    "TerritorialBruntarLandfallEffect",
@@ -5854,7 +5862,10 @@
      "required": false,
      "type": {
       "of": {
-       "t": "never"
+       "categories": [
+        "TriggeredAbility"
+       ],
+       "t": "ref"
       },
       "t": "list"
      },
@@ -5870,6 +5881,16 @@
        "t": "keyword"
       },
       "t": "set"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "enters_as_copy_keep_color",
+     "required": false,
+     "type": {
+      "t": "bool"
      },
      "type_source": "annotation"
     },
@@ -6499,6 +6520,24 @@
    "module": "mtg_bot.effects.generic.control",
    "qualname": "ChangeControllerToCombatDamageSource"
   },
+  "ChangeTextOfTargetSpellOrPermanent": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "words",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "ChangeTextOfTargetSpellOrPermanent"
+  },
   "ChangeTheTargetOfTargetWithASingleTarget": {
    "category": "Effect",
    "fields": [
@@ -7071,6 +7110,13 @@
    "module": "mtg_bot.effects.conditions",
    "qualname": "ControlPermanent"
   },
+  "ControlTargetOpponentWhileTheyPlayAChosenCard": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "ControlTargetOpponentWhileTheyPlayAChosenCard"
+  },
   "Controlled": {
    "category": "TriggerPredicate",
    "fields": [
@@ -7389,6 +7435,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.roto_walkers",
    "qualname": "CopyExceptions"
+  },
+  "CopyTargetInstantOrSorcerySpellAsColor": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "color",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "CopyTargetInstantOrSorcerySpellAsColor"
   },
   "CopyTargetInstantOrSorcerySpellYouControl": {
    "category": "Effect",
@@ -10849,6 +10913,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.layout_face_effects",
    "qualname": "EachChoosesOneOfEachTypeSacrificesRest"
+  },
+  "EachOfYourUpkeepsUnmarkALandOfThisPermanent": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "counter",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "EachOfYourUpkeepsUnmarkALandOfThisPermanent"
   },
   "EachOpponentChoiceDestroyOneAtRandom": {
    "category": "Effect",
@@ -14958,6 +15040,34 @@
    "module": "mtg_bot.effects.generic.library_lookat",
    "qualname": "ManifestDreadThenPutPlusOneCountersOnIt"
   },
+  "MayCastCreatureCardForManaSpentOnXFaceDown": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 2,
+     "name": "power",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 2,
+     "name": "toughness",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "MayCastCreatureCardForManaSpentOnXFaceDown"
+  },
   "MayCastSorceriesAsThoughFlashUntilYourNextTurn": {
    "category": "Effect",
    "fields": [],
@@ -17512,6 +17622,44 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "PutCounterDoublingOnSecondResolution"
+  },
+  "PutCounterOnTargetLandItIsTypeWhileItHasIt": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "counter",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "land_type",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "excluded",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "PutCounterOnTargetLandItIsTypeWhileItHasIt"
   },
   "PutCountersOnTargetAndAddSubtype": {
    "category": "Effect",
@@ -22207,6 +22355,30 @@
    "module": "mtg_bot.effects.generic.alpha_creatures",
    "qualname": "SourceInCombatWith"
   },
+  "SourceMayBecomeCopyOfTargetKeepingColor": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "'ObjectPredicate | None'",
+     "default": null,
+     "name": "target_filter",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "ObjectPredicate"
+       ],
+       "t": "ref"
+      },
+      "t": "opt"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "SourceMayBecomeCopyOfTargetKeepingColor"
+  },
   "SpellCastFromGraveyard": {
    "category": "Condition",
    "fields": [],
@@ -23964,6 +24136,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.targets",
    "qualname": "TargetSpec"
+  },
+  "TargetSpellOrPermanentBecomesColor": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "",
+     "name": "color",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.alpha_f",
+   "qualname": "TargetSpellOrPermanentBecomesColor"
   },
   "TerminalVelocityEffect": {
    "category": "Effect",

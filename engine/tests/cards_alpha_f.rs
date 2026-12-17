@@ -1,0 +1,554 @@
+//! Lane F of Limited Edition Alpha (ENGINE.md 290.6): the Laces, Fork, the
+//! copiers, text changes, Cyclopean Tomb, Illusionary Mask and Word of Command
+//! against their Oracle text, the Comprehensive Rules and their official
+//! rulings (`// ruling: <hash8>`, `data/rulings/alpha.rulings.json`), in Alpha's
+//! own card table (`CardDb::alpha`).
+
+use super::cards_alpha_c::{activate, announce, attack, bf, cast, db, in_gy, life, log, on_bf, opts, pass_to, player, resolve, scen, tapped, to_turn_of, until_priority};
+use engine::db::{types, Counter, Kw, Mod};
+use engine::{CardIdx, Choice, DecisionKind, Game, PlayerId, Step, Target, Zone};
+
+const W: u8 = 1;
+const U: u8 = 2;
+const B: u8 = 4;
+const R: u8 = 8;
+const G: u8 = 16;
+
+/// Ten of each colour of mana in the pool.
+const RICH: [u8; 6] = [10, 10, 10, 10, 10, 10];
+
+fn at_priority(g: &Game) -> bool {
+    g.kind() == Some(DecisionKind::Priority)
+}
+
+/// The spell of `name` on the stack, from the top.
+fn on_stack(g: &Game, name: &str) -> CardIdx {
+    g.stack()
+        .iter()
+        .rev()
+        .find_map(|s| match s.kind {
+            engine::game::StackKind::Spell { card } if g.name(card) == name => Some(card),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no {name} on the stack\n{}", log(g)))
+}
+
+/// P0 has priority with the active player's pass after `name` was cast by P0.
+fn other_passes(g: &mut Game) {
+    g.pass();
+}
+
+/// Resolve only the top item of the stack.
+fn resolve_top(g: &mut Game, answers: &[Choice]) {
+    let top = g.stack().last().expect("an empty stack").id;
+    let mut left = answers;
+    for _ in 0..200 {
+        if at_priority(g) && g.stack().iter().all(|s| s.id != top) || g.is_over() {
+            assert!(left.is_empty(), "unused answers {left:?}: {}\n{}", opts(g), log(g));
+            return;
+        }
+        let c = match left.first() {
+            Some(&c) if g.has_option(c) => {
+                left = &left[1..];
+                c
+            }
+            _ if at_priority(g) => Choice::Pass,
+            _ => g.pending_decision().unwrap().options[0].choice,
+        };
+        g.choose(c);
+    }
+    panic!("the top of the stack doesn't resolve\n{}\n{}", opts(g), log(g));
+}
+
+// ---- the Laces (CR 105.3, 613.1e, 400.7a) ----------------------------------
+
+#[test]
+fn cr_105_3_each_lace_sets_a_permanents_color_for_good() {
+    for (name, mask) in [("Chaoslace", R), ("Deathlace", B), ("Lifelace", G), ("Purelace", W), ("Thoughtlace", U)] {
+        let mut g = scen().battlefield(1, &["Savannah Lions", "Forest", "Mox Pearl"]).hand(0, &[name; 3]).pool(0, RICH, 0).start();
+        for (victim, before) in [("Savannah Lions", W), ("Forest", 0), ("Mox Pearl", 0)] {
+            let c = bf(&g, 1, victim);
+            assert_eq!(g.colors_of(c), before);
+            let t = g.tgt(c);
+            cast(&mut g, 0, name, &[t]);
+            resolve(&mut g, &[]);
+            assert_eq!(g.colors_of(c), mask, "{name}: exactly that colour (CR 105.3)\n{}", log(&g));
+        }
+        let lions = bf(&g, 1, "Savannah Lions");
+        assert_eq!(g.mana_value_now(lions), 1, "its mana cost is unchanged");
+        // No duration.
+        to_turn_of(&mut g, 1);
+        assert_eq!(g.colors_of(lions), mask);
+        // A new object is white again (CR 400.7).
+        g.move_to(lions, Zone::Hand);
+        assert_eq!(g.colors_of(lions), W);
+    }
+}
+
+#[test]
+fn a_lace_names_spells_and_permanents_and_nothing_else() {
+    let mut g = scen().battlefield(0, &["Island"]).battlefield(1, &["Forest"]).graveyard(1, &["Grizzly Bears"]).hand(0, &["Chaoslace", "Dark Ritual"]).pool(0, RICH, 0).start();
+    cast(&mut g, 0, "Dark Ritual", &[]);
+    let rit = on_stack(&g, "Dark Ritual");
+    announce(&mut g, 0, "Chaoslace");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let want = [g.tgt(bf(&g, 0, "Island")), g.tgt(bf(&g, 1, "Forest")), g.tgt(rit)];
+    let got = g.offered();
+    assert!(want.iter().all(|c| got.contains(c)) && got.iter().filter(|c| matches!(c, Choice::Target(_))).count() == 3, "{}", opts(&g));
+}
+
+#[test]
+fn cr_400_7a_a_laced_permanent_spell_stays_that_color_on_the_battlefield() {
+    let mut g = scen().hand(0, &["Savannah Lions", "Deathlace"]).pool(0, RICH, 0).start();
+    cast(&mut g, 0, "Savannah Lions", &[]);
+    let lions = on_stack(&g, "Savannah Lions");
+    let t = g.tgt(lions);
+    cast(&mut g, 0, "Deathlace", &[t]);
+    resolve_top(&mut g, &[]);
+    assert_eq!(g.colors_of(lions), B, "a black spell");
+    resolve(&mut g, &[]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(g.colors_of(lions), B, "and a black creature\n{}", log(&g));
+}
+
+#[test]
+fn a_laced_spell_is_that_color_to_targeting_and_to_protection() {
+    // Lightning Bolt made black: White Knight's protection from black makes it
+    // an illegal target (CR 702.16b, 608.2b); Blue Elemental Blast no longer
+    // counters a red spell.
+    let mut g = scen().battlefield(1, &["White Knight"]).hand(0, &["Lightning Bolt", "Deathlace"]).hand(1, &["Blue Elemental Blast"]).pool(0, RICH, 0).pool(1, RICH, 0).start();
+    let knight = bf(&g, 1, "White Knight");
+    let t = g.tgt(knight);
+    cast(&mut g, 0, "Lightning Bolt", &[t]);
+    let bolt = on_stack(&g, "Lightning Bolt");
+    let t = g.tgt(bolt);
+    let mut h = g.clone();
+    cast(&mut g, 0, "Deathlace", &[t]);
+    resolve_top(&mut g, &[]);
+    g.pass();
+    assert!(!super::cards_alpha_c::can_cast(&g, 1, "Blue Elemental Blast"), "no red spell or permanent\n{}", opts(&g));
+    resolve(&mut g, &[]);
+    assert_eq!(g.obj(knight).zone, Zone::Battlefield, "{}", log(&g));
+    // Red, it is a target of the Blast, and kills the Knight.
+    h.pass();
+    assert!(super::cards_alpha_c::can_cast(&h, 1, "Blue Elemental Blast"));
+    resolve(&mut h, &[]);
+    assert_eq!(h.obj(knight).zone, Zone::Graveyard);
+}
+
+#[test]
+fn the_damage_of_a_laced_spell_has_the_new_color() {
+    // Psionic Blast (blue) at a player; made white, then its source is white
+    // (CR 105.3, 609.7a): read as the damage is dealt.
+    let mut g = scen().battlefield(1, &["Grizzly Bears"]).hand(0, &["Earthquake", "Purelace"]).pool(0, RICH, 0).start();
+    let bears = bf(&g, 1, "Grizzly Bears");
+    g.add_effect_until_eot(bears, Mod::Protection(engine::db::Prot { colors: W, ..Default::default() }), 1);
+    cast(&mut g, 0, "Earthquake", &[super::cards_alpha_c::x(3)]);
+    let eq = on_stack(&g, "Earthquake");
+    let t = g.tgt(eq);
+    cast(&mut g, 0, "Purelace", &[t]);
+    resolve(&mut g, &[]);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "damage from a white source is prevented (CR 702.16e)\n{}", log(&g));
+    assert_eq!(life(&g), [17, 17]);
+}
+
+#[test]
+fn the_last_of_two_laces_wins() {
+    let mut g = scen().battlefield(0, &["Grizzly Bears"]).hand(0, &["Chaoslace", "Thoughtlace"]).pool(0, RICH, 0).start();
+    let c = bf(&g, 0, "Grizzly Bears");
+    let t = g.tgt(c);
+    cast(&mut g, 0, "Chaoslace", &[t]);
+    resolve(&mut g, &[]);
+    cast(&mut g, 0, "Thoughtlace", &[t]);
+    resolve(&mut g, &[]);
+    assert_eq!(g.colors_of(c), U, "CR 613.7");
+}
+
+// ---- Fork (CR 707.10, 707.9b) ----------------------------------------------
+
+/// P0 casts `name` with `answers`, then Forks it; Fork resolves with
+/// `fork_answers` (the copy's new targets).
+fn forked(g: &mut Game, name: &str, answers: &[Choice], fork_answers: &[Choice]) {
+    cast(g, 0, name, answers);
+    let s = on_stack(g, name);
+    let t = g.tgt(s);
+    cast(g, 0, "Fork", &[t]);
+    resolve_top(g, fork_answers);
+}
+
+#[test]
+fn fork_copies_the_spell_in_red_with_its_mana_cost_and_goes_to_the_graveyard() {
+    // ruling: f8fb0e52
+    // ruling: 39e1af59
+    // ruling: 51e91549
+    let mut g = scen().hand(0, &["Ancestral Recall", "Fork"]).pool(0, RICH, 0).start();
+    forked(&mut g, "Ancestral Recall", &[player(0)], &[Choice::Pass]);
+    assert_eq!(in_gy(&g, 0, "Fork"), 1);
+    assert_eq!(g.stack().len(), 2);
+    let copy = on_stack(&g, "Ancestral Recall");
+    assert!(g.is_copy_obj(copy), "no card represents it");
+    assert_eq!(g.colors_of(copy), R);
+    assert_eq!(g.def_of(copy).cost, db().def(db().id("Ancestral Recall").unwrap()).cost);
+    assert_eq!(g.mana_value_now(copy), 1);
+    resolve(&mut g, &[]);
+    assert_eq!(g.player(0).hand.len(), 6, "{}", log(&g));
+    assert_eq!(in_gy(&g, 0, "Ancestral Recall"), 1, "the copy ceased to exist");
+}
+
+#[test]
+fn a_forked_copy_may_be_given_new_targets() {
+    let mut g = scen().battlefield(1, &["Grizzly Bears"]).hand(0, &["Lightning Bolt", "Fork"]).pool(0, RICH, 0).start();
+    let bears = bf(&g, 1, "Grizzly Bears");
+    let t = g.tgt(bears);
+    forked(&mut g, "Lightning Bolt", &[player(1)], &[t]);
+    resolve(&mut g, &[]);
+    assert_eq!(life(&g), [20, 17]);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+}
+
+#[test]
+fn fork_copies_x_and_pays_no_cost_again() {
+    // ruling: 03d01362
+    // ruling: b19aee99
+    // ruling: f315fdc2
+    let mut g = scen().hand(0, &["Stream of Life", "Fork"]).pool(0, RICH, 0).start();
+    forked(&mut g, "Stream of Life", &[super::cards_alpha_c::x(4), player(0)], &[Choice::Pass]);
+    resolve(&mut g, &[]);
+    assert_eq!(life(&g), [28, 20]);
+    // Sacrifice's additional cost is paid once; the copy reads the creature
+    // that paid it (CR 707.10).
+    let mut g = scen().battlefield(0, &["Hill Giant", "Grizzly Bears"]).hand(0, &["Sacrifice", "Fork"]).pool(0, [0, 0, 1, 2, 0, 0], 0).start();
+    let giant = bf(&g, 0, "Hill Giant");
+    forked(&mut g, "Sacrifice", &[Choice::Card(giant)], &[]);
+    resolve_top(&mut g, &[]);
+    assert_eq!(on_bf(&g, 0, "Grizzly Bears"), 1);
+    assert_eq!(super::cards_alpha_c::pool(&g, 0), [0, 0, 4, 0, 0, 0], "{}", log(&g));
+}
+
+#[test]
+fn a_forked_copy_keeps_the_number_of_targets() {
+    // ruling: 24ac3e85
+    let mut g = scen().battlefield(1, &["Grizzly Bears", "Savannah Lions", "Hill Giant"]).hand(0, &["Fireball", "Fork"]).pool(0, RICH, 0).start();
+    let [bears, lions, giant] = ["Grizzly Bears", "Savannah Lions", "Hill Giant"].map(|n| bf(&g, 1, n));
+    let (a, b, c) = (g.tgt(bears), g.tgt(lions), g.tgt(giant));
+    announce(&mut g, 0, "Fireball");
+    until_priority(&mut g, &[super::cards_alpha_c::x(6), a, b, Choice::Pass]);
+    let fb = on_stack(&g, "Fireball");
+    let t = g.tgt(fb);
+    cast(&mut g, 0, "Fork", &[t]);
+    // Each of its two targets: kept or changed; no third.
+    resolve_top(&mut g, &[c, Choice::Pass]);
+    let copy = on_stack(&g, "Fireball");
+    let n = g.stack().iter().find(|s| s.kind == engine::game::StackKind::Spell { card: copy }).unwrap().targets.len();
+    assert_eq!(n, 2);
+    resolve_top(&mut g, &[]);
+    assert_eq!(g.obj(giant).zone, Zone::Graveyard, "{}", log(&g));
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+}
+
+#[test]
+fn a_forked_counterspell_may_target_fork_itself_which_is_then_gone() {
+    // ruling: 07e20650
+    let mut g = scen().hand(0, &["Counterspell", "Fork"]).hand(1, &["Dark Ritual"]).pool(0, RICH, 0).pool(1, RICH, 0).at(Step::Main1, 1).start();
+    cast(&mut g, 1, "Dark Ritual", &[]);
+    let rit = on_stack(&g, "Dark Ritual");
+    other_passes(&mut g);
+    let t = g.tgt(rit);
+    cast(&mut g, 0, "Counterspell", &[t]);
+    let cs = on_stack(&g, "Counterspell");
+    let t = g.tgt(cs);
+    cast(&mut g, 0, "Fork", &[t]);
+    let fork = on_stack(&g, "Fork");
+    let t = g.tgt(fork);
+    resolve_top(&mut g, &[t]);
+    // The copy's target is illegal as it resolves: nothing.
+    resolve_top(&mut g, &[]);
+    assert_eq!(g.stack().len(), 2, "{}", log(&g));
+    resolve(&mut g, &[]);
+    assert_eq!(in_gy(&g, 1, "Dark Ritual"), 1);
+    assert_eq!(super::cards_alpha_c::pool(&g, 1)[2], 9, "the Ritual was countered");
+}
+
+#[test]
+fn a_forked_copy_is_not_cast() {
+    // ruling: a8665810
+    // Iron Star: "Whenever a player casts a red spell": Fork (red) and the
+    // original Lightning Bolt, not the copy.
+    let mut g = scen().battlefield(0, &["Iron Star"]).hand(0, &["Lightning Bolt", "Fork"]).pool(0, RICH, 0).start();
+    cast(&mut g, 0, "Lightning Bolt", &[player(1)]);
+    assert_eq!(g.stack().len(), 2);
+    resolve_top(&mut g, &[]);
+    let bolt = on_stack(&g, "Lightning Bolt");
+    let t = g.tgt(bolt);
+    cast(&mut g, 0, "Fork", &[t]);
+    assert_eq!(g.stack().len(), 3, "Fork was cast");
+    resolve_top(&mut g, &[]);
+    resolve_top(&mut g, &[Choice::Pass]);
+    assert_eq!(g.stack().len(), 2, "the copy: no trigger\n{}", log(&g));
+}
+
+#[test]
+fn fork_copies_choices_and_offers_no_new_one_but_targets() {
+    // ruling: 3678988b
+    // (The mode of Blue Elemental Blast is the original's, CR 707.10.)
+    let mut g = scen().battlefield(1, &["Mountain", "Goblin King"]).hand(0, &["Blue Elemental Blast", "Fork"]).pool(0, RICH, 0).start();
+    let king = bf(&g, 1, "Goblin King");
+    let t = g.tgt(king);
+    announce(&mut g, 0, "Blue Elemental Blast");
+    until_priority(&mut g, &[t]);
+    let beb = on_stack(&g, "Blue Elemental Blast");
+    let t = g.tgt(beb);
+    cast(&mut g, 0, "Fork", &[t]);
+    let n = g.stack().len();
+    let mut kinds = Vec::new();
+    while !(at_priority(&g) && g.stack().len() == n) || kinds.is_empty() {
+        if !at_priority(&g) {
+            kinds.push(g.kind().unwrap());
+        }
+        let c = if g.has_option(Choice::Pass) { Choice::Pass } else { g.pending_decision().unwrap().options[0].choice };
+        g.choose(c);
+        if kinds.is_empty() && at_priority(&g) && g.stack().len() == n && g.stack().last().is_some_and(|s| matches!(s.kind, engine::game::StackKind::Spell { card } if g.is_copy_obj(card))) {
+            break;
+        }
+    }
+    assert!(kinds.iter().all(|k| *k == DecisionKind::NewTarget), "{kinds:?}");
+}
+
+#[test]
+fn a_copy_of_a_forked_copy_is_red_too() {
+    // CR 707.3: Fork on the red copy of a blue spell.
+    let mut g = scen().hand(0, &["Ancestral Recall", "Fork", "Fork"]).pool(0, RICH, 0).start();
+    forked(&mut g, "Ancestral Recall", &[player(0)], &[Choice::Pass]);
+    let copy = on_stack(&g, "Ancestral Recall");
+    let t = g.tgt(copy);
+    cast(&mut g, 0, "Fork", &[t]);
+    resolve_top(&mut g, &[Choice::Pass]);
+    assert_eq!(g.stack().len(), 3);
+    let second = on_stack(&g, "Ancestral Recall");
+    assert_ne!(second, copy);
+    assert_eq!(g.colors_of(second), R);
+}
+
+// ---- Copy Artifact (CR 707.5, 707.9b) --------------------------------------
+
+#[test]
+fn copy_artifact_is_a_colorless_artifact_enchantment() {
+    // ruling: 1982c919
+    // ruling: 0fa46a7b
+    let mut g = scen().battlefield(1, &["Rod of Ruin", "Grizzly Bears"]).hand(0, &["Copy Artifact"]).hand(1, &["Disenchant", "Shatter"]).pool(0, RICH, 0).pool(1, RICH, 0).start();
+    let rod = bf(&g, 1, "Rod of Ruin");
+    cast(&mut g, 0, "Copy Artifact", &[]);
+    assert_eq!(g.colors_of(on_stack(&g, "Copy Artifact")), U);
+    resolve(&mut g, &[Choice::Card(rod)]);
+    let c = bf(&g, 0, "Rod of Ruin");
+    assert_eq!(g.types_of(c), types::ARTIFACT | types::ENCHANTMENT);
+    assert_eq!(g.colors_of(c), 0, "not still blue");
+    activate(&mut g, c, &[player(1)]);
+    assert!(tapped(&g, c));
+    g.pass();
+    let t = g.tgt(c);
+    announce(&mut g, 1, "Shatter");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    assert!(g.has_option(t), "an artifact");
+}
+
+#[test]
+fn copy_artifact_chooses_as_it_enters_or_is_a_plain_enchantment() {
+    // ruling: bf88fc04
+    let mut g = scen().battlefield(1, &["Grizzly Bears"]).hand(0, &["Copy Artifact"]).hand(1, &["Mox Ruby"]).pool(0, RICH, 0).start();
+    cast(&mut g, 0, "Copy Artifact", &[]);
+    resolve(&mut g, &[]);
+    let c = bf(&g, 0, "Copy Artifact");
+    assert_eq!((g.types_of(c), g.colors_of(c)), (types::ENCHANTMENT, U));
+    // With one, it may also copy nothing.
+    let mut g = scen().battlefield(1, &["Mox Ruby"]).hand(0, &["Copy Artifact"]).pool(0, RICH, 0).start();
+    let mox = bf(&g, 1, "Mox Ruby");
+    cast(&mut g, 0, "Copy Artifact", &[]);
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChoosePermanent));
+    assert_eq!(g.offered(), [Choice::Pass, Choice::Card(mox)], "chosen on entering, not targeted");
+    resolve(&mut g, &[Choice::Pass]);
+    assert_eq!(on_bf(&g, 0, "Copy Artifact"), 1);
+}
+
+#[test]
+fn cr_707_3_a_copy_of_copy_artifact_is_an_enchantment_too() {
+    let mut g = scen().battlefield(1, &["Mox Ruby"]).hand(0, &["Copy Artifact", "Copy Artifact"]).pool(0, RICH, 0).start();
+    let mox = bf(&g, 1, "Mox Ruby");
+    cast(&mut g, 0, "Copy Artifact", &[]);
+    resolve(&mut g, &[Choice::Card(mox)]);
+    let first = bf(&g, 0, "Mox Ruby");
+    cast(&mut g, 0, "Copy Artifact", &[]);
+    resolve(&mut g, &[Choice::Card(first)]);
+    for c in g.permanents_of(0).collect::<Vec<_>>() {
+        assert_eq!(g.types_of(c), types::ARTIFACT | types::ENCHANTMENT);
+    }
+    assert_eq!(on_bf(&g, 0, "Mox Ruby"), 2);
+}
+
+#[test]
+fn an_animated_artifact_copied_is_not_animated_and_the_copy_can_be() {
+    // Animate Artifact's effect isn't copiable (CR 707.2); on the copy it
+    // reads the copy's mana value (2) and adds creature to both types.
+    let mut g = scen().battlefield(1, &["Winter Orb"]).attached(1, "Animate Artifact", 1, "Winter Orb").hand(0, &["Copy Artifact", "Animate Artifact"]).pool(0, RICH, 0).start();
+    let orb = bf(&g, 1, "Winter Orb");
+    assert!(g.is_creature(orb));
+    cast(&mut g, 0, "Copy Artifact", &[]);
+    resolve(&mut g, &[Choice::Card(orb)]);
+    let c = bf(&g, 0, "Winter Orb");
+    assert_eq!(g.types_of(c), types::ARTIFACT | types::ENCHANTMENT);
+    let t = g.tgt(c);
+    cast(&mut g, 0, "Animate Artifact", &[t]);
+    resolve(&mut g, &[]);
+    assert_eq!(g.types_of(c), types::ARTIFACT | types::ENCHANTMENT | types::CREATURE, "{}", log(&g));
+    assert_eq!(g.pt(c), (2, 2));
+}
+
+// ---- Vesuvan Doppelganger (CR 707.9a, 707.9c) ------------------------------
+
+/// P0's Vesuvan Doppelganger, entered as a copy of P1's `name` at P0's main
+/// phase.
+fn doppel(names: &[&str], of: &str) -> (Game, CardIdx) {
+    let mut g = scen().battlefield(1, names).hand(0, &["Vesuvan Doppelganger", "Deathlace"]).pool(0, RICH, 0).turn_number(3).start();
+    let x = bf(&g, 1, of);
+    cast(&mut g, 0, "Vesuvan Doppelganger", &[]);
+    let d = on_stack(&g, "Vesuvan Doppelganger");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChoosePermanent));
+    g.choose(Choice::Card(x));
+    resolve(&mut g, &[]);
+    (g, d)
+}
+
+/// To P0's next upkeep with `n` of its triggers being put on the stack.
+fn to_my_upkeep(g: &mut Game) {
+    let n = g.turn().number;
+    pass_to(g, |g| g.turn().number > n && g.turn().active == 0 && g.turn().step == Step::Upkeep);
+}
+
+#[test]
+fn doppelganger_copies_all_but_the_color() {
+    // ruling: a58a1261
+    // ruling: d45d5db8
+    // ruling: 0402ec0d
+    let (g, d) = doppel(&["Hill Giant", "Grizzly Bears"], "Hill Giant");
+    assert_eq!(g.name(d), "Hill Giant");
+    assert_eq!(g.pt(d), (3, 3));
+    assert_eq!(g.colors_of(d), U, "it doesn't copy the colour");
+    assert_eq!(g.mana_value_now(d), 4);
+    assert_eq!(g.def_of(d).cost.pips[3], 1, "the copied mana cost");
+    let shape = db().subtype_id("Shapeshifter").unwrap();
+    let giant = db().subtype_id("Giant").unwrap();
+    assert!(!g.has_subtype(d, shape) && g.has_subtype(d, giant));
+    // Entering is no target: a shrouded or protected creature can be copied.
+    let mut g = scen().battlefield(1, &["Black Knight"]).hand(0, &["Vesuvan Doppelganger"]).pool(0, RICH, 0).start();
+    let bk = bf(&g, 1, "Black Knight");
+    g.add_effect_until_eot(bk, Mod::Keywords(engine::db::KwSet(1 << Kw::Shroud as u32)), 1);
+    cast(&mut g, 0, "Vesuvan Doppelganger", &[]);
+    resolve(&mut g, &[Choice::Card(bk)]);
+    assert_eq!(on_bf(&g, 0, "Black Knight"), 1);
+}
+
+#[test]
+fn doppelganger_copying_nothing_dies_and_has_no_ability() {
+    let mut g = scen().battlefield(1, &["Hill Giant"]).hand(0, &["Vesuvan Doppelganger"]).pool(0, RICH, 0).start();
+    cast(&mut g, 0, "Vesuvan Doppelganger", &[]);
+    resolve(&mut g, &[Choice::Pass]);
+    assert_eq!(in_gy(&g, 0, "Vesuvan Doppelganger"), 1, "a 0/0 (CR 704.5f)\n{}", log(&g));
+}
+
+#[test]
+fn doppelganger_switches_in_its_controllers_upkeep() {
+    // ruling: 2be73e3d
+    // ruling: 9b63225b
+    // ruling: d8fdfc6a
+    let (mut g, d) = doppel(&["Hill Giant", "Grizzly Bears"], "Hill Giant");
+    // Not in the other player's upkeep.
+    to_turn_of(&mut g, 1);
+    assert!(g.stack().is_empty());
+    to_my_upkeep(&mut g);
+    assert_eq!(g.kind(), Some(DecisionKind::Target), "a target is chosen as it's put on the stack\n{}", log(&g));
+    let before = g.obj_ref(d);
+    let bears = bf(&g, 1, "Grizzly Bears");
+    let t = g.tgt(bears);
+    g.choose(t);
+    g.set_damage(d, 1);
+    // Whether it becomes a copy: as it resolves.
+    let mut h = g.clone();
+    g.drive_until(|g| g.kind() == Some(DecisionKind::YesNo) || at_priority(g));
+    resolve(&mut g, &[Choice::Yes]);
+    assert_eq!((g.name(d), g.pt(d), g.colors_of(d)), ("Grizzly Bears", (2, 2), U), "{}", log(&g));
+    assert_eq!(g.obj(d).damage, 1, "damage stays");
+    assert_eq!(g.obj_ref(d), before, "it never left the battlefield");
+    resolve(&mut h, &[Choice::Pass]);
+    assert_eq!(h.name(d), "Hill Giant");
+    // It still has the ability.
+    to_my_upkeep(&mut g);
+    assert_eq!(g.kind(), Some(DecisionKind::Target));
+}
+
+#[test]
+fn doppelganger_copying_a_doppelganger_gains_another_instance() {
+    // ruling: c27fd976
+    // ruling: fcbfbb18
+    let (mut g, d) = doppel(&["Hill Giant", "Grizzly Bears"], "Hill Giant");
+    let (giant, bears) = (bf(&g, 1, "Hill Giant"), bf(&g, 1, "Grizzly Bears"));
+    to_my_upkeep(&mut g);
+    // Its own trigger targets itself: two instances now.
+    let me = g.tgt(d);
+    g.choose(me);
+    resolve(&mut g, &[Choice::Yes]);
+    assert_eq!((g.name(d), g.colors_of(d)), ("Hill Giant", U));
+    to_my_upkeep(&mut g);
+    let (a, b) = (g.tgt(giant), g.tgt(bears));
+    let mut chosen = 0;
+    while !(at_priority(&g) && g.stack().len() == 2) {
+        if g.kind() == Some(DecisionKind::Target) {
+            g.choose(if chosen == 0 { a } else { b });
+            chosen += 1;
+        } else {
+            let c = g.pending_decision().unwrap().options[0].choice;
+            g.choose(c);
+        }
+    }
+    assert_eq!(chosen, 2, "each instance triggers");
+    // One at a time: the last to resolve decides.
+    resolve_top(&mut g, &[Choice::Yes]);
+    assert_eq!(g.name(d), "Grizzly Bears");
+    assert_eq!(g.stack().len(), 1);
+    resolve_top(&mut g, &[Choice::Yes]);
+    assert_eq!(g.name(d), "Hill Giant", "{}", log(&g));
+    // The copy of the Giant is except "it has this ability": one instance.
+    to_my_upkeep(&mut g);
+    g.choose(a);
+    g.drive_until(|g| at_priority(g));
+    assert_eq!(g.stack().len(), 1);
+}
+
+#[test]
+fn a_copy_of_the_doppelganger_copies_its_color_and_its_ability() {
+    // ruling: 7fb3abb5
+    // Copy effects apply in layer 1 (CR 613.2a, 707.3): the second
+    // Doppelganger made black by Deathlace before it enters still copies only
+    // what is copiable; one that copies a Doppelganger-as-Giant has two
+    // instances, its own exception's and the copied one.
+    let (mut g, d) = doppel(&["Hill Giant"], "Hill Giant");
+    let t = g.tgt(d);
+    cast(&mut g, 0, "Deathlace", &[t]);
+    resolve(&mut g, &[]);
+    assert_eq!(g.colors_of(d), B);
+    let v = g.copiable(d);
+    assert_eq!((v.exc.colors, v.exc.trigs), (Some(U), 1), "the Lace isn't copied (CR 707.2)");
+}
+
+#[test]
+fn a_doppelganger_loses_the_ability_with_all_abilities() {
+    // CR 613.1f: after layer 1.
+    let (mut g, d) = doppel(&["Hill Giant"], "Hill Giant");
+    g.add_effect_until_eot(d, Mod::LoseAllAbilities, 0);
+    for e in g.effects_mut() {
+        e.until = engine::layers::Until::Forever;
+    }
+    g.refresh_decision();
+    to_my_upkeep(&mut g);
+    assert!(at_priority(&g) && g.stack().is_empty(), "{}", opts(&g));
+}

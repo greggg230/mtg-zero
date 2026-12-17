@@ -2752,6 +2752,19 @@ impl Game {
                 self.lki_toughness.push((old, t, self.objs[idx.i()].controller));
             }
         }
+        // A spell whose colours an effect changed, or a copy of one "except
+        // ...": as it last existed on the stack (CR 608.2h, 113.7a; ENGINE.md
+        // 290.6).
+        if from == Zone::Stack && (!self.effects.is_empty() || !self.copies.is_empty()) {
+            if self.is_copy(idx) {
+                let (v, mv) = (self.copiable(idx), self.mana_value_of(idx));
+                self.lki_copy.push((old, v, mv));
+            }
+            if self.is_copy(idx) || self.effects.iter().any(|e| e.on == crate::layers::Affected::Obj(old)) {
+                let d = self.damage_source_of(idx);
+                self.lki_qualities.push((old, d));
+            }
+        }
         // CR 707.10a, 704.5e: a copy of a spell (or of a card) leaving the
         // stack ceases to exist, unless it becomes a permanent (608.3f);
         // nothing can see it in another zone first.
@@ -2874,6 +2887,7 @@ impl Game {
                     until: crate::layers::Until::Forever,
                     vals: crate::copies::CopyVals { def: d, exc: v.exc, dfc: v.dfc },
                     own: d,
+                    keeps_color: false,
                 };
                 self.copies.push(fx);
             }
@@ -2887,7 +2901,7 @@ impl Game {
         // definition again (the copied one was its last known information,
         // used above).
         if !self.copies.is_empty() {
-            self.copies_on_move(idx, old);
+            self.copies_on_move(idx, old, from, to);
         }
         // A face-down permanent leaving the battlefield is revealed and is
         // its card again (CR 708.9; it left as a face-down 2/2, above).

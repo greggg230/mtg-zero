@@ -724,8 +724,9 @@ pub enum Ext {
     BecomeCopy { on: On, of: CopyOf, exc: crate::copies::Except, until: Until },
     /// `who` [may] put n copies of the spell `of` onto the stack (CR
     /// 707.10: not cast; modes, X, targets and costs copied), choosing new
-    /// targets for each if `new_targets` (707.10c). Choice: yes/no if `may`.
-    CopySpell { of: SpellOf, who: Who, n: Amount, may: bool, new_targets: bool },
+    /// targets for each if `new_targets` (707.10c), with the exceptions `exc`
+    /// ("except that the copy is red", 707.9b). Choice: yes/no if `may`.
+    CopySpell { of: SpellOf, who: Who, n: Amount, may: bool, new_targets: bool, exc: crate::copies::Except },
     /// Exile the card of the triggered ability's event, if it is still that
     /// card in a graveyard ("exile that card").
     ExileEventCard,
@@ -1026,6 +1027,8 @@ pub enum Ext {
     AlphaC(crate::alpha_c::AC),
     /// Limited Edition Alpha, lane B (`alpha_b.rs`, ENGINE.md 290.2).
     AlphaB(crate::alpha_b::AB),
+    /// Limited Edition Alpha, lane F (`alpha_f.rs`, ENGINE.md 290.6).
+    AlphaF(crate::alpha_f::AF),
 }
 
 /// What a delayed trigger is about ("that card", "that much").
@@ -1345,6 +1348,7 @@ impl Op {
             Op::Ext(Ext::AlphaA(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaC(x)) => x.uses_event(),
             Op::Ext(Ext::AlphaB(x)) => x.uses_event(),
+            Op::Ext(Ext::AlphaF(x)) => x.uses_event(),
             Op::DealDamage { amount, .. } | Op::DamageAll { amount, .. } => amt(amount),
             Op::DamagePlayer { amount, who: w } => amt(amount) || who(w),
             Op::Draw { who: w, n } | Op::GainLife { who: w, n } | Op::LoseLife { who: w, n } | Op::DiscardRandom { who: w, n } => {
@@ -1386,6 +1390,7 @@ impl Op {
             Op::Ext(Ext::AlphaA(x)) => x.jump_target(),
             Op::Ext(Ext::AlphaC(x)) => x.jump_target(),
             Op::Ext(Ext::AlphaB(x)) => x.jump_target(),
+            Op::Ext(Ext::AlphaF(x)) => x.jump_target(),
             _ => None,
         }
     }

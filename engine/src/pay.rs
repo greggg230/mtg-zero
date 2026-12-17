@@ -1146,7 +1146,7 @@ impl Game {
     /// Colours among permanents `p` controls matching `f` (Mox Amber).
     pub(crate) fn colors_among(&self, p: PlayerId, f: &Filter) -> ManaMask {
         let ctx = crate::cast::Ctx { controller: p, source: None };
-        self.permanents_of(p).filter(|&c| self.card_matches(f, c, &ctx)).fold(0, |m, c| m | self.def_of(c).colors)
+        self.permanents_of(p).filter(|&c| self.card_matches(f, c, &ctx)).fold(0, |m, c| m | self.colors_of(c))
     }
 
     pub(crate) fn count_controlled(&self, p: PlayerId, f: &Filter) -> u32 {
