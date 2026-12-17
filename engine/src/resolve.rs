@@ -700,15 +700,14 @@ impl Game {
             return DamageSource { controller: f.controller, ..self.damage_source_of(f.source.idx) };
         }
         // A permanent that left: as it last existed on the battlefield (CR
-        // 608.2h, 113.7a; `lki_qualities`, kept for the turn it left). Only in
-        // a table of lane C's cards: in the others the printed ones are still
-        // read, a bug whose fix moves a recorded digest (ENGINE.md 290.3).
-        if self.db.ac.gone_source_lki && f.ability.slot != crate::db::AbilitySlot::Spell {
+        // 608.2h, 113.7a; `lki_qualities`, kept for the turn it left; ENGINE.md
+        // 290.3.4).
+        if f.ability.slot != crate::db::AbilitySlot::Spell {
             if let Some(&(_, d)) = self.lki_qualities.iter().rev().find(|x| x.0 == f.source) {
                 return DamageSource { controller: f.controller, ..d };
             }
         }
-        // A spell, or a source that left (last known information: printed).
+        // A spell, or a source that wasn't on the battlefield this turn: printed.
         let d = self.db.def(f.source_def);
         DamageSource {
             controller: f.controller,

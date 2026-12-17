@@ -338,3 +338,36 @@ fn cr_608_2h_202_3e_thor_a_countered_x_spell_deals_its_mana_value_with_x() {
     assert_eq!(g.obj(z).zone, Zone::Graveyard, "countered\n{}", log(&g));
     assert_eq!(g.life(1), 17, "3 damage: X 2 and {{G}}\n{}", log(&g));
 }
+
+// ---- the source of damage that has left (ENGINE.md 290.3.4) -----------------
+
+/// Walking Ballista removes its last +1/+1 counter to ping and dies with the
+/// ability on the stack: the damage is dealt by it as it last existed on the
+/// battlefield (CR 113.7a, 608.2h), with the lifelink it had there (702.15c),
+/// which it isn't printed with.
+#[test]
+fn cr_608_2h_a_gone_source_deals_damage_with_the_lifelink_it_had() {
+    let mut g = Scenario::new(CardDb::cube())
+        .spec(|s| s.auto_single = false)
+        .library(0, &["Island"; 5])
+        .library(1, &["Island"; 5])
+        .battlefield(0, &["Walking Ballista"])
+        .counters(0, "Walking Ballista", Counter::P1P1, 1)
+        .start();
+    let c = g.card(0, "Walking Ballista", Zone::Battlefield);
+    let ping = |mut g: Game| {
+        let a = *g.offered().iter().find(|o| matches!(o, Choice::Ability(x, _) if *x == c)).expect("the ping");
+        g.choose(a);
+        while g.kind() != Some(DecisionKind::Priority) {
+            let to = Choice::Target(Target::Player(1));
+            let o = if g.has_option(to) { to } else { g.offered()[0] };
+            g.choose(o);
+        }
+        assert_eq!((g.obj(c).zone, g.stack().len()), (Zone::Graveyard, 1), "{}", g.log_lines().join("\n"));
+        g.pass_until(|g| g.stack().is_empty());
+        [g.life(0), g.life(1)]
+    };
+    assert_eq!(ping(g.clone()), [20, 19], "no lifelink");
+    g.add_effect_until_eot(c, engine::db::Mod::Keywords(engine::db::KwSet(1 << engine::db::Kw::Lifelink as u32)), 0);
+    assert_eq!(ping(g), [21, 19]);
+}

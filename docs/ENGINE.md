@@ -51728,12 +51728,18 @@ Urza, Terror, Throne of Bone, Tsunami, Tunnel, Twiddle, Volcanic Eruption, Winte
   graveyard.
 * **Gloom** makes the abilities of white enchantments on the battlefield cost more, not those of cards elsewhere.
 
-#### 290.3.4 A bug outside the cards, left as it is
+#### 290.3.4 Damage from a source that has left (a fix for every table)
 
-**Damage from an ability whose source has left uses the source's printed qualities** (its colour, lifelink, deathtouch), not
-those it last had (CR 608.2h, 113.7a). `Game::frame_damage_source` now reads the last known ones, but only in a table with an
-instruction of lane C's (`AcDb::gone_source_lki`): read in every table it moves one game of the cube digest (random game
-946 of 2,500). Fixing it for every format is a digest change for the maintainer to decide: drop that one condition.
+Damage from an ability whose source has left the battlefield is dealt by the source as it last existed there (CR 608.2h,
+113.7a): its colours, card types, lifelink, deathtouch and infect then. `Game::frame_damage_source` read the printed ones
+(lanes a and c found it); it now reads `Game::lki_qualities` in every table. Lane c's branch had it only for its own.
+Test: `rules_lki_mana_value::cr_608_2h_a_gone_source_deals_damage_with_the_lifelink_it_had` (Walking Ballista, given
+lifelink, removes its last counter), which fails without the fix.
+
+The cube digest is re-recorded on purpose: `digests.txt` `d8e693028c5d69b6` -> `b6021c57c36dc795`. One game of 2,500
+changes, random game 946: a Phlage, Titan of Fire's Fury that had been given lifelink left with its ability on the stack,
+and its damage now gains its controller life. Every other digest is equal (constructed, eoe, metagame, driver, the three
+pair ones, dealt).
 
 #### 290.3.5 Encoding
 

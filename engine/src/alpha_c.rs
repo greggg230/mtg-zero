@@ -127,10 +127,6 @@ pub struct AcDb {
     pub mv_is_x: bool,
     pub mana_flare: bool,
     pub spend_as: bool,
-    /// Damage from an ability whose source left the battlefield is dealt by
-    /// the source as it last existed there (CR 608.2h): in a table with an
-    /// instruction of lane C's (`Game::frame_damage_source`).
-    pub gone_source_lki: bool,
     /// An ability triggers whenever a permanent is tapped for mana
     /// (`EventKind::TappedForMana`).
     pub tapped_for_mana: bool,
@@ -175,7 +171,6 @@ impl AcDb {
             mv_is_x: defs.iter().any(|d| d.ac.mv_is_x),
             mana_flare,
             spend_as,
-            gone_source_lki: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(_)))),
             tapped_for_mana: defs.iter().any(|d| d.triggers.iter().any(|t| t.event == crate::db::EventKind::TappedForMana)),
             damage_taken: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(AC::RememberDamageTaken)))),
             turn_untapped_lands: has(&|op| matches!(op, Op::Ext(Ext::AlphaC(AC::DamageEventPlayerTurnLands)))),
