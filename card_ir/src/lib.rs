@@ -11,7 +11,7 @@
 pub mod generated;
 pub mod support;
 
-pub use generated::{cats, enums, nodes, unions, IR_VERSION, SCHEMA_SHA256, TAG_CATEGORY};
+pub use generated::{cats, enums, nodes, slots, unions, IR_VERSION, SCHEMA_SHA256, TAG_CATEGORY};
 pub use support::{Count, Never};
 
 use serde::Deserialize;

@@ -31,6 +31,9 @@
   "CardTypeOrSubtypeFilter": [
    "CardTypeOrSubtypeFilter"
   ],
+  "CastOnlyBeforeStep": [
+   "CastOnlyBeforeStep"
+  ],
   "ChooseCardNameAsEnters": [
    "ChooseCardNameAsEnters"
   ],
@@ -345,6 +348,7 @@
    "GrantFlashbackToTargetCardUEOT",
    "GrantKeywordsUEOTAndPutCounters",
    "GrantKeywordsUEOTThenExplores",
+   "GrantLifeForColorlessUntilEndOfTurn",
    "GrantLifeToEachOpponent",
    "GrantProtectionOfChoiceUEOT",
    "GrantTriggeredAbilityUEOT",
@@ -434,6 +438,7 @@
    "PlayExiledCardFreeIfAnyLibraryAtMost",
    "PoisonCountersEqualToDamage",
    "PossibilityTechnicianETBEffect",
+   "PowerPumpThenDestroyIfAttacked",
    "PreventAllCombatDamageThisTurn",
    "PreventCombatDamageToAndByTarget",
    "PumpAllCreaturesUEOT",
@@ -486,6 +491,7 @@
    "ReconfigureAttach",
    "ReconfigureUnattach",
    "ReflexiveWhenYouDo",
+   "RegenerateSource",
    "RegenerateTargetCreature",
    "RemoveACounterFromSelf",
    "RemoveAllCountersAddManaPerCounter",
@@ -847,6 +853,9 @@
   ],
   "TriggeredAbility": [
    "TriggeredAbility"
+  ],
+  "UntapLimit": [
+   "UntapLimit"
   ]
  },
  "classes": {
@@ -5898,12 +5907,14 @@
      "type": {
       "of": {
        "categories": [
+        "CastOnlyBeforeStep",
         "DoesntUntap",
         "EnteringDoesntCauseTriggers",
         "GrantsTriggerToCreatures",
         "MultiManaLandsProduceColorless",
         "SpellTaxPerOtherSpellThisTurn",
-        "StateTrigger"
+        "StateTrigger",
+        "UntapLimit"
        ],
        "t": "ref"
       },
@@ -6168,6 +6179,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "CastAnotherSpellThisTurn"
+  },
+  "CastOnlyBeforeStep": {
+   "category": "CastOnlyBeforeStep",
+   "fields": [
+    {
+     "annotation": "str",
+     "default": "combat_damage",
+     "name": "step",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.roto_board_statics",
+   "qualname": "CastOnlyBeforeStep"
   },
   "CastOrCopy": {
    "category": "TriggerPredicate",
@@ -11980,6 +12009,13 @@
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "GrantKeywordsUEOTThenExplores"
   },
+  "GrantLifeForColorlessUntilEndOfTurn": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_mana",
+   "qualname": "GrantLifeForColorlessUntilEndOfTurn"
+  },
   "GrantLifeToEachOpponent": {
    "category": "Effect",
    "fields": [
@@ -15325,6 +15361,43 @@
    "module": "mtg_bot.effects.pt_formulas",
    "qualname": "PowerPlusGreatestManaValueOfOtherArtifactsPT"
   },
+  "PowerPumpThenDestroyIfAttacked": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "frozenset[KeywordSpelling]",
+     "default": [],
+     "name": "keywords",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "keyword"
+      },
+      "t": "set"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_board",
+   "qualname": "PowerPumpThenDestroyIfAttacked"
+  },
   "PowerToughnessBonus": {
    "category": "LayerPayload",
    "fields": [
@@ -16974,6 +17047,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "ReflexiveWhenYouDo"
+  },
+  "RegenerateSource": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_zones",
+   "qualname": "RegenerateSource"
   },
   "RegenerateTargetCreature": {
    "category": "Effect",
@@ -22544,6 +22624,56 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "UntapChosenPermanents"
+  },
+  "UntapLimit": {
+   "category": "UntapLimit",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "limit",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "while_source_untapped",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "lands",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.roto_board_statics",
+   "qualname": "UntapLimit"
   },
   "UntapSelf": {
    "category": "Effect",

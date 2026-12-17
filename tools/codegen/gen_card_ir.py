@@ -84,6 +84,8 @@ class Gen:
         self.ref_enums: dict[tuple[str, ...], str] = {}
         self.unions: dict[str, tuple[str, list[tuple[str, dict]]]] = {}
         self.defaults: list[str] = []
+        # Multi-category slots: (alias, enum name) per field, see `slot_refs`.
+        self.slots: list[tuple[str, str]] = []
 
     # ---- types ------------------------------------------------------------
     def ref_enum(self, cats: list[str]) -> str:
@@ -142,6 +144,14 @@ class Gen:
         if k == "union":
             return f"unions::{self.union(t)}"
         raise SystemExit(f"unknown IR type {t}")
+
+    def slot_refs(self, t: dict) -> set[str]:
+        """The enums of the multi-category refs in a field's type. Such an enum is named after its
+        member categories, so a new class renames it; `slots` gives each field's a fixed alias."""
+        if t["t"] == "ref":
+            return {self.ref_enum(t["categories"])} if len(t["categories"]) > 1 else set()
+        of = [t["of"]] if t["t"] in ("opt", "list", "set") else t.get("items", [])
+        return set().union(*(self.slot_refs(x) for x in of))
 
     @staticmethod
     def rust_default_json(t: dict):
@@ -227,6 +237,14 @@ class Gen:
             out.append("    }")
         out.append("}")
         out.append("")
+        out.append("/// A fixed name per field whose values span several categories (`<Class><Field>`): the enum's own")
+        out.append("/// name lists its categories, so it changes whenever a card adds one. Use these in consumers.")
+        out.append("pub mod slots {")
+        out.append("    use super::cats;")
+        for alias, name in sorted(self.slots):
+            out.append(f"    pub type {alias} = cats::{name};")
+        out.append("}")
+        out.append("")
         out.append("/// Untagged unions of a scalar and an object (e.g. `int | Formula`).")
         out.append("pub mod unions {")
         out.append("    use super::{cats, enums};")
@@ -271,6 +289,9 @@ class Gen:
         for f in c["fields"]:
             ty = self.rust(f["type"], True)
             ident = field_ident(f["name"])
+            refs = self.slot_refs(f["type"])
+            if len(refs) == 1:
+                self.slots.append((name + camel(f["name"]), refs.pop()))
             if not f["required"]:
                 d = f["default"]
                 rd = self.rust_default_json(f["type"])

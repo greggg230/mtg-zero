@@ -2662,6 +2662,16 @@ impl CardDb {
         EOE_TABLE.get_or_init(|| CardDb::from_document(&load_eoe_document()).leak())
     }
 
+    /// The card table of Limited Edition Alpha: the set's cards (the ones the cube also holds
+    /// included, lowered from this pool's export of the same parser), then their tokens. A
+    /// separate table, like [`eoe`](Self::eoe): no other table sees it. Unsupported cards are
+    /// allowed while the port is under way: they stay out of `by_name`, and the support report
+    /// (`tests/support.rs`) lists their blockers.
+    pub fn alpha() -> &'static CardDb {
+        static ALPHA: OnceLock<&'static CardDb> = OnceLock::new();
+        ALPHA.get_or_init(|| CardDb::from_document(&load_alpha_document()).leak())
+    }
+
     /// Is this the EoE card table ([`eoe`](Self::eoe))? Its definitions take the
     /// encoding's EoE identities (`az::identity`, ENGINE.md 105); every other
     /// table the cube's. (No rules read it.)
@@ -2840,6 +2850,14 @@ pub const EOE_IR: &str = include_str!("../../data/cards/eoe.ir.json");
 
 pub fn load_eoe_document() -> card_ir::Document {
     card_ir::load_document(EOE_IR).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The checked-in Limited Edition Alpha IR (all of the set the parser reads), compiled in;
+/// encoded with the cube's schema.
+pub const ALPHA_IR: &str = include_str!("../../data/cards/alpha.ir.json");
+
+pub fn load_alpha_document() -> card_ir::Document {
+    card_ir::load_document(ALPHA_IR).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The EoE card table once lowered (`CardDb::eoe`, `CardDb::is_eoe`).

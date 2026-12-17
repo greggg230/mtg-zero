@@ -1016,6 +1016,23 @@ fn eoe_support_report() {
     assert!(r.blocked.iter().all(|(_, b)| !b.is_empty()));
 }
 
+/// The support report over Limited Edition Alpha's card table (`CardDb::alpha`): the cards of the
+/// set the parser reads. `cargo test -p engine --test support alpha -- --nocapture` prints it;
+/// `SUPPORT_DUMP` and `SUPPORT_LIST` as for the cube.
+#[test]
+fn alpha_support_report() {
+    let r = SupportReport::from_db(CardDb::alpha());
+    if let Ok(path) = std::env::var("SUPPORT_LIST") {
+        std::fs::write(&path, r.supported.join("\n")).unwrap();
+    }
+    if let Ok(path) = std::env::var("SUPPORT_DUMP") {
+        let s: String = r.blocked.iter().map(|(n, b)| format!("{n}\t{}\n", b.join(" | "))).collect();
+        std::fs::write(&path, s).unwrap();
+    }
+    println!("{}", r.render(60));
+    assert!(r.blocked.iter().all(|(_, b)| !b.is_empty()));
+}
+
 /// The legacy cards of constructed play (`data/cards/legacy.ir.json`: the
 /// Delver mirror's two, ENGINE.md 54; the Legacy Doomsday deck's ten, 124;
 /// the Legacy Sneak and Show deck's six, 123; the Delver 75's five sideboard

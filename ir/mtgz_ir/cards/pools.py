@@ -65,6 +65,9 @@ ROTO_POOL_FILES: tuple[str, ...] = ("cube_roto.json",) + CUSTOM_CARD_FILES
 # ENGINE.md 122): Consign to Memory, Hydroblast, Meltdown, Price of Progress,
 # Rough // Tumble.
 LEGACY_POOL_FILES: tuple[str, ...] = ("legacy_delver.json",)
+# Limited Edition Alpha (LEA), all 290 cards, the ones the cube also holds included: a card table
+# of its own (mtg-zero). Scryfall records. In no other pool.
+ALPHA_POOL_FILES: tuple[str, ...] = ("alpha.json",)
 EOE_POOL_FILES: tuple[str, ...] = (
     "edge_of_eternities.json",
     "stellar_sights.json",
@@ -77,6 +80,7 @@ POOLS: dict[str, tuple[str, ...]] = {
     "eoe": EOE_POOL_FILES,
     "roto": ROTO_POOL_FILES,
     "legacy": LEGACY_POOL_FILES,
+    "alpha": ALPHA_POOL_FILES,
 }
 DEFAULT_POOL = "all"
 # The pool the modeling campaign, deck pool, and self-play target.

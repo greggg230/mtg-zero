@@ -15,7 +15,7 @@ use super::Lowerer;
 use crate::db::{EventKind, Filter, Mod, TrigPred, TriggerDef};
 use crate::layers::Until;
 use crate::program::{Builder, Ext, On, Op, Who};
-use card_ir::{cats, nodes};
+use card_ir::{cats, nodes, slots};
 
 /// A card's state-triggered abilities (CR 603.8; the IR's `board_rules`):
 /// "When <its source has no <kind> counters on it>, <effect>" -> a
@@ -23,17 +23,14 @@ use card_ir::{cats, nodes};
 /// condition (`TrigPred::Source`), checked by `Game::check_state_triggers`.
 /// (The category's other rules are static abilities, lowered by
 /// `lands_c::printing_board_rules`, ENGINE.md 270.3, 270.4.)
-pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger]) -> Vec<TriggerDef> {
-    use cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
+pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[slots::CardPrintingBoardRules]) -> Vec<TriggerDef> {
+    use slots::CardPrintingBoardRules as R;
     let mut out = Vec::new();
     for r in rules {
         let st = match r {
             R::StateTrigger(st) => st,
-            R::DoesntUntap(_)
-            | R::EnteringDoesntCauseTriggers(_)
-            | R::GrantsTriggerToCreatures(_)
-            | R::MultiManaLandsProduceColorless(_)
-            | R::SpellTaxPerOtherSpellThisTurn(_) => continue,
+            // (`lands_c::printing_board_rules` names every other rule.)
+            _ => continue,
         };
         let nodes::StateTrigger { condition, ability } = st;
         let cats::HasNoCountersOfKind::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) = &**condition;

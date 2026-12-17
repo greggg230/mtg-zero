@@ -6,6 +6,7 @@ files mtg-zero checks in, all from the current inputs:
 
     data/cards/powerlsv.ir.json     the PowerLSV cube (pool ``cube``)
     data/cards/legacy.ir.json       constructed play's legacy cards (pool ``legacy``)
+    data/cards/alpha.ir.json        Limited Edition Alpha (pool ``alpha``)
     data/cards/eoe.ir.json          the Edge of Eternities sealed cards (pool ``eoe``, filtered)
     data/cards/powerlsv.schema.json the schema the three were encoded with
     card_ir/src/generated.rs        the Rust types generated from that schema
@@ -35,9 +36,9 @@ IR_DIR = ROOT / "ir"
 DATA = IR_DIR / "data"
 CARDS = ROOT / "data" / "cards"
 GENERATED = ROOT / "card_ir" / "src" / "generated.rs"
-POOLS = ("cube", "legacy", "eoe")
+POOLS = ("cube", "legacy", "eoe", "alpha")
 SCHEMA_NAME = "powerlsv.schema.json"
-IR_NAMES = ("powerlsv.ir.json", "legacy.ir.json", "eoe.ir.json")
+IR_NAMES = ("powerlsv.ir.json", "legacy.ir.json", "eoe.ir.json", "alpha.ir.json")
 
 for p in (IR_DIR, ROOT / "tools" / "codegen"):
     if str(p) not in sys.path:

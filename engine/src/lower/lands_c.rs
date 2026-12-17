@@ -11,7 +11,7 @@ use crate::db::{types, TriggerDef};
 use crate::lands_c::{LcDef, LC};
 use crate::mana::ManaCost;
 use crate::program::{Builder, Ext, Op, Who};
-use card_ir::{cats, nodes};
+use card_ir::{cats, nodes, slots};
 
 /// The board rules of a printing of card types `ty`: its lane-C facts and
 /// the triggered abilities it grants every creature (appended to its
@@ -20,10 +20,10 @@ use card_ir::{cats, nodes};
 /// that isn't a permanent, refused.
 pub(crate) fn printing_board_rules(
     l: &mut Lowerer,
-    rules: &[cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger],
+    rules: &[slots::CardPrintingBoardRules],
     ty: u16,
 ) -> (LcDef, Vec<TriggerDef>) {
-    use cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
+    use slots::CardPrintingBoardRules as R;
     let mut out = LcDef::default();
     let mut granted = Vec::new();
     // (A state trigger, Dark Depths', is lowered by `lands_a::lower_board_rules`, ENGINE.md 270.1, 270.4.)
@@ -81,6 +81,9 @@ pub(crate) fn printing_board_rules(
             }
             // A state-triggered ability (Dark Depths'): `lands_a::lower_board_rules`.
             R::StateTrigger(_) => {}
+            R::CastOnlyBeforeStep(_) | R::UntapLimit(_) => {
+                l.unsupported(format!("CardPrinting.board_rules({})", r.tag()));
+            }
         }
     }
     (out, granted)
