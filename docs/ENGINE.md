@@ -51949,7 +51949,15 @@ copy its active player controls, but no test has one.
 
 #### 290.5.7 Results
 
-@RESULTS@
+* **Tests**: `cards_alpha_e` 35 (in debug too), `tests/ir` 2,904 (`test_alpha_combat.py` among them), the full engine and
+  card_ir suites green (`cards_suite` 1,935, `rules_suite` 511, `az` 63). Every ruling of the ten cards is tagged on a test but one, about
+  planeswalkers, which Alpha doesn't have (`triage.tsv`: not reachable); `tools/rulings_doc.py`: none untested.
+* **Digests**, all equal: cube b6021c57c36dc795, constructed c42da37a7e711e37, eoe 818d75393adb57e8, metagame
+  b7669c0704ab168b, driver 836b241287e47c5b, the three pair ones.
+* **Fuzz** (`--pool alpha`, focus the ten cards): 1,500 games clean, all 257 supported Alpha cards played (False Orders the least,
+  34 times; every other one of the ten over 140 times); 150 games each with `--belief 2`, `--chance 10` and `--hidden`, all clean. The rules check
+  ran in them: 2,749 declarations of blocks and 1,287 damage divisions in the 1,500 games.
+* **No card of Alpha adds a combat phase**, so the rulings about several are tested with one added by hand.
 
 ### 290.7 The lanes together (wave 1: 290.1, 290.2, 290.3; branch `feat/alpha-cards`)
 
