@@ -52180,3 +52180,56 @@ fuzz: 6,000 games clean (seeds 0, 20000 and 30000 on), every card used; `--chanc
 `--belief 2` and `--hidden` 300 each, all clean.
 
 Tests: `tests/cards_alpha_x.rs`.
+
+## 291. Mulligans learnt by exploration: kind branches at the keep / mulligan decision and its outcome value target (zero-core `feat/kind-branches`; branch `feat/mull-explore`, 2026-12-17)
+
+**Why.** The EoE sealed runs (eoe3 and on) keep almost every opening hand, 0-land and 7-land hands included. A self-play
+game only learns what a mulligan is worth from the games in which it mulligans. The net keeps, so those games are rare,
+and the value of a mulligan at the keep / mulligan decision stays the net's own guess. No mulligan rule is to be written
+(no land count, no keep heuristic: DESIGN.md §0, pure self-play). The fix is to make self-play try the other option and
+learn from the result.
+
+**What.** Two zero-core run settings (zero-core docs/search.md 2.11.2 and 3.23, docs/az.md 89), both off by default and
+byte-identical when off:
+
+* `selfplay_branch_rule = 'kind'` with `selfplay_branch_tags = '2'` (and `selfplay_branch = p`). With probability p, a
+  self-play game spawns one branch. The branch point is drawn uniformly (a reservoir) among the game's decisions whose
+  class (`SearchGame::decision_tag`) is listed. The branch plays one of the other options there, drawn uniformly among
+  the root's actions that `branch_alt_ok` accepts (here, mulligan a kept hand or keep a mulliganed one), and then plays
+  on by self-play to the end. As with every branch, the deviation is not recorded. The branch's later rows (the new
+  hand's keep / mulligan decision, the cards to bottom, the rest of the game) are recorded with the branch's own
+  outcome, and the game itself plays and records exactly as it would without the branch. The branches count in the
+  rolling quotas like the other rules' branches, and they never merge.
+* `value_q_tags = '2:0'`. At decisions of the listed classes, a self-play row's value target q becomes
+  (1 - v)·z + v·q (here v = 0: the game's outcome alone, with no search value blended in). z is unchanged, so the
+  records/2 replay stays exact. The other rows keep `value_q` as it is.
+
+MTG's classes are `1 + DecisionKind` (ENGINE.md 149): the keep / mulligan decision is 2. The test checks the number
+(`MULL`), so a reordering of `DecisionKind` fails it. The EoE game (`MtgEoeAzL`) now forwards `MtgAz`'s `decision_tag`
+and `branch_alt_ok`; before this it used zero-core's defaults (0, and every option allowed). EoE has no `ANSWERS`, so
+its search trees never read the tag (`tree::tag_of` is 0), and the only readers are the branch rules and
+`value_q_tags`. The one other effect is on an EoE near-tie branch run (`BranchInfo.tag`, the runner-up filter), and
+none exists. The EoE digests are unaffected (they play no branches).
+
+**Off by default.** Both settings default to `''`. Turn them on for a run with
+`--selfplay-branch 0.5 --selfplay-branch-rule kind --selfplay-branch-tags 2 --value-q-tags 2:0`. The farm worker's
+settings tables know both settings (zero-core `crates/worker/src/run_settings.json`, `settings.rs`; class `play`).
+
+**Costs.** Each branch is one extra game from the branch point on, as with the uniform rule (p = 0.5 adds about half
+a game per game). `value_q_tags` is free.
+
+**Tests.** `engine/tests/az.rs::eoe_kind_branches_take_the_other_mulligan_option` checks the following on EoE sealed
+(arena collation), driven by zero-core's driver with a uniform-priors evaluator:
+
+* The tag is 2 exactly at keep / mulligan decisions.
+* `Kind([2])` branches only there and plays an option other than the game's own.
+* The games without branching are unchanged (moves, results, rows).
+* A branch's rows carry its own outcome.
+* `value_q_tags [(2, 0)]` changes q only (to z) at those rows, and leaves x, pi and z alone.
+
+zero-core's own tests are in docs/az.md 89.4.
+
+**Not yet run.** The gates (`optin-core`, including farm compatibility), zero-core's `smoke_all` and the checkpoint
+compatibility check wait for the end of the live run. **Measured:** nothing yet. The A/B forks eoe3 at 713 (game
+`mtg_eoe_v6`) into a control and a run with both settings, for about 40 iterations each. It measures the keep rate of
+0-, 1- and 6-7-land hands and the paired win rate against eoe3@713.

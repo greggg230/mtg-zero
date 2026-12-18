@@ -5803,3 +5803,120 @@ fn layout_v9_is_checked_in_and_widens_layout_v8_exactly() {
         assert_eq!(s9[t.seg as usize]["name"].as_str().unwrap(), t.name);
     }
 }
+
+/// Kind branches at the mulligan and its outcome-weighted value target (ENGINE.md 291; zero-core docs/search.md 2.11.2,
+/// 3.23) on EoE sealed: the game's decision class of a keep / mulligan decision is `1 + DecisionKind::Mulligan` = 2 (the
+/// EoE game forwards `MtgAz`'s `decision_tag`); a driver with `branch` rule kind [2] branches only at a keep / mulligan
+/// decision, plays the other option there (a kept hand mulliganed, or a mulligan kept), records nothing at the deviation
+/// and labels its rows with its own outcome, while its game plays and records exactly as without it; `value_q_tags`
+/// [(2, 0)] changes only the rows' q (z, x, pi as without it).
+#[test]
+fn eoe_kind_branches_take_the_other_mulligan_option() {
+    use engine::az::eoe::MtgEoeV6Az;
+    use engine::DecisionKind;
+    use zero_search::driver::{BranchCfg, BranchRule, Driver, DriverCfg, KeyKind, NnSeat, SeatCfg};
+    const MULL: u16 = 1 + DecisionKind::Mulligan as u16;
+    assert_eq!(MULL, 2, "the run setting's tag for the mulligan (selfplay_branch_tags '2', value_q_tags '2:0')");
+    let spec = r#"{"sealed": {"set": "eoe", "collation": "arena"}, "max_turns": 30}"#;
+    // a game's opening decisions: the keep / mulligan decision is class 2, and only it
+    let sp = MtgEoeV6Az::parse_spec(spec).unwrap();
+    for seed in 0..4 {
+        let mut g = MtgEoeV6Az::new_game(&sp, 2, seed).unwrap();
+        let (mut keys, mut legal, mut seen) = (Vec::new(), Vec::new(), 0);
+        for _ in 0..40 {
+            if g.to_move().is_none() {
+                break;
+            }
+            let kind = g.0.g.pending_decision().map(|d| d.kind);
+            assert_eq!(g.decision_tag() == MULL, kind == Some(DecisionKind::Mulligan), "seed {seed}: {kind:?}");
+            seen += (kind == Some(DecisionKind::Mulligan)) as u32;
+            legal.clear();
+            g.legal_actions(&mut legal);
+            g.step(legal[0], &mut keys).unwrap();
+        }
+        assert!(seen >= 2, "seed {seed}: both players' keep / mulligan decisions");
+    }
+    let run = |branch: bool, vq: bool| {
+        let mut s = NnSeat::eval(0, 4);
+        s.selfplay = true;
+        s.temp_moves = 4;
+        if vq {
+            s.value_q_tags = vec![(MULL, 0.0)];
+        }
+        let cfg = DriverCfg { spec: spec.into(), seats: vec![SeatCfg::Nn(s)], games: vec![vec![0, 0]; 6], keys: vec![("m".into(), KeyKind::Nn)],
+                              concurrency: 6, seed: 11, record: true, threads: 2, groups: 1, max_steps: 100_000, rolling: false, net: 0,
+                              queue_only: false, move_log: 100_000, aux: false, paired: false, sparse: false,
+                              branch: branch.then(|| BranchCfg { p: 1.0, moves: 1, temp: 2.0, differ: false, rule: BranchRule::Kind(vec![MULL]) }),
+                              starts: None, max_row_tokens: None };
+        let mut d = Driver::<MtgEoeV6Az>::new(cfg).unwrap();
+        let mut rows = Vec::new();
+        let mut take = |d: &mut Driver<MtgEoeV6Az>| {
+            let smp = d.take_samples();
+            let mut a = 0;
+            for r in d.take_results() {
+                let k = r.samples as usize;
+                rows.push((r, smp[a..a + k].to_vec()));
+                a += k;
+            }
+        };
+        while let Some(b) = d.next_batch(true).unwrap() {
+            let mut pri = Vec::new();
+            for r in 0..b.b {
+                let k = (b.opt_off[r + 1] - b.opt_off[r]) as usize;
+                pri.extend(std::iter::repeat_n(1.0 / k as f32, k));
+            }
+            let mut v = vec![0.0; b.b * 8];
+            for r in 0..b.b {
+                v[r * 8] = 0.5;
+                v[r * 8 + 1] = 0.5;
+            }
+            d.submit(b.id, &pri, &v, &vec![0.0; b.b * 8]).unwrap();
+            take(&mut d);
+        }
+        take(&mut d);
+        rows.sort_by_key(|(r, _)| (r.gid, r.branch.is_some()));
+        rows
+    };
+    let off = run(false, false);
+    let on = run(true, false);
+    let main: Vec<_> = on.iter().filter(|(r, _)| r.branch.is_none()).collect();
+    assert_eq!((main.len(), off.len()), (6, 6));
+    for ((r, s), (r0, s0)) in main.iter().zip(&off) {
+        assert_eq!((r.gid, &r.moves, &r.result, r.samples), (r0.gid, &r0.moves, &r0.result, r0.samples), "game {}: as without branching", r.gid);
+        assert!(s.iter().zip(s0).all(|(a, b)| a.x == b.x && a.pi == b.pi && a.z == b.z && a.q == b.q));
+    }
+    let br: Vec<_> = on.iter().filter(|(r, _)| r.branch.is_some()).collect();
+    assert_eq!(br.len(), 6, "p 1: one branch a game");
+    for (r, s) in &br {
+        let b = r.branch.as_ref().unwrap();
+        let (g, _) = &off[r.gid as usize];
+        let alt = b.alt.unwrap();
+        assert!(b.tag == MULL && alt != b.action && b.of >= 2 && b.merged.is_none(), "{b:?}");
+        // the branch: its game's moves to the branch point, then the other option of the keep / mulligan decision
+        let k = b.step as usize;
+        assert_eq!(r.moves[..k], g.moves[..k]);
+        assert_eq!((g.moves[k].1, r.moves[k].1), (b.action, alt));
+        assert!(r.samples > 0 && r.samples < r.decisions - b.decision, "{b:?}: {} rows of {} decisions", r.samples, r.decisions);
+        for x in s.iter() {
+            for j in 0..2 {
+                assert_eq!(x.z[j], r.result[(x.player as usize + j) % 2], "a branch's rows: its own outcome");
+            }
+        }
+    }
+    // value_q_tags [(2, 0)]: the same games and rows, q pulled to z at the keep / mulligan decisions only
+    let vq = run(true, true);
+    assert_eq!(vq.len(), on.len());
+    let (mut pulled, mut moved) = (0, 0);
+    for ((r, s), (r0, s0)) in vq.iter().zip(&on) {
+        assert_eq!((r.gid, &r.moves, &r.result, &r.branch), (r0.gid, &r0.moves, &r0.result, &r0.branch));
+        for (a, b) in s.iter().zip(s0) {
+            assert_eq!((&a.x, &a.pi, a.z, a.player), (&b.x, &b.pi, b.z, b.player));
+            if a.q != b.q {
+                assert_eq!(a.q, a.z, "a changed q is the outcome");
+                moved += 1;
+            }
+            pulled += (a.q == a.z && b.q != b.z) as u32;
+        }
+    }
+    assert!(moved > 0 && moved == pulled, "{moved} rows pulled to their outcome");
+}

@@ -200,6 +200,19 @@ impl<const H: bool> SearchGame for MtgEoeAzL<H> {
         self.0.record_setup()
     }
 
+    /// The pending decision's class, `MtgAz`'s (`1 + DecisionKind`, ENGINE.md 149; the mulligan's keep / mulligan
+    /// decision 2): read by zero-core's kind branches and `value_q_tags` (ENGINE.md 291). EoE has no `ANSWERS`, so its
+    /// search trees never read it (`tree::tag_of` is 0): forwarding it changes no search.
+    fn decision_tag(&self) -> u16 {
+        self.0.decision_tag()
+    }
+
+    /// `MtgAz`'s `branch_alt_ok` (ENGINE.md 233): which options are real alternatives for a one-deviation branch (not
+    /// a second copy of the same card, not a mana detail).
+    fn branch_alt_ok(&self, played: u16, alt: u16) -> bool {
+        self.0.branch_alt_ok(played, alt)
+    }
+
     fn libm_replay(spec: &MtgSpec) -> Option<String> {
         spec.libm_replay()
     }
