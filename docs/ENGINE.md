@@ -52281,3 +52281,24 @@ decisions) in the shards, the window and the training steps (zero-core docs/az.m
 eoe3-mull's is measured at its launch (below).
 
 **Digests.** The behaviour digests are unaffected: they set their seats explicitly and do not resolve run presets.
+
+**The escalation trigger and full-search classes (zero-core docs/az.md 91, 92; docs/search.md 3.24, 3.25).** The same
+zero-core branch adds two general self-play settings, both off by default and recorded in every config:
+`--selfplay-full-tags` (a list of decision tags whose decisions always get the full search; built and tested, OFF in
+eoe5) and `--selfplay-escalate 1` with `--escalate-delta/-neglect/-neglect-share/-samples`. After a fast (playout-cap)
+search the trigger values each root option one step on the root view: a visited option by its Q, an unvisited one by
+one walk (chance options averaged over `samples` walks). If an option the search neglected (visits <= neglect, or a
+share below neglect-share) is worth >= the best Q - delta, the fast result is discarded and the decision gets a full
+search (full sims, noise, recorded). Escalated rows carry an `escalated` flag in the game record, because they are a
+selected subset (decisions where the fast search looked wrong), not a random sample of fast decisions. Stats log the
+check / trigger rates by decision tag, the extra full share and the extra network rows. Farm workers refuse the keys
+until they run this release.
+
+**Calibration on eoe3-mull@753 weights with eoe5's settings (2026-12-19, desktop GPU shared with a farm worker).**
+delta 0, neglect 1, share 0, samples 4 (chosen): 19% of checked fast decisions escalate, +14% decisions searched full,
+leaves/game ~6,670 -> ~8,950, recorded rows/game 108 -> 170 (about a third escalated), local games/h about -30%. By
+tag: Priority 20%, Mulligan 41%, attackers 14%, blockers 22%, targets 15%. delta -0.02 gives +3.9% full, delta +0.02
++35%. The probe's bad hands: 0-land sevens are never checked (root view's fast search already visits the mulligan);
+the trigger fires on 3 of 4 one-land hands (P(mull) on those about 0.03 -> 0.10-0.13) and 1 of 4 six/seven-land hands;
+the other three need delta 0.05-0.1, far past the +15% budget. The trade-off taken: the +15% budget, three-quarters of
+the one-land hands, a quarter of the flood hands.
