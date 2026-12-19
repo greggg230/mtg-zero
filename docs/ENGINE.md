@@ -52243,3 +52243,41 @@ A kind branch is one of the iteration's games (docs/az.md 89.3): at p 0.5 about 
 the A/B arms play the same number of games. **Measured:** nothing yet. The A/B forks eoe3 at 713 (game
 `mtg_eoe_v6`) into a control and a run with both settings, for about 40 iterations each. It measures the keep rate of
 0-, 1- and 6-7-land hands and the paired win rate against eoe3@713.
+
+## 292. Root-view leaf values are the setting of every MTG and EoE run (zero-core `feat/hidden-root-view`, docs/az.md 90; branch `feat/root-view-default`, 2026-12-19)
+
+**Why.** Section 291's A/B ended level (the mulligan arm 51.05% +- 0.8 over 2,000 paired games against its control, at
+753) and mulligans barely moved (2.6% -> 2.9% of games; kept 0-land sevens still won 18%, mulliganed hands 40%). A probe of
+one such hand (eoe3-mull@753, a 0-land seven on the draw) found the cause in the search, not the training: EoE runs
+searched with zero-core's default 'mover' leaf values, so the keep's child - the opponent's first decisions - was valued
+by the opponent's row, which cannot see our hand (0.46: an average hand's guess), while the mulligan's child was valued by
+our own row (0.40). Our own row after the keep says 0.28. The search kept, the policy learned to keep (27% mulligans on
+that hand), and the outcome targets at the mulligan (291) could not overcome a search that misreads the keep. Root-view
+leaf values (zero-core docs/az.md 16, this file's 67) value those leaves on the root decider's own view; the Delver line
+has used them, with value-only samples 0.5, since 2026-10-29. EoE never did. The user decided (2026-12-19) that root
+view is THE setting, with no A/B, and that the general model resumes with it while its mulligans and win rate are
+measured.
+
+**What changes.** zero-core gains `GamePackage.hidden_info` (docs/az.md 90): a NEW run of a declared game gets
+`selfplay_leaf_value_view` 'root', `eval_leaf_value_view` 'root' and `selfplay_view_samples` 0.5 unless its preset or
+its flags set them. This package declares `mtg`, `mtg_v8`, `mtg_v7`, `mtg_eoe` and `mtg_eoe_v6` (`hidden_info=MTG_GAMES +
+EOE_GAMES`). `team_draft` is not declared: root view is unmeasured on the co-training draft, and its runs keep 'mover'.
+The Delver, meta3 and stew presets already set root view (`_META3_LAUNCH`, 67), so their new runs do not change. The
+EoE presets (`eoe-1`, `eoe-2`, `eoe-2e` and their smokes) and the plain `mtg-*` presets set nothing, so their new runs
+now search with root view.
+
+**Existing runs do not change.** Every config.json written by zero.run records every setting. A run therefore
+resumes, restarts or re-pins with exactly the leaf values it recorded. A config made before section 67 lacks the keys,
+and the core resolves those to 'mover' / 0, the values the run played with. On 2026-12-19 the configs under the run
+directories held: 53 `mtg` runs on root/root/0.5, 4 on root/mover/0.5, 2 on mover; every EoE run (9 `mtg_eoe`, 3
+`mtg_eoe_v6`: eoe1 to eoe4, eoe3-mctl/-mull, eoe-rg, eoe-gw, eoe4-lr/-s128) on mover/mover/0 recorded; and 21 runs made
+before section 67 (mtg1 to mtg5, delver1, the ab* / r2-* runs, td1) without the keys, which resolve to mover. The
+farm's runs follow their trainer's config each gen. Seat dicts and worker defaults stay 'mover': a seat names a view
+only when it is 'root'. A fork (`tools/fork_run.py --source`) copies its source's settings and prints `LEAF VALUES: the
+fork keeps ...` with the `--set` that adopts root view. A run's start logs its leaf values.
+
+**Costs.** One extra value-only inference row per leaf of the other seat, and value-only samples (0.5 x the recorded
+decisions) in the shards, the window and the training steps (zero-core docs/az.md 16.4). The EoE line's games/h against
+eoe3-mull's is measured at its launch (below).
+
+**Digests.** The behaviour digests are unaffected: they set their seats explicitly and do not resolve run presets.

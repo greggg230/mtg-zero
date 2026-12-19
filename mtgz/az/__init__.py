@@ -664,6 +664,11 @@ PACKAGE = register(GamePackage(
     specs={'mtg': SPEC, 'mtg_v8': SPEC, 'mtg_v7': SPEC, 'team_draft': SPEC_DRAFT, 'mtg_eoe': SPEC_EOE, 'mtg_eoe_v6': SPEC_EOE},
     dashboard_port=5340, hub_id='mtg_zero',
     env_prefix='MTGZ', presets=PRESETS,
+    # the hidden-information games (zero-core docs/az.md 90, docs/ENGINE.md 292): a NEW run of one searches with
+    # root-view leaf values in self-play and evaluation and records value-only samples (0.5) unless its preset or flags
+    # say otherwise; a recorded run keeps its own settings. (team_draft, the co-training draft, is not declared: its
+    # runs keep 'mover' until root view is measured there.)
+    hidden_info=MTG_GAMES + EOE_GAMES,
     tokens={'mtg': LAYOUT_V9, 'mtg_v8': LAYOUT_V8, 'mtg_v7': LAYOUT, 'team_draft': LAYOUT_DRAFT, 'mtg_eoe': LAYOUT_EOE7,
             'mtg_eoe_v6': LAYOUT_EOE},
     eval_specs={'mtg': eval_spec, 'mtg_v8': eval_spec, 'mtg_v7': eval_spec, 'mtg_eoe': eval_spec, 'mtg_eoe_v6': eval_spec},
