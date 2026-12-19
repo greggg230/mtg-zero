@@ -52229,7 +52229,17 @@ a game per game). `value_q_tags` is free.
 
 zero-core's own tests are in docs/az.md 89.4.
 
-**Not yet run.** The gates (`optin-core`, including farm compatibility), zero-core's `smoke_all` and the checkpoint
-compatibility check wait for the end of the live run. **Measured:** nothing yet. The A/B forks eoe3 at 713 (game
+**Gates (2026-12-18).** `gate.py optin-core` on 481dfa14 (zero-core 6426172 = 228d1bf + a timing-proof held-out
+test): PASSED with flaky retries - core cargo tests 248, checkpoint_compat byte identity against main 3767c6f2
+(visits and cq, 3563 samples each), the digest formats unchanged (EoE 818d75393adb57e8, driver 836b241287e47c5b,
+dealt a75b1b31516689fa), farm compat (worker = Python driver, records = trainer rows), `--test az` 66 and `--test hidden`
+28, the other games built against this core (glassroad, caverna, kingdombuilder), zero-core's pytest (two
+test_remoteplay timing tests passed on their retry alone). The 17 live-run-hazard tests the gate fences off (a paused
+run's supervisor on this machine: test_companion, test_encoding_guard, test_loop, test_run_infra) were run by hand
+with ZERO_ALLOW_LIVE_RUN_HAZARD=1: 74 passed. Two earlier runs of the gate failed only on load-timing tests that pass
+alone (the held-out test's wall-time compare, fixed in zero-core 6426172; a torch-worker yield race; a league refusal
+test whose worker connected after the local games ended) and on one transient submodule clone in the build-only step.
+A kind branch is one of the iteration's games (docs/az.md 89.3): at p 0.5 about a third of the quota are branches, so
+the A/B arms play the same number of games. **Measured:** nothing yet. The A/B forks eoe3 at 713 (game
 `mtg_eoe_v6`) into a control and a run with both settings, for about 40 iterations each. It measures the keep rate of
 0-, 1- and 6-7-land hands and the paired win rate against eoe3@713.
