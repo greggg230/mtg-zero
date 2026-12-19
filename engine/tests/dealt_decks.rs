@@ -479,6 +479,7 @@ fn answer(d: &mut Driver<MtgAz>, b: &zero_search::driver::Batch) {
 /// each match's result row and its samples.
 fn self_play(json: &str, matches: usize, seed: u64) -> Vec<(GameResult, Vec<Record>)> {
     let mut s = NnSeat::eval(0, 4);
+    s.leaf_value_view = zero_search::driver::LeafView::Root; // (MTG: root view only, docs/ENGINE.md 293)
     s.selfplay = true;
     s.temp_moves = 1000;
     let cfg = DriverCfg {

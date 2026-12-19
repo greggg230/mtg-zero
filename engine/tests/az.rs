@@ -4569,6 +4569,7 @@ fn selfplay_records_the_belief_target_with_the_samples() {
     let spec = serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": names, "p1": names}}).to_string();
     let run = |aux: bool| {
         let mut s = NnSeat::eval(0, 4);
+        s.leaf_value_view = zero_search::driver::LeafView::Root; // (MTG: root view only, docs/ENGINE.md 293)
         s.selfplay = true;
         s.sims_fast = Some(2);
         s.p_full = 0.5;
@@ -5838,6 +5839,7 @@ fn eoe_kind_branches_take_the_other_mulligan_option() {
     }
     let run = |branch: bool, vq: bool| {
         let mut s = NnSeat::eval(0, 4);
+        s.leaf_value_view = zero_search::driver::LeafView::Root; // (MTG: root view only, docs/ENGINE.md 293)
         s.selfplay = true;
         s.temp_moves = 4;
         if vq {

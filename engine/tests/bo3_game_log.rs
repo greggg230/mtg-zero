@@ -72,6 +72,7 @@ fn every_played_game_of_a_live_match_writes_one_line() {
     let path = dir.join("games-1.jsonl");
     game_log::set(Some(path.to_str().unwrap())).unwrap();
     let mut s = NnSeat::eval(0, 4);
+    s.leaf_value_view = zero_search::driver::LeafView::Root; // (MTG: root view only, docs/ENGINE.md 293)
     s.selfplay = true;
     s.temp_moves = 1000;
     let n = 12;

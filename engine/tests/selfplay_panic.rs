@@ -51,6 +51,7 @@ fn samples_hash(rs: &[Record]) -> u64 {
 /// driver's game_panics.
 fn play() -> (Vec<(GameResult, u64)>, Vec<GameFailure>, u64) {
     let mut seat = NnSeat::eval(0, 4);
+    seat.leaf_value_view = zero_search::driver::LeafView::Root; // (MTG: root view only, docs/ENGINE.md 293)
     seat.selfplay = true;
     let cfg = DriverCfg {
         spec: spec(),
