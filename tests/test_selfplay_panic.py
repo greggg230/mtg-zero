@@ -47,7 +47,7 @@ def _play(env):
     if env:
         os.environ['MTGZ_TEST_PANIC'] = env
     try:
-        seat = G.nn_seat('m', 2)
+        seat = G.nn_seat('m', 2, leaf_value_view='root')     # (MTG: root view only, ENGINE.md 293)
         drv = G.Driver('mtg', [[seat, seat]], spec=_spec(), concurrency=GAMES, seed=SEED, threads=2, groups=2,
                        rolling=True)
         drv.set_trace(True)

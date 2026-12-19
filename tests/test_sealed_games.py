@@ -46,7 +46,8 @@ def test_the_run_shim_logs_to_the_run(monkeypatch):
 
 
 def test_every_finished_game_is_logged_with_its_decks_modes_and_result(tmp_path):
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2,
+                     leaf_value_view='root')    # (MTG: root view only, ENGINE.md 293)
     h = G.seat_dict('heuristic')
     E.game_log(str(tmp_path / 'games' / 'games-1.jsonl'))
     assert E.game_log_path().endswith('games-1.jsonl')

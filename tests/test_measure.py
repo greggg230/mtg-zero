@@ -54,6 +54,9 @@ def test_fingerprints_read_a_recorded_replay(tmp_path):
     os.makedirs(run / 'models')
     ck = str(run / 'models' / 'iter_0007.pt')
     save(m, ck, {'iter': 7})
+    # (the run's config: MTG searches root view only, ENGINE.md 293)
+    (run / 'config.json').write_text(json.dumps({'selfplay_leaf_value_view': 'root', 'eval_leaf_value_view': 'root'}),
+                                     encoding='utf-8')
     # (against the random bot: a tiny random network alone only passes priority - nothing to count)
     reps = replay.record(ck, opp='random', games=6, sims=2, spec=spec_with_log(SPEC), chance_k=0, seed=4,
                          title='Generation 7', log=lambda *a: None)
