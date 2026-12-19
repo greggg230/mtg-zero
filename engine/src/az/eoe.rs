@@ -79,6 +79,7 @@ impl<const H: bool> SearchGame for MtgEoeAzL<H> {
     const NUM_FEATURES: usize = super::encode::NUM_FEATURES_V6;
     const MIN_PLAYERS: usize = <MtgAz as SearchGame>::MIN_PLAYERS;
     const MAX_PLAYERS: usize = <MtgAz as SearchGame>::MAX_PLAYERS;
+    const ROOT_VIEW_ONLY: bool = <MtgAz as SearchGame>::ROOT_VIEW_ONLY; // (docs/ENGINE.md 293)
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
     // (The EoE layout 7: the history's tail segments, ENGINE.md 286; layout 6 has none.)
     const TAILS: &'static [TailSeg] = if H { &tail_encode::TAILS_EOE7 } else { &[] };

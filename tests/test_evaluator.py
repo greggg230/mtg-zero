@@ -61,7 +61,10 @@ def run(tmp_path_factory):
 
 @pytest.fixture(scope='module')
 def models(tmp_path_factory):
-    d = tmp_path_factory.mktemp('models')
+    r = tmp_path_factory.mktemp('models')
+    # (their run's settings: root view - MTG searches only with it, ENGINE.md 293)
+    (r / 'config.json').write_text(json.dumps({'game': 'mtg_eoe', 'selfplay_leaf_value_view': 'root', 'eval_leaf_value_view': 'root'}))
+    d = r / 'models'
     return str(d), [tiny_net(str(d / f'iter_{k:04d}.pt'), seed=k) for k in range(4)]
 
 

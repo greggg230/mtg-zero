@@ -189,7 +189,7 @@ def test_forced_lines_through_the_driver(spot):
     modes = [('uniform', {}), ('actual', {})]
     out = {}
     for ci, cand in enumerate(cands):
-        rows, perf, specs = L.play_one(spot, modes, cand, ci, 0, UniformEvaluator(), {}, 1.0, 2, 3, seed=5, conc=8,
+        rows, perf, specs = L.play_one(spot, modes, cand, ci, 0, UniformEvaluator(), {'leaf_value_view': 'root'}, 1.0, 2, 3, seed=5, conc=8,
                                        threads=1, move_log=40)
         assert sorted(rows) == sorted(f'0|{m}|{ci}|{i}' for m, _ in modes for i in range(3))
         assert perf['games'] == 6 and perf['cut'] == 0

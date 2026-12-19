@@ -148,7 +148,8 @@ def test_a_resolver_mirror_is_evaluated_after_the_same_check(tmp_path):
     assert not (mirror / 'metrics.jsonl').exists() and not (tmp_path / 'mtgz-remote' / '.eval.lock').exists()
     m = remote.evaluate_mirror(str(mirror), 0)
     assert m['eval_yard']['opp'] == 'heuristic' and m['eval_yard']['games'] == 2 and m['eval_random']['games'] == 2
-    assert 'elo' in m and json.load(open(mirror / 'elo' / 'ratings.json'))['anchor'] == 'heuristic'
+    # (root-view evaluations rate in their own pool, '-rv': every MTG run's, docs/ENGINE.md 293)
+    assert 'elo' in m and json.load(open(mirror / 'elo' / 'visits-rv' / 'ratings.json'))['anchor'] == 'heuristic'
 
 
 def test_an_eval_net_mirror_is_evaluated_after_the_same_check(tmp_path):

@@ -73,6 +73,7 @@ def test_keep_h2h_on_a_tiny_network(tmp_path):
     m = make_net(G.info('mtg'), 'mtg', 'tokens', 16, 1, heads=2, aux=P.PACKAGE.aux_of('mtg'))
     ck = str(tmp_path / 'models' / 'iter_0000.pt')
     (tmp_path / 'models').mkdir()
+    (tmp_path / 'config.json').write_text(json.dumps({'game': 'mtg', 'selfplay_leaf_value_view': 'root', 'eval_leaf_value_view': 'root'}))   # (ENGINE.md 293)
     save(m, ck, {'iter': 0})
     out = K.keep_match(ck, games=4, sims=2, chance_k=0, threads=2, groups=1, spec=_spec(max_turns=12), max_steps=60_000,
                        arms='both')

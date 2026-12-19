@@ -192,6 +192,7 @@ def test_a_network_pilot_plays_the_same_comparison(builds, tmp_path):
     p, bs = builds
     torch.manual_seed(0)
     os.makedirs(tmp_path / 'r' / 'models')
+    (tmp_path / 'r' / 'config.json').write_text(json.dumps({'game': 'mtg_eoe', 'selfplay_leaf_value_view': 'root', 'eval_leaf_value_view': 'root'}))   # (ENGINE.md 293)
     ck = str(tmp_path / 'r' / 'models' / 'iter_0000.pt')
     save(make_net(G.info('mtg_eoe'), 'mtg_eoe', 'tokens', 16, 1, heads=2), ck)
     twin = dict(bs[0], name='twin')

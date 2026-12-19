@@ -197,7 +197,7 @@ def test_draw_credit_on_logged_games(tmp_path):
     from zero.net import make_net, save
     run = tmp_path / 'run'
     spec = json.dumps({'sealed': {'set': 'eoe', 'collation': 'paper', 'best_share': 0.5}, 'max_turns': 14})
-    seat_ = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat_ = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
     E.game_log(str(run / 'games' / 'games-1.jsonl'))
     try:
         drv = G.Driver('mtg_eoe', [[seat_, seat_]] * 3, spec=spec, concurrency=3, seed=4, threads=2)

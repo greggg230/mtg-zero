@@ -405,6 +405,25 @@ def test_eval_check_config_and_the_package_settings(tmp_path):
     assert p.returncode == 1 and 'eval_spec is unset' in p.stdout
 
 
+
+def test_the_worker_refuses_a_mover_job(tmp_path):
+    """docs/ENGINE.md 293 (zero-core docs/az.md 93): every MTG game is root-view-only - a self-play or evaluation job
+    whose settings give leaf_value_view 'mover' (an old EoE run's) is refused before it plays, naming the setting, by
+    the same driver configuration the worker's jobs build (job.rs / evaljob.rs); root passes."""
+    for game, preset in (('mtg', 'mtg-smoke'), ('mtg_eoe', 'eoe-smoke')):
+        cfg, cp = _smoke_cfg(tmp_path, preset)
+        assert cfg['game'] == game and cfg['selfplay_leaf_value_view'] == cfg['eval_leaf_value_view'] == 'root'
+        for args, key in (([], 'selfplay_leaf_value_view'), (['--eval'], 'eval_leaf_value_view')):
+            p = subprocess.run([WORKER, 'check-config', str(cp), '--json', *args], capture_output=True, text=True,
+                               encoding='utf-8')
+            assert p.returncode == 0 and json.loads(p.stdout)['driver_error'] is None, p.stdout[-1500:]
+            bad = tmp_path / f'bad-{game}.json'
+            bad.write_text(json.dumps(dict(cfg, **{key: 'mover'})), encoding='utf-8')
+            p = subprocess.run([WORKER, 'check-config', str(bad), '--json', *args], capture_output=True, text=True,
+                               encoding='utf-8')
+            err = json.loads(p.stdout)['driver_error'] or ''
+            assert p.returncode == 1 and "leaf_value_view 'mover' refused" in err and key in err, p.stdout[-1500:]
+
 @pytest.mark.skipif(not _onnx_ok(), reason='needs torch, onnx, onnxscript and onnxruntime')
 def test_an_eval_job_is_the_python_evaluation(tmp_path):
     """An eval job over aw/1 (PROTOCOL.md 5.2) with two small random MTG networks: one self-test per network (with

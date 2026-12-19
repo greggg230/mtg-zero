@@ -109,7 +109,7 @@ def test_the_delver_driver_branches_and_starts_from_the_archive(tmp_path):
     (tmp_path / 'play').mkdir()
     arch, _ = build(tmp_path, lib)
     A2 = FK.load_archive(str(tmp_path / 'archive.json'), 'mtg', SPEC)
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, sims_minor=2, temp_moves=60)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, sims_minor=2, temp_moves=60)
     d = G.Driver('mtg', [[seat, seat]] * 12, spec=SPEC, concurrency=12, seed=3, record=True, threads=4,
                  branch={'p': 0.5, 'moves': 3, 'temp': 2.0}, starts={'p': 0.5, 'specs': A2['specs']}, move_log=4000)
     rows = []

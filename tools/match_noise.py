@@ -110,7 +110,7 @@ def setup_engine(torch_threads=None):
 def nn_eval_seat(G, c):
     """mtg-4's evaluation seat (zero.run.Run.nn_seat at eval_sims): no temperature, no root noise."""
     return G.nn_seat('m', c['eval_sims'], c['c_puct'], chance_k=c['chance_k'], margin_w=c['margin_w'],
-                     redet=bool(c['redet']))
+                     redet=bool(c['redet']), leaf_value_view=c.get('eval_leaf_value_view', 'mover'))   # (the run's; ENGINE.md 293)
 
 
 def nn_selfplay_seat(G, c, greedy=False):
@@ -120,7 +120,8 @@ def nn_selfplay_seat(G, c, greedy=False):
     eps, temp = (0.0, 0) if greedy else (c['eps'], c['temp_moves'])
     return G.nn_seat('m', c['sims'], c['c_puct'], True, c['alpha'], eps, temp, c['sims_fast'],
                      c['p_full'], c['chance_k'], c['margin_w'], bool(c['redet']), c.get('policy_target', 'visits'),
-                     c.get('cq_c_visit', 50.0), c.get('cq_c_scale', 1.0), sims_minor=c.get('sims_minor', 0) or None)
+                     c.get('cq_c_visit', 50.0), c.get('cq_c_scale', 1.0), sims_minor=c.get('sims_minor', 0) or None,
+                     leaf_value_view=c.get('selfplay_leaf_value_view', 'mover'))   # (the run's; ENGINE.md 293)
 
 
 def net_seat(G, c, player):

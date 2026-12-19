@@ -105,7 +105,7 @@ def _tiny_run(tmp_path):
     (run / 'models').mkdir(parents=True)
     spec = json.loads(decklists.mirror_bo3_spec(max_turns=12, game_episodes=True, start_game=2))
     cfg = {'game': 'mtg', 'spec': json.dumps(spec), 'sims': 4, 'sims_minor': 2, 'chance_k': 0, 'aux_belief_w': 0.25,
-           'aux_deck_w': 0.5, 'eval_select': 'visits'}
+           'aux_deck_w': 0.5, 'eval_select': 'visits', 'selfplay_leaf_value_view': 'root', 'eval_leaf_value_view': 'root'}   # (ENGINE.md 293)
     (run / 'config.json').write_text(json.dumps(cfg), encoding='utf-8')
     torch.manual_seed(0)
     m = make_net(G.info('mtg'), 'mtg', 'tokens', 16, 1, heads=2, aux=A.PACKAGE.aux_of('mtg'))

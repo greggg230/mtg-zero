@@ -92,7 +92,8 @@ def test_the_census_of_a_dealt_run_plays_every_players_own_sideboarding(tmp_path
     (run / 'models').mkdir(parents=True)
     spec = decklists.mirror_bo3_spec(max_turns=12, game_episodes=True, start_game=2, dealt_decks={'p': 1.0, 'swaps': [1, 8]})
     cfg = {'game': 'mtg', 'spec': spec, 'eval_spec': evaldecks.eval_spec(spec), 'sims': 2, 'sims_minor': 2,
-           'chance_k': 0, 'aux_belief_w': 0.25, 'aux_deck_w': 0.5, 'eval_select': 'visits'}
+           'chance_k': 0, 'aux_belief_w': 0.25, 'aux_deck_w': 0.5, 'eval_select': 'visits',
+           'selfplay_leaf_value_view': 'root', 'eval_leaf_value_view': 'root'}   # (MTG: root view only, ENGINE.md 293)
     (run / 'config.json').write_text(json.dumps(cfg), encoding='utf-8')
     torch.manual_seed(0)
     m = make_net(G.info('mtg'), 'mtg', 'tokens', 16, 1, heads=2, aux=A.PACKAGE.aux_of('mtg'))

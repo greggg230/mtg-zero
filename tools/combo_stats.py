@@ -958,7 +958,7 @@ def selfplay_records(ckpt, decks, sims, games, p, seed=1, threads=4, groups=2, m
         from zero.net import load
         model, _ = _lay().load_used(ckpt, device)
         ev = NetEvaluator(model, device)
-    seat = G.nn_seat('a', int(sims), selfplay=True)
+    seat = G.nn_seat('a', int(sims), selfplay=True, leaf_value_view='root')   # (docs/ENGINE.md 293: MTG searches with root view only)
     drv = G.Driver(_lay().current(), [[seat, seat]], spec=spec, concurrency=min(games, 16), seed=int(seed), record=True,
                    threads=threads, groups=groups, rolling=True, max_steps=max_steps)
     drv.set_trace(True)

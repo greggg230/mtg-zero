@@ -44,7 +44,8 @@ def _lay():
 def seat_of(cfg, sims):
     s = G.nn_seat('m', sims, selfplay=True, sims_fast=max(1, sims // 4), p_full=float(cfg.get('p_full', 0.25)),
                   sims_minor=cfg.get('sims_minor'), temp_moves=int(cfg.get('temp_moves', 60)), chance_k=0,
-                  policy_target=cfg.get('policy_target', 'visits'))
+                  policy_target=cfg.get('policy_target', 'visits'),
+                  leaf_value_view=cfg.get('selfplay_leaf_value_view', 'mover'))   # (the run's: 'mover' is refused, ENGINE.md 293)
     return s
 
 

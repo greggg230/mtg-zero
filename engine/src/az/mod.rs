@@ -1503,6 +1503,9 @@ impl MtgAz {
 impl SearchGame for MtgAz {
     type Spec = MtgSpec;
     const NAME: &'static str = NAME_V7;
+    // every search of an MTG game values other seats' leaves on the root decider's view: a 'mover' search is refused
+    // (zero-core docs/az.md 93, docs/ENGINE.md 293)
+    const ROOT_VIEW_ONLY: bool = true;
     const NUM_ACTIONS: usize = crate::decision::NUM_ACTIONS;
     const NUM_FEATURES: usize = encode::NUM_FEATURES;
     const MIN_PLAYERS: usize = 2;

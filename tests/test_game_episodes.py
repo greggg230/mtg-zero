@@ -66,7 +66,7 @@ def test_the_spec_and_the_bindings():
 
 
 def test_every_sample_takes_its_own_games_result():
-    seat = G.nn_seat('m', 4, selfplay=True, temp_moves=1000)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, temp_moves=1000)
     drv = G.Driver('mtg', [[seat, seat]] * 12, spec=json.dumps(GAMES), concurrency=12, seed=5, record=True, threads=4,
                    max_steps=60_000)
     rows = rows_of(drv)

@@ -19,7 +19,7 @@ SPEC = json.dumps({'sealed': {'set': 'eoe', 'collation': 'paper', 'best_share': 
 @pytest.fixture(scope='module')
 def logged(tmp_path_factory):
     d = tmp_path_factory.mktemp('run')
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2,
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2,
                      value_choice_worlds=2, value_choice_temp=0.05)
     E.game_log(str(d / 'games' / 'games-1.jsonl'))
     try:

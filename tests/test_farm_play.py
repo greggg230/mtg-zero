@@ -30,8 +30,8 @@ def _run(tmp_path, name='run', cache=None, pool=True):
     (run / 'models').mkdir(parents=True)
     for i in (0, 16):
         (run / 'models' / f'iter_{i:04d}.pt').write_bytes(b'x')
-    cfg = {'preset': 'delver-mirror-bo3-dealt', 'eval_every': 16,
-           'eval_spec': mtgz.az.PRESETS['delver-mirror-bo3-dealt']['eval_spec']}
+    cfg = {'preset': 'delver-mirror-bo3-dealt', 'eval_every': 16, 'selfplay_leaf_value_view': 'root',
+           'eval_leaf_value_view': 'root', 'eval_spec': mtgz.az.PRESETS['delver-mirror-bo3-dealt']['eval_spec']}
     if cache is not None:
         cfg['eval_cache'] = cache
     if pool:
@@ -79,11 +79,12 @@ def test_per_side_options_are_the_seats_sets(tmp_path):
     s0, r0 = C.match_settings(a, 32, spec, tilts={})
     assert C.match_settings(a, 32, spec, tilts={}, sides=_sides()) == (s0, r0)
     assert C.campaign_seats(C.side_sets(s0, _sides()), False) == [{'net': 1}, {'net': 1}]
+    # (the run's own view is root - every MTG preset's, ENGINE.md 293 - so a per-side root view is no option)
     sides = _sides('--a-infoset-merge', '1', '--a-leaf-value-view', 'root', '--b-sims', '16')
     s, rule = C.match_settings(a, 32, spec, tilts={}, sides=sides)
     assert (s, rule) == (s0, r0), "the settings are the match's: the options are the seats'"
     seats = C.campaign_seats(C.side_sets(s, sides), False)
-    assert seats == [{'net': 1, 'set': {'eval_infoset_merge': 1, 'eval_leaf_value_view': 'root'}},
+    assert seats == [{'net': 1, 'set': {'eval_infoset_merge': 1}},
                      {'net': 1, 'set': {'eval_sims': 16}}]
     assert C.check_seats(seats, None) == seats
     got = C.farm_seats(s, seats)
@@ -148,7 +149,7 @@ def traced():
     """6 paired Delver best-of-one games of a traced rolling driver (uniform network, 2 simulations): rows in the
     worker's traced format (A = seat gid % 2)."""
     spec = _spec()
-    seat = G.nn_seat('m', 2)
+    seat = G.nn_seat('m', 2, leaf_value_view='root')
     drv = G.Driver('mtg', [[seat, seat]], spec=spec, concurrency=6, seed=SEED, threads=2, groups=1, rolling=True,
                    paired=True)
     drv.set_trace(True)
@@ -268,7 +269,7 @@ def test_self_play_records_are_rows_and_replay_with_samples(tmp_path):
     """The samples option: the farm's self-play records file (header + records) read as campaign rows, accepted,
     replayed with its samples by the spot check."""
     spec = _spec()
-    seat = G.nn_seat('m', 2, selfplay=True, sims_fast=1, p_full=0.5)
+    seat = G.nn_seat('m', 2, leaf_value_view='root', selfplay=True, sims_fast=1, p_full=0.5)
     drv = G.Driver('mtg', [[seat, seat]], spec=spec, concurrency=3, seed=SEED, record=True, threads=2, groups=1,
                    rolling=True)
     drv.set_trace(True)

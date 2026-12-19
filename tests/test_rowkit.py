@@ -67,7 +67,11 @@ def test_the_rows_of_a_game_with_and_without_tails():
         assert rr0 is None and np.array_equal(x0, np.asarray(h.encode(h.to_move), np.float32))
         assert rowkit.kw(None, [rr0]) == {}
         # (a search's leaves, the calls of before: no rows)
-        for rv in (False, True):
+        # (an MTG game searches with root view only, docs/ENGINE.md 293: a 'mover' walk is refused)
+        if game != 'toy':
+            with pytest.raises(RuntimeError, match="leaf_value_view 'mover' refused"):
+                rowkit.simulate(h.search_tree(True, 1), h, 1.0, 0, False, None)
+        for rv in ((False, True) if game == 'toy' else (True,)):
             t = h.search_tree(True, 1)
             r = rowkit.simulate(t, h, 1.0, 0, rv, None)
             assert r is not None and r[4] is None and r[5] is None and (r[3] is None) == (not rv or r[0] == t.viewer)
@@ -94,9 +98,10 @@ def test_the_tools_searches_take_whole_rows(ev):
     g = delver_position()
     acts = set(int(a) for a in g.legal())
     rv = _tool('root_view')
-    for view in ('mover', 'root'):
-        trees = rv.search_all([g.clone(), g.clone()], ev, 6, view, [1, 2])
-        assert all(t.root_tot >= 1 and set(t.root_acts) <= acts for t in trees)
+    trees = rv.search_all([g.clone(), g.clone()], ev, 6, 'root', [1, 2])
+    assert all(t.root_tot >= 1 and set(t.root_acts) <= acts for t in trees)
+    with pytest.raises(RuntimeError, match="leaf_value_view 'mover' refused"):     # (docs/ENGINE.md 293)
+        rv.search_all([g.clone()], ev, 6, 'mover', [1])
     ge = _tool('gumbel_eval')
     trees = ge.search_all([g.clone()], ev, 6, 'root', [3], 'gumbel')
     assert trees[0].root_tot >= 1
@@ -116,7 +121,7 @@ def test_samples_with_tails_for_the_value_and_the_training(ev):
     """A driver's samples (their tails and overrides): root_view's values of them as value-only rows, and a training
     forward with their tails and overrides resolved (`rowkit.train_kw`, as a run's window)."""
     from zero.infer import UniformEvaluator, drive
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
     drv = G.Driver('mtg', [[seat, seat]], spec=A.SPEC_DELVER, concurrency=1, threads=1, seed=9, record=True, max_steps=20000)
     parts = []
     drive(drv, {'m': UniformEvaluator()}, on_batch=lambda lb: parts.append(drv.take_samples()))

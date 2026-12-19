@@ -122,7 +122,7 @@ def test_the_belief_target_names_eoe_cards_and_hides_nothing():
 def test_selfplay_and_bots_play_mtg_eoe():
     """zero-core's driver: search seats (a uniform evaluator) and the heuristic and random bots play `mtg_eoe` games
     to the end, recording samples of the layout's width; the belief target with them when asked."""
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
     drv = G.Driver('mtg_eoe', [[seat, seat]] * 2, spec=SPEC, concurrency=2, seed=3, record=True, threads=2, aux=True)
     drive(drv, {'m': UniformEvaluator()})
     res = drv.take_results()

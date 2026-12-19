@@ -516,6 +516,15 @@ for _p in PRESETS.values():
     if _p.get('game') in MTG_GAMES + EOE_GAMES:
         _p['shard_sparse'] = 1
 
+# Every MTG game is root-view-only (docs/ENGINE.md 293; zero-core docs/az.md 93: a 'mover' search is refused), so every
+# MTG / EoE preset names root-view leaf values and value-only samples 0.5 (a preset's own value stays: one that said
+# 'mover' would be refused at the start). (zero.farm_h2h's {'preset': ...} settings and the tests' resolved presets are
+# 'saved' configs that get no hidden_info defaults: the preset itself must carry the setting.)
+for _p in PRESETS.values():
+    if _p.get('game') in MTG_GAMES + EOE_GAMES:
+        for _k, _v in (('selfplay_leaf_value_view', 'root'), ('eval_leaf_value_view', 'root'), ('selfplay_view_samples', 0.5)):
+            _p.setdefault(_k, _v)
+
 # a rented GPU box's self-play settings (tools/vast.py, docs/ENGINE.md 97): one worker process, CUDA inference with
 # token CUDA graphs, the Delver line's 16 threads x 3 groups and 1,536 games in flight (the box's bench: ~25 games/s,
 # GPU-bound from 16x3, E:/mtg-zero-scratch/vast-test/NOTES.md); sparse batches

@@ -229,7 +229,7 @@ def cmd_speed(a):
     for mode in a.modes.split(','):
         kw = {} if mode == 'puct' else dict(root_search='gumbel', gumbel_m=16, gumbel_scale=1.0)
         seat = G.nn_seat('m', 64, selfplay=True, sims_fast=16, p_full=0.25, sims_minor=4, policy_target='cq',
-                         cq_c_scale=0.3, temp_moves=60, **kw)
+                         cq_c_scale=0.3, temp_moves=60, leaf_value_view='root', **kw)   # (docs/ENGINE.md 293: MTG searches with root view only)
         drv = G.Driver(_lay().current(), [[seat, seat]] * a.games, spec=A.SPEC_DELVER, concurrency=a.games, seed=a.seed,
                        record=False, threads=a.search_threads, groups=2, max_steps=20000)
         t0 = time.time()
@@ -262,7 +262,7 @@ def cmd_selfplay(a):
     for mode in a.modes.split(','):
         kw = {} if mode == 'puct' else dict(root_search='gumbel', gumbel_m=16, gumbel_scale=1.0)
         seat = G.nn_seat('m', 64, selfplay=True, sims_fast=16, p_full=0.25, sims_minor=4, policy_target='cq',
-                         cq_c_scale=0.3, temp_moves=60, **kw)
+                         cq_c_scale=0.3, temp_moves=60, leaf_value_view='root', **kw)   # (docs/ENGINE.md 293: MTG searches with root view only)
         drv = G.Driver(_lay().current(), [[seat, seat]] * a.games, spec=A.SPEC_DELVER, concurrency=a.games, seed=a.seed,
                        record=True, threads=a.search_threads, groups=2, max_steps=20000, move_log=400)
         parts = []

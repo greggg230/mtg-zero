@@ -37,7 +37,7 @@ IGNORED = ('time', 'iter', 'net', 'src')       # the fields a records line sets 
 
 def play(seed, n=PER_ITER):
     """`n` self-play games of two searching network seats -> the driver's result rows (with their game logs)."""
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
     drv = G.Driver('mtg_eoe', [[seat, seat]] * n, spec=SPEC, concurrency=3, seed=seed, threads=2, record=True)
     drv.set_game_log(True)
     drive(drv, {'m': UniformEvaluator()})

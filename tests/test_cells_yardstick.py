@@ -148,7 +148,7 @@ def test_the_engine_parses_every_cell_spec():
     ys = Y.normalize({'bo1_games': 0, 'blunders': False, 'cells_games': 4, 'cells_refs': ['iter0']})
     for pair in Y.cell_pairs(ys):
         for j in Y.pair_jobs(pair, 4, ys):
-            G.Driver('mtg', [[G.nn_seat('m', 1), G.nn_seat('m', 1)]], spec=j['spec'], concurrency=1, seed=0)
+            G.Driver('mtg', [[G.nn_seat('m', 1, leaf_value_view='root'), G.nn_seat('m', 1, leaf_value_view='root')]], spec=j['spec'], concurrency=1, seed=0)
 
 
 def _cells(gains, se=10.0, vs=None):
@@ -244,8 +244,8 @@ def test_standalone_measures_every_pair_and_summarizes(tmp_path, monkeypatch):
 def _run(tmp_path, iters=(0, 16, 32, 48), ys=None, pool=False):
     run = tmp_path / 'run'
     (run / 'models').mkdir(parents=True)
-    cfg = {'preset': 'delver-mirror-bo3-dealt', 'eval_every': 16,
-           'yardsticks': dict({'bo1_games': 0, 'blunders': False, 'cells_games': 8, 'cells_refs': ['iter0'],
+    cfg = {'preset': 'delver-mirror-bo3-dealt', 'eval_every': 16, 'selfplay_leaf_value_view': 'root',
+           'eval_leaf_value_view': 'root', 'yardsticks': dict({'bo1_games': 0, 'blunders': False, 'cells_games': 8, 'cells_refs': ['iter0'],
                                'cells_device': 'cpu', 'cells_boot': 0}, **(ys or {}))}
     if pool:
         cfg.update(selfplay_remote='pool:farm-x', pool_build='b' * 24, pool_runtime='c' * 24,

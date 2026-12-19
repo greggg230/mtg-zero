@@ -52302,3 +52302,49 @@ tag: Priority 20%, Mulligan 41%, attackers 14%, blockers 22%, targets 15%. delta
 the trigger fires on 3 of 4 one-land hands (P(mull) on those about 0.03 -> 0.10-0.13) and 1 of 4 six/seven-land hands;
 the other three need delta 0.05-0.1, far past the +15% budget. The trade-off taken: the +15% budget, three-quarters of
 the one-land hands, a quarter of the flood hands.
+
+## 293. Every MTG game is root-view-only: a 'mover' search is refused (zero-core `SearchGame::ROOT_VIEW_ONLY`, docs/az.md 93; branch `feat/root-view-default`, 2026-12-19)
+
+**Why.** 292 made root view the default of new runs; the user (2026-12-19): "can we make it impossible to have mtg use
+mover, it will always be wrong". With 'mover' leaf values an opponent's leaf is valued from a row that cannot see the
+decider's hidden cards (292's mulligan measurement): no MTG search should ever run that way, and a run that recorded
+'mover' must stop loudly rather than switch silently.
+
+**What.** `mtg`, `mtg_v8`, `mtg_v7`, `mtg_eoe` and `mtg_eoe_v6` declare `const ROOT_VIEW_ONLY: bool = true` (engine/src/az
+mod.rs, v8.rs, v9.rs, eoe.rs). zero-core then refuses, naming the setting:
+* `Driver::new`, any network seat with 'mover' (self-play, Elo evaluations, `mtgz.az.h2h` / compare / gweval-style tools,
+  the publishers' recorders, Delver Lab / Sealed Lab / mtgo-pilot, the farm's Python remote workers);
+* the bindings' tree, `simulate(root_view=False)` (position lab, blunder search, gumbel / root-view studies);
+* the Python driver's seats; zero.parity's reference search;
+* a run's start (`mtgz.az.run` / supervise): resolved settings with 'mover', or a recorded config lacking the keys
+  (the value it played with), exit 78 before the config is written (the supervisor does not restart it);
+* the native farm worker (`mtgz-worker`): a self-play or evaluation job whose settings give 'mover';
+* `tools/fork_run.py --source`: a fork that would keep 'mover', unless `--root-view`.
+The co-training draft `team_draft` is not declared (not a game of play; 292 kept it out of `hidden_info` too).
+Every MTG / EoE preset now names root view + value-only samples 0.5 itself (`mtgz/az/__init__.py`): zero.farm_h2h's
+`{'preset': ...}` settings and resolved presets are "saved" configs that get no `hidden_info` defaults. A recorded
+config's missing key stays 'mover' (refused) whatever the preset says.
+Analysis tools whose own seats named no view now search with root view (tools/combo_stats.py self-play records,
+belief_search.py, mull_floor.py, gumbel_eval.py, root_view.py's defaults and speed study); tools/forks_check.py and
+match_noise.py take their run's view (refused if 'mover'). The tests' MTG seats and fixture run configs say root
+(their checkpoints without a run config would be seated with 'mover'); root-view evaluations rate in the `-rv` pool.
+
+**Migration (one line, logged in the run).** `python tools/root_view_migrate.py <run>` (zero-core
+`zero.tools.root_view_migrate`): both views 'root', `selfplay_view_samples` 0.5 (`--view-samples` another share), the
+old config kept as `config.pre-root-view-<time>.json`, a line in `root_view_migrations.jsonl` and in log.txt; a running
+run is refused (pause it first). A fork takes the same with `tools/fork_run.py ... --root-view` (recorded in fork.json).
+The run's evaluations move to the root-view Elo pool (`-rv`).
+
+**The runs (E:/mtg-zero/runs + the stew, checked 2026-12-19).** Recorded 'mover' (now refused until migrated): eoe1,
+eoe2e, eoe3, eoe4, eoe4-lr, eoe4-s128, eoe-rg, eoe-gw, eoe3-mctl, eoe3-mull - all stopped or paused, none migrated
+(each needs a decision: resuming them on root view is a new experiment). Root + view samples 0.5 already: every Delver
+/ meta3 / r3 / bo3 run, the five stew matchup runs (stews/first), and eoe5 (forked from eoe3-mull@753 with root view;
+its launch flags give root too). Sealed Lab / Delver Lab / mtgo-pilot read a checkpoint's run settings
+(`replays.leaf_view`): after they re-pin to this core, an EoE model of a 'mover' run is refused there too.
+
+**Tests.** `tests/test_root_view_only.py` (every MTG game declares it, team_draft does not; the driver refuses a 'mover'
+seat of each game, self-play and evaluation, also beside a root seat; the bindings' tree; the Python driver; an
+evaluation seat built from a 'mover' run's settings (`Run.nn_seat`); a recorded 'mover' EoE run - written or implied -
+refuses to start with exit 78 and its config untouched; fork_run's refusal and `--root-view`; the migration script);
+`tests/test_worker_farm.py::test_the_worker_refuses_a_mover_job` (the release worker's check-config: self-play and
+eval, `mtg` and `mtg_eoe`). zero-core's own: driver/tests/root_view_only.rs, worker settings, tests/test_root_view_only.py.

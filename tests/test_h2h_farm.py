@@ -57,7 +57,8 @@ def test_the_farm_jobs_seats_are_the_local_matchs(tmp_path):
     # per-side options: each seat's set; one network on both seats (b None)
     a, sides, _ = _args(a16, a16, '--a-infoset-merge', '1', '--a-leaf-value-view', 'root', '--b-sims', '16')
     cfg, seats, b = HF.job(a, sides)
-    assert b is None and seats == [{'net': 1, 'set': {'eval_infoset_merge': 1, 'eval_leaf_value_view': 'root'}},
+    # (the run's own view is root - every MTG preset's, ENGINE.md 293 - so a per-side root view is no option)
+    assert b is None and seats == [{'net': 1, 'set': {'eval_infoset_merge': 1}},
                                    {'net': 1, 'set': {'eval_sims': 16}}]
     got = C.farm_seats(cfg, seats)
     assert got == HF.local_seats(a, sides) and got[0]['infoset_merge'] and got[1]['sims'] == 16

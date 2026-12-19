@@ -46,7 +46,7 @@ def test_the_candidates_through_the_bindings():
 
 
 def test_value_choices_choose_the_decks_and_the_log_records_them(tmp_path):
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2,
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2,
                      value_choice_worlds=3, value_choice_temp=0.0)
     E.game_log(str(tmp_path / 'games' / 'games-1.jsonl'))
     try:
@@ -69,7 +69,7 @@ def test_value_choices_choose_the_decks_and_the_log_records_them(tmp_path):
     assert out['selfplay']['chosen'] == {'seats': 6, 'best_guess': 6, 'candidates': {'0': 6}}
     assert smp is not None and len(smp['x']) > 0
     # off (no value choice): the deck choice is searched as any decision and the games go on
-    plain = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    plain = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
     drv = G.Driver('mtg_eoe', [[plain, plain]] * 2, spec=SPEC, concurrency=2, seed=3, threads=2)
     drive(drv, {'m': UniformEvaluator()})
     assert all(r['over'] for r in drv.take_results()) and drv.stats()['value_choices'] == 0
@@ -85,6 +85,8 @@ def test_the_value_picked_build_races_random_builds(tmp_path):
     from zero.net import make_net, save
     torch.manual_seed(0)
     os.makedirs(tmp_path / 'r' / 'models')
+    (tmp_path / 'r' / 'config.json').write_text(json.dumps({'game': 'mtg_eoe', 'selfplay_leaf_value_view': 'root',
+                                                           'eval_leaf_value_view': 'root'}))   # (ENGINE.md 293)
     ck = str(tmp_path / 'r' / 'models' / 'iter_0000.pt')
     save(make_net(G.info('mtg_eoe'), 'mtg_eoe', 'tokens', 16, 1, heads=2), ck)
     p = SE.pool(11, collation='paper')

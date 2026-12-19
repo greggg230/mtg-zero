@@ -492,7 +492,7 @@ def cmd_speed(a):
     from zero.infer import drive
     ev = evaluator(a.model)
     out = {}
-    for view in ('mover', 'root'):
+    for view in ('root',):   # ('mover' is refused for MTG: docs/ENGINE.md 293)
         seat = G.nn_seat('m', 64, selfplay=True, sims_fast=16, p_full=0.25, sims_minor=4, policy_target='cq',
                          cq_c_scale=0.3, temp_moves=60, leaf_value_view=view)
         drv = G.Driver(_lay().current(), [[seat, seat]] * a.games, spec=A.SPEC_DELVER, concurrency=a.games, seed=a.seed,
@@ -549,7 +549,7 @@ def main(argv=None):
             p.add_argument('--fast', type=int, default=16)
             p.add_argument('--minor', type=int, default=4)
             p.add_argument('--p-full', type=float, default=0.25)
-            p.add_argument('--view', default='mover')
+            p.add_argument('--view', default='root')   # ('mover' is refused for MTG: docs/ENGINE.md 293)
             p.add_argument('--config', default='')
             p.add_argument('--search-threads', type=int, default=4)
         if name in ('calib', 'finetune'):
@@ -565,7 +565,7 @@ def main(argv=None):
             p.add_argument('--games', type=int, default=24)
             p.add_argument('--conc', type=int, default=24)
             p.add_argument('--sims', type=int, default=64)
-            p.add_argument('--view', default='mover,root')
+            p.add_argument('--view', default='root')   # ('mover' is refused for MTG: docs/ENGINE.md 293)
             p.add_argument('--minor', type=int, default=4)
         if name == 'speed':
             p.add_argument('--games', type=int, default=64)

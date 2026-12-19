@@ -122,7 +122,7 @@ def test_best_of_three_matches_are_counted_from_their_records_episodes(tmp_path)
     record lists its match's episodes, the count is their number - the driver's own count of the games it finished -
     and a campaign's pull of the self-play records file acks the exact total."""
     spec = BO3_GAMES
-    seat = G.nn_seat('m', 2, selfplay=True, sims_fast=1, p_full=0.5)
+    seat = G.nn_seat('m', 2, leaf_value_view='root', selfplay=True, sims_fast=1, p_full=0.5)
     drv = G.Driver('mtg', [[seat, seat]], spec=spec, concurrency=4, seed=SEED, record=True, threads=2, groups=1,
                    rolling=True)
     drv.set_trace(True)

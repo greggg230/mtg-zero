@@ -162,7 +162,7 @@ def test_the_yardstick_beats_random_in_the_mirror():
 
 def test_mirror_selfplay_records_samples():
     import mtgz.az as A
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
     drv = G.Driver('mtg', [[seat, seat]] * 2, spec=A.SPEC_DELVER, concurrency=2, threads=1, seed=5, record=True,
                    max_steps=20000)
     parts = []

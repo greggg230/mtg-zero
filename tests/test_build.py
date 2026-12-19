@@ -126,10 +126,10 @@ def test_a_search_on_a_built_game():
     from zero.parity import search_rs
 
     def uniform(x, acts, n, tail=None, ov=None):    # (layout v7: the evaluator gets the row's tail and overrides)
-        return np.full(len(acts), 1.0 / len(acts), np.float32), np.full(n, 0.5, np.float32), np.zeros(n, np.float32)
+        return np.full(len(acts), 1.0 / max(1, len(acts)), np.float32), np.full(n, 0.5, np.float32), np.zeros(n, np.float32)  # (a value-only row: no options)
 
     g = B.build_game(B.EXAMPLE, seed=3)
-    visits, win = search_rs(g, uniform, 64, seed=1)
+    visits, win = search_rs(g, uniform, 64, seed=1, root_view=True)   # (MTG: root view only, ENGINE.md 293)
     assert visits.sum() >= 60 and len(visits) == len(g.legal())
 
 

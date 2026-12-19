@@ -75,7 +75,8 @@ def hands(spec, zero, one, control, seed=0):
 
 def search_all(items, ev, sims, ks, reps):
     """Every (position, k, rep) searched in lockstep (one network batch per simulation step); the leaves' rows whole
-    (their tails and overrides on a layout v7 engine: docs/ENGINE.md 125, tools/rowkit.py)."""
+    (their tails and overrides on a layout v7 engine: docs/ENGINE.md 125, tools/rowkit.py). Root-view leaf values (an
+    MTG search has no other, docs/ENGINE.md 293): another seat's leaf takes the viewer's own row's value."""
     import rowkit
     rk = rowkit.kind(_lay().current())
     trees = []
@@ -86,20 +87,29 @@ def search_all(items, ev, sims, ks, reps):
                 t.set_root_min(k)
                 trees.append((i, k, r, t))
     for _ in range(sims):
-        pend = []
+        rows, acts, rrs, owners = [], [], [], []
         for j, (i, _, _, t) in enumerate(trees):
-            leaf = rowkit.simulate(t, items[i][0], 1.0, 0, False, rk)
-            if leaf is not None:
-                pend.append((j, leaf))
-        if not pend:
+            leaf = rowkit.simulate(t, items[i][0], 1.0, 0, True, rk)
+            if leaf is None:
+                continue
+            _, x, a, vx, rr, vrr = leaf
+            rows.append(x)
+            acts.append(list(a))
+            rrs.append(rr)
+            owners.append((j, len(rows) - 1, None if vx is None else len(rows)))
+            if vx is not None:
+                rows.append(vx)
+                acts.append([])
+                rrs.append(vrr)
+        if not rows:
             continue
-        acts = [list(lf[2]) for _, lf in pend]
-        off = np.zeros(len(pend) + 1, np.int32)
+        off = np.zeros(len(rows) + 1, np.int32)
         off[1:] = np.cumsum([len(a) for a in acts])
-        pri, val, mar = rowkit.evaluate(ev, [lf[1] for _, lf in pend], acts, rk, [lf[4] for _, lf in pend])[:3]
-        for b, (j, _) in enumerate(pend):
-            trees[j][3].expand([float(p) for p in pri[off[b]:off[b + 1]]], [float(v) for v in val[b]],
-                               [float(m) for m in mar[b]])
+        pri, val, mar = rowkit.evaluate(ev, rows, acts, rk, rrs)[:3]
+        for j, b, vb in owners:
+            v = b if vb is None else vb
+            trees[j][3].expand([float(p) for p in pri[off[b]:off[b + 1]]], [float(x) for x in val[v]],
+                               [float(m) for m in mar[v]])
     return trees
 
 

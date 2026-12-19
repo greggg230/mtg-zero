@@ -349,26 +349,33 @@ def cmd_decisions(a):
 
 def search(trees, g, ev, sims):
     """`sims` simulations of every tree of the same position in lockstep (one batch a step); the leaves' rows whole
-    (tools/rowkit.py)."""
+    (tools/rowkit.py). Root-view leaf values (an MTG search has no other: docs/ENGINE.md 293): a leaf of another seat
+    than the tree's viewer is valued on the viewer's own row (tools/root_view.py's search_all)."""
     import rowkit
     rk = rowkit.kind(_lay().current())
     for _ in range(sims):
         rows, acts, rrs, owners = [], [], [], []
         for j, t in enumerate(trees):
-            r = rowkit.simulate(t, g, 1.0, 0, False, rk)
+            r = rowkit.simulate(t, g, 1.0, 0, True, rk)
             if r is None:
                 continue
-            rows.append(r[1])
-            acts.append(list(r[2]))
-            rrs.append(r[4])
-            owners.append(j)
+            _, x, a, vx, rr, vrr = r
+            rows.append(x)
+            acts.append(list(a))
+            rrs.append(rr)
+            owners.append((j, len(rows) - 1, None if vx is None else len(rows)))
+            if vx is not None:
+                rows.append(vx)
+                acts.append([])
+                rrs.append(vrr)
         if not rows:
             continue
         off = np.zeros(len(rows) + 1, np.int32)
         off[1:] = np.cumsum([len(x) for x in acts])
         pri, val, mar = rowkit.evaluate(ev, rows, acts, rk, rrs)[:3]
-        for b, j in enumerate(owners):
-            trees[j].expand([float(x) for x in pri[off[b]:off[b + 1]]], [float(x) for x in val[b]], [float(x) for x in mar[b]])
+        for j, b, vb in owners:
+            v = b if vb is None else vb
+            trees[j].expand([float(x) for x in pri[off[b]:off[b + 1]]], [float(x) for x in val[v]], [float(x) for x in mar[v]])
 
 
 # ------------------------------------------------------------------ speed
@@ -383,12 +390,12 @@ def cmd_speed(a):
     for r, (mode, tilt) in [(r, arm) for r in range(a.rounds) for arm in arms]:
         kw = dict(belief_tilt=tilt) if tilt else {}
         if mode == 'eval':
-            seat = dict(G.nn_seat('m', 32, chance_k=0, **kw), **SEAT)
+            seat = dict(G.nn_seat('m', 32, chance_k=0, leaf_value_view='root', **kw), **SEAT)   # (docs/ENGINE.md 293: MTG searches with root view only)
         else:
             # the line's self-play seat: 64 / 16 simulations, p_full 0.25, minor decisions at 4 (only the full
             # searches take the belief)
             seat = G.nn_seat('m', 64, selfplay=True, sims_fast=16, p_full=0.25, sims_minor=4, policy_target='cq',
-                             cq_c_scale=0.3, temp_moves=60, chance_k=0, **kw)
+                             cq_c_scale=0.3, temp_moves=60, chance_k=0, leaf_value_view='root', **kw)
         drv = G.Driver(_lay().current(), [[seat, seat]] * a.games, spec=A.SPEC_DELVER, concurrency=a.games, seed=a.seed,
                        threads=a.threads, groups=2, max_steps=20000)
         t0 = time.time()

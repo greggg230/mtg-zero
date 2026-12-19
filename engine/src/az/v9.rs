@@ -39,6 +39,7 @@ impl SearchGame for MtgV9Az {
     const NUM_FEATURES: usize = encode::NUM_FEATURES;
     const MIN_PLAYERS: usize = <MtgAz as SearchGame>::MIN_PLAYERS;
     const MAX_PLAYERS: usize = <MtgAz as SearchGame>::MAX_PLAYERS;
+    const ROOT_VIEW_ONLY: bool = <MtgAz as SearchGame>::ROOT_VIEW_ONLY; // (docs/ENGINE.md 293)
     const AUX: &'static [(&'static str, usize)] = <MtgAz as SearchGame>::AUX;
     const TAILS: &'static [TailSeg] = &tail_encode::TAILS_V9;
     // (the history's prefix segments, zero-core docs/az.md 88: one store per seat and game, rows take runs of its lists -

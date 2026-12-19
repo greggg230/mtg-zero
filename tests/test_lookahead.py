@@ -80,7 +80,8 @@ def test_a_lookahead_seat_in_a_match(tmp_path, capsys):
     save(m, path, {'iter': 0})
     from mtgz.az import h2h
     h2h.main([path, path, '--games', '2', '--sims', '2', '--chance-k', '0', '--threads', '2', '--paired', '--spec', SPEC,
-              '--a-lookahead', 'plies=1,worlds=2,budget=5000', '--select', 'visits'])
+              '--a-lookahead', 'plies=1,worlds=2,budget=5000', '--select', 'visits',
+              '--a-leaf-value-view', 'root', '--b-leaf-value-view', 'root'])   # (a checkpoint without a run: MTG is root view only, ENGINE.md 293)
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert out['games'] == 2 and out['lookahead_a']['plies'] == 1 and out['look']['decisions'] > 0
     with pytest.raises(SystemExit):

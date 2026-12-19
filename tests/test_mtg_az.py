@@ -75,7 +75,7 @@ def test_bots_in_the_rust_driver():
 
 
 def test_selfplay_records_samples():
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
     drv = G.Driver('mtg_v7', [[seat, seat]] * 2, spec=SPEC, concurrency=2, threads=1, seed=5, record=True,
                    max_steps=20000)
     parts = []
@@ -228,7 +228,7 @@ def test_layout_and_token_network_read_the_encoding():
                     assert pos[name] + a - base in tokens, (name, a)
         g.step(int(legal[rng.integers(len(legal))]))
     assert seen > 0
-    seat = G.nn_seat('m', 4)
+    seat = G.nn_seat('m', 4, leaf_value_view='root')
     drv = G.Driver('mtg_v7', [[seat, G.seat_dict('random')]] * 6, spec=SPEC, concurrency=6, threads=1, seed=4,
                    max_steps=20000)
     lb = drv.next_batch()
@@ -660,7 +660,7 @@ def test_a_bigger_network_distilled_on_delver_shards_reads_layout_v7(tmp_path):
     meta = {'game': 'mtg_v7', 'features': info['num_features'], 'actions': info['num_actions'],
             **shard_format({'shard_sparse': 1}, info)}       # (layout v7: sparse v2 shards, R8)
     for name, seed in (('iter_0001', 3), ('iter_0002', 4)):
-        seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
+        seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10)
         drv = G.Driver('mtg_v7', [[seat, seat]] * 2, spec=spec, concurrency=2, threads=1, seed=seed, record=True,
                        max_steps=20000)
         w = ShardWriter(str(tmp_path / 'data' / name), 'c00', rows=4096, meta=meta)
@@ -728,7 +728,7 @@ def test_a_belief_teacher_distils_into_a_student_with_its_head_on_delver_view_ro
     meta = {'game': 'mtg_v7', 'features': info['num_features'], 'actions': info['num_actions'],
             **shard_format({'shard_sparse': 1}, info)}       # (layout v7: sparse v2 shards, R8)
     for name, seed in (('iter_0001', 3), ('iter_0002', 4)):
-        seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, view_samples=0.5)
+        seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, view_samples=0.5)
         drv = G.Driver('mtg_v7', [[seat, seat]] * 2, spec=spec, concurrency=2, threads=1, seed=seed, record=True,
                        max_steps=20000, aux=True)
         w = ShardWriter(str(tmp_path / 'data' / name), 'c00', rows=4096, meta=meta)

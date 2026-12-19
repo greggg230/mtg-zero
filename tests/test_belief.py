@@ -71,7 +71,7 @@ def test_the_target_is_the_opponents_hand_by_name_and_never_in_the_features(spec
 
 
 def test_selfplay_records_it_and_it_sums_to_the_public_hand_size():
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
     rows = {}
     for aux in (False, True):
         kw = {'aux': True} if aux else {}
@@ -111,7 +111,12 @@ def test_a_replay_of_a_checkpoint_with_the_head_shows_belief(tmp_path):
     with torch.no_grad():
         for q in m.aux_head.parameters():
             q.add_(0.05 * torch.randn_like(q))
-    ck = str(tmp_path / 'iter_0000.pt')
+    # (its run's settings: root view - a checkpoint without a run config would be seated with 'mover', refused for MTG,
+    # docs/ENGINE.md 293)
+    (tmp_path / 'run' / 'models').mkdir(parents=True)
+    (tmp_path / 'run' / 'config.json').write_text(json.dumps({'game': 'mtg', 'selfplay_leaf_value_view': 'root',
+                                                             'eval_leaf_value_view': 'root'}))
+    ck = str(tmp_path / 'run' / 'models' / 'iter_0000.pt')
     save(m, ck, {'iter': 0})
     reps = replay.record(ck, opp='random', games=1, sims=4, spec=SPEC, chance_k=0, seed=2, log=lambda *a: None)
     nn = [f for f in reps[0]['frames'] if f['k'] == 'nn']

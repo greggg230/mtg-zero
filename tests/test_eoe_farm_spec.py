@@ -133,7 +133,7 @@ def test_farm_records_replay_in_fresh_processes_with_the_runs_evaluators(exporte
     with open(os.path.join(run, 'config.json'), 'w', encoding='utf-8') as f:
         json.dump({'game': 'mtg_eoe', 'spec': choice_spec(str(tmp_path / 'gone.json'))}, f)
     assert A.register_evaluators(run) == [sha], 'the versions; a spec file that is gone is not named'
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
     lines = {}
     for name, sp in (('farm', fs), ('path', spec)):
         log = str(tmp_path / f'{name}-log.jsonl')
@@ -187,7 +187,7 @@ def test_the_retrain_snapshot_reads_farm_records_remote_evaluations_and_local_ga
     v = v.replace(os.sep, '/')
     with open(os.path.join(run, 'config.json'), 'w', encoding='utf-8') as f:
         json.dump({'game': 'mtg_eoe', 'spec': choice_spec(v)}, f)
-    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    seat = G.nn_seat('m', 4, leaf_value_view='root', selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
 
     def play(sp, seed, log=None, n=3):
         if log:
