@@ -29,6 +29,12 @@ resigned, stopped - writes none, live or replayed). Four fields differ by meanin
   game may lag (zero-core `pool_max_stale`). A record without `nets` is refused (no network to value it by).
 * `src` (added): the record's source ('local', a remote host's worker, 'pool:<farm run>').
 
+**Branch records are left out, counted.** A run with branch self-play (zero-core `selfplay_branch`, docs/az.md 72;
+EoE's mulligan branches, ENGINE.md 291) records each branch beside its game (records/2: a `branch` block). A branch
+replays its game's first moves, then a forced deviation: no game of its own, and the live game log writes none (it logs
+the parent games only). `games_of` reads the games and counts the branches (`branches`); `replay_record` still refuses
+one handed to it.
+
 **The engine.** A record replays only on the engine that played it (gamedb's identity check over the files' build lines,
 bo3_records' `judge_iteration`). An iteration whose records another engine played (the run re-pinned since) is LEFT
 OUT, counted and said - never replayed on the wrong engine, never refused (a re-pin would starve a whole window).
@@ -171,7 +177,7 @@ def prune_cache(cache, lo):
 
 
 def games_of(run, its, jobs=1, cache=None, log=None):
-    """The record iterations `its` of `run` -> {it: {'records', 'missing' (DONE.json's accepted games without a record),
+    """The record iterations `its` of `run` -> {it: {'records', 'missing' (DONE.json's accepted games without a record), 'branches' (branch records left out),
     and either 'lines': [[spec line, game line] per record whose game ended, in record order], 'engine', 'cached', or
     'excluded': {'why', 'engine', 'commit', 'core', 'hint'}}} (module docs). Replays in `jobs` processes."""
     from zero import gamerec as GR
@@ -183,7 +189,9 @@ def games_of(run, its, jobs=1, cache=None, log=None):
     for it in its:
         specs, recs, ex = BR.judge_iteration(run, it, mine)
         done = GR.read_done(run, it) or {}
-        o = {'records': len(recs), 'missing': done.get('missing')}
+        games = [r for r in recs if r.get('branch') is None]       # (a branch record is no game of its own: module docs)
+        o = {'records': len(games), 'branches': len(recs) - len(games), 'missing': done.get('missing')}
+        recs = games
         out[it] = o
         if ex is not None:
             o['excluded'] = ex

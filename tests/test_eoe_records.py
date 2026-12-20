@@ -381,3 +381,20 @@ def test_a_retrain_from_the_records(played):
     RO.poll(R)
     assert R.lines[0].startswith(f'EVALUATOR RETRAIN FAILED v{ITERS:04d}')
     assert R.lines[0].endswith(f'- data: {st["data_note"]}') and 'replayed from the records' in R.lines[0]
+
+
+def test_branch_records_are_left_out_and_counted(played):
+    """A branch record (zero-core records/2, a `branch` block: mulligan branches) is no game of its own: games_of reads
+    the games and counts the branches, as the live game log logs the parent games only."""
+    base, run, rows = played
+    specs, recs = GR.read_iteration(run, 2)
+    gid = recs[0]['gid']
+    farm = records_run(base, run, 'branches', {it: 'pool:x' for it in range(1, ITERS + 1)},
+                       edit=lambda it, x: dict(x, branch={'from': 3, 'at': 0, 'of': 1, 'tag': 2})
+                       if it == 2 and x['gid'] == gid else x)
+    got = REC.games_of(farm, [1, 2, 3])
+    plain = REC.games_of(records_run(base, run, 'nobranch', {it: 'pool:x' for it in range(1, ITERS + 1)}), [1, 2, 3])
+    assert got[2]['branches'] == 1 and got[1]['branches'] == got[3]['branches'] == 0
+    assert got[2]['records'] == plain[2]['records'] - 1
+    assert [g for _, g in got[2]['lines']] == [g for _, g in plain[2]['lines'] if g['seed'] != recs[0]['seed']]
+    assert [got[i]['lines'] for i in (1, 3)] == [plain[i]['lines'] for i in (1, 3)]

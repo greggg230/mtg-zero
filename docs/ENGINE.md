@@ -52348,3 +52348,20 @@ evaluation seat built from a 'mover' run's settings (`Run.nn_seat`); a recorded 
 refuses to start with exit 78 and its config untouched; fork_run's refusal and `--root-view`; the migration script);
 `tests/test_worker_farm.py::test_the_worker_refuses_a_mover_job` (the release worker's check-config: self-play and
 eval, `mtg` and `mtg_eoe`). zero-core's own: driver/tests/root_view_only.rs, worker settings, tests/test_root_view_only.py.
+
+## 294. Branch records are left out of the EoE record readers (branch `fix/records-branches`, 2026-12-19)
+
+**Why.** eoe5 (mulligan branches, section 291) records each branch game beside its parent (zero-core records/2, a
+`branch` block). `mtgz.sealed.records.games_of` - the deck evaluator's rolling retrain and the sealedai publisher read
+farm and local self-play through it (sections 280, 283) - handed every record to `replay_record`, which refuses a
+branch: from iteration 754 every evaluator retrain failed ("a branch record ... the evaluator reads games only") and
+eoe5 kept evaluator v0700; the publisher stopped at the same record.
+
+**What.** `games_of` reads the games only and counts the branch records it leaves out (`branches` per iteration;
+`records` is now the game count). A branch replays its parent's first moves and then a forced deviation: no game of its
+own, and the live game log writes none (it logs parent games only), so the records path now gives what the log does.
+`replay_record` still refuses a branch handed to it. Python only: no engine, encoding, digest or farm-worker change.
+
+**Tests.** tests/test_eoe_records.py `test_branch_records_are_left_out_and_counted` (a branch record in a farm
+iteration: counted, its game absent, the other iterations' lines unchanged); the file's other tests and
+tests/test_sealedai_publish.py unchanged and passing.
