@@ -343,6 +343,8 @@ pub struct SeatHow {
     pub score: Option<u64>,
     /// A card floor's card seat (ENGINE.md 285): its target card.
     pub card: Option<crate::ids::DefId>,
+    /// A balanced seat (ENGINE.md 295): its target pair, the pools dealt after the first, capped.
+    pub balance: Option<super::sealed::Balance>,
 }
 
 /// One candidate deck of a deck choice (ENGINE.md 107.2): the deck, the sideboard, how it was built.

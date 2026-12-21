@@ -1144,6 +1144,8 @@ impl MtgSpec {
             dc.remove("card_floor");
             // (and pools drawn for their colours, ENGINE.md 288)
             dc.remove("pool_colors");
+            // (and balanced pairs, ENGINE.md 295)
+            dc.remove("pair_balance");
         }
         Ok(v.to_string())
     }
@@ -1285,19 +1287,19 @@ impl MtgAz {
         let mut cands: [Option<std::sync::Arc<[Candidate]>>; 2] = [None, None];
         for p in 0..2u8 {
             let seat = |deck: &[DefId], sideboard: &[DefId]| Seat { deck: deck.to_vec(), sideboard: sideboard.to_vec(), first_picks: Vec::new(), elsewhere: Vec::new() };
-            match (sl.deck_choice.as_ref(), sl.candidates_of_pool(seed, p)?) {
-                (Some(dc), Some((builds, ps, pool))) => {
+            match (sl.deck_choice.as_ref(), sl.seat_draw(seed, p)?) {
+                (Some(dc), Some(sealed::SeatDraw { builds, pool_seed: ps, pool, pick, balance })) => {
                     let mut cs: Vec<Candidate> = builds
                         .into_iter()
                         .enumerate()
                         .map(|(j, b)| {
                             let mode = if j == 0 { sealed::Mode::Best } else { sealed::Mode::Explore };
-                            let how = SeatHow { mode, candidate: Some(j as u8), pool_seed: ps, colors: b.colors, splash: b.splash, evaluator: None, score: None, card: None };
+                            let how = SeatHow { mode, candidate: Some(j as u8), pool_seed: ps, colors: b.colors, splash: b.splash, evaluator: None, score: None, card: None, balance: None };
                             Candidate { deck: b.deck, sideboard: b.sideboard, how }
                         })
                         .collect();
                     let colors: Vec<u8> = cs.iter().map(|c| c.how.colors).collect();
-                    match (dc.pick(seed, p, &colors, &pool), dc.evaluator()) {
+                    match (pick, dc.evaluator()) {
                         (sealed::SeatPick::Explore(j), _) => {
                             let c = &cs[j as usize];
                             seats.push(seat(&c.deck, &c.sideboard));
@@ -1305,7 +1307,8 @@ impl MtgAz {
                         }
                         // (ENGINE.md 112: chosen by the evaluator from the seat's own candidates, no decision; 282: a
                         // pair seat's among the candidates of its drawn main colours; 285: a card seat's among the
-                        // candidates holding its target and the builds with it forced in, candidates K..)
+                        // candidates holding its target and the builds with it forced in, candidates K..; 295: a balanced
+                        // seat's choice among the candidates of the pool it was dealt)
                         (pick, Some(e)) => {
                             let k = cs.len();
                             let mut card = None;
@@ -1314,7 +1317,7 @@ impl MtgAz {
                                 for (i, b) in sl.forced_candidates(seed, p, &pool, t).into_iter().enumerate() {
                                     let how = SeatHow {
                                         mode: sealed::Mode::Explore, candidate: Some((k + i) as u8), pool_seed: ps, colors: b.colors, splash: b.splash,
-                                        evaluator: None, score: None, card: None,
+                                        evaluator: None, score: None, card: None, balance: None,
                                     };
                                     cs.push(Candidate { deck: b.deck, sideboard: b.sideboard, how });
                                 }
@@ -1323,12 +1326,13 @@ impl MtgAz {
                             let ((j, scores), mode) = match pick {
                                 sealed::SeatPick::Pair(m) => (e.choose_among(&decks, |j| colors[j] == m, seed, p)?, sealed::Mode::Pair),
                                 sealed::SeatPick::Card(t) => (e.choose_card(&decks, k, t, seed, p)?, sealed::Mode::Card),
+                                _ if balance.is_some() => (e.choose(&decks, seed, p)?, sealed::Mode::Balanced),
                                 _ => (e.choose(&decks, seed, p)?, sealed::Mode::Chosen),
                             };
                             let c = &cs[j as usize];
                             seats.push(seat(&c.deck, &c.sideboard));
                             let (evaluator, score) = (Some(e.scorer.sha256), Some(scores[j as usize].to_bits()));
-                            how[p as usize] = Some(SeatHow { mode, evaluator, score, card, ..c.how });
+                            how[p as usize] = Some(SeatHow { mode, evaluator, score, card, balance, ..c.how });
                         }
                         (_, None) => {
                             seats.push(seat(&cs[0].deck, &cs[0].sideboard));
@@ -1341,7 +1345,7 @@ impl MtgAz {
                     let (s, info) = sl.seat(seed, p)?;
                     let (colors, splash) = info.build.as_ref().map_or((0, 0), |b| (b.colors, b.splash));
                     how[p as usize] =
-                        Some(SeatHow { mode: info.mode, candidate: None, pool_seed: info.pool_seed, colors, splash, evaluator: None, score: None, card: None });
+                        Some(SeatHow { mode: info.mode, candidate: None, pool_seed: info.pool_seed, colors, splash, evaluator: None, score: None, card: None, balance: None });
                     seats.push(s);
                 }
             }
@@ -1364,7 +1368,7 @@ impl MtgAz {
         let dealt = matches::Candidate {
             deck: self.m.deck(o),
             sideboard: self.m.pools[o as usize].sideboard(&self.m.decks[o as usize]),
-            how: matches::SeatHow { mode: sealed::Mode::Explore, candidate: None, pool_seed: None, colors: 0, splash: 0, evaluator: None, score: None, card: None },
+            how: matches::SeatHow { mode: sealed::Mode::Explore, candidate: None, pool_seed: None, colors: 0, splash: 0, evaluator: None, score: None, card: None, balance: None },
         };
         let c = self.m.choice.as_mut().expect("a deck choice");
         if c.decider() == viewer {

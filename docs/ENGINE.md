@@ -52365,3 +52365,117 @@ own, and the live game log writes none (it logs parent games only), so the recor
 **Tests.** tests/test_eoe_records.py `test_branch_records_are_left_out_and_counted` (a branch record in a farm
 iteration: counted, its game absent, the other iterations' lines unchanged); the file's other tests and
 tests/test_sealedai_publish.py unchanged and passing.
+
+## 295. Balanced colour pairs: a choosing seat deals pools until the evaluator's pick has a drawn pair (`sealed.deck_choice.pair_balance`; branch `feat/pair-balance`, 2026-12-20)
+
+### 295.1 Why
+
+The colour floor (282) keeps every pair in self-play by *forcing* it: a pair seat plays the evaluator's best build of
+a drawn colour set, whatever the evaluator thinks of the pool. That deck is often not the pool's natural deck. The
+user's design: give every colour pair about equal practice by choosing the
+*pool*, not the deck. A balanced seat draws a target pair and deals pools until the evaluator's own pick has it, so
+each deck is what a player with the evaluator would build from that pool, and the ten pairs are played about equally
+often. The natural shares are far from equal: with eoe5's evaluator v0916 over 6,000 arena seats (K 32, no floors):
+
+| WG | BG | WB | UG | RG | WR | WU | BR | UR | UB | other |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 30.4% | 22.2% | 14.2% | 11.0% | 10.5% | 4.2% | 2.5% | 2.3% | 1.9% | 0.78% | 0 |
+
+"other" (one colour, three or more) was never the pick: the builder makes one- and two-colour decks plus a splash, and
+one-colour picks are about 0.06% (288.4), so only the ten pairs are targets.
+
+### 295.2 What
+
+* **The key.** `"deck_choice": {..., "by": "evaluator", "pair_balance": {"max_pools": 1000}}` (or `true`: the default
+  cap `PAIR_BALANCE_MAX_POOLS` = 1000; `false` or absent: off). Off makes no draw and `to_json` writes no key: every
+  spec, digest and run is unchanged. Refused when parsed: a choice not by an evaluator; `pair_floor` > 0 (it replaces
+  the colour floor; `pair_floor` 0 is accepted); `pool_colors` (288: both deal a seat's pools); a choosing seat whose pool
+  is given.
+* **Which seats.** A choosing seat whose first pool's pick (`DeckChoiceSpec::pick`: the explore draw, then the card
+  floor's draw, each with its own generator) is the plain evaluator choice. Explore and card seats play exactly the
+  decks they play without the key. So the shares of built seats are explore e, card (1 - e)g, balanced (1 - e)(1 - g).
+* **The target.** One of the ten two-colour pairs (`sealed::PAIRS`), uniformly, from a generator of its own
+  (`balance_pair`: `split64(seed ^ 0xBA1A_9CE0_0000 ^ p << 40)`).
+* **The deal** (`SealedSpec::seat_draw`). Pools t = 0, 1, ... of the seed `draw_seed(seed, p, t)` (288.2's: draw 0 the
+  game's own pool), each with its K candidates. The first pool whose evaluator pick has exactly the target's main
+  colours (a splash is not a main colour, 101.2) is the seat's, and the seat plays that pick. If the first pool fits,
+  the game is the game without the key.
+* **The cap.** `max_pools` pools without one: the seat plays its *first* pool's own pick, marked capped. (Unlike
+  `pool_colors`, where a cap is an error: here a rare pair must not stop self-play.)
+* **Exact, cheaper.** A pool none of whose candidates has the target's colours cannot give a pick of it, so it is passed
+  over without building or scoring its candidates. A build's main colours are its first draws (101.2 steps 1-2), so
+  `SealedSpec::colors_of` computes the 32 candidates' colours by the same code (`builder::draw_colors`, the pool's colour
+  scores computed once: `PoolScores`). And the Arena collation's uncommon run (101.1), most of a pool's cost, is drawn
+  without allocating and in 64-bit arithmetic (`collation::uncommon_pattern`, `SplitMix::below`): the same draws and the
+  same runs. Neither changes which pool or deck is played; the second speeds up every generated pool.
+* **Recording.** `SeatHow.mode = Mode::Balanced` (**`"balanced"`** in the game log), `SeatHow.balance` = the pair, the
+  pools dealt after the first and capped: the log's seat fields `"pair"` (letters), `"redraws"` (`max_pools` - 1 when
+  capped) and `"capped"`. `"pool_seed"`, `"candidate"`, `"colors"`, `"evaluator"` and `"score"` are the played pool's, as
+  a chosen seat's. `sealed_candidates` gives the played pool's candidates and adds, with the key on, `"balanced"` per
+  seat (`{"pair", "redraws", "capped"}` or null).
+* **Readers.** `mtgz.sealed.games.check` expects mode `balanced` exactly where the rebuilt deal is balanced, with the same
+  pair, redraws and capped. `mtgz.sealed.evaluator.MODES` appends `'balanced'` (index 6; the `feat+mode` model reads
+  modes 0 and 1 only): the evaluator trains on balanced seats like any seat. The card floor's coverage counts (285)
+  count every built seat, balanced ones included, from their played pools. `games.summary`'s `chosen` against
+  `explore` comparison is by exact mode pairs, so balanced games stay out of it. **`balanced` is not a headline pick**:
+  its pool was selected for its pair, so its card and pair statistics are not those of the decks the evaluator would
+  pick from a random pool. The statistics site keeps its headline to an explicit list of modes (`chosen`, `best`,
+  `given`: the publisher branch's `cardstats.HEADLINE_MODES` and the site's own copy), so balanced seats fall outside it
+  by default; `cardstats --mode balanced` selects them. A run with the key on has **no `chosen` self-play seats at all**
+  (every choosing seat is balanced), so its headline statistics are empty until the site offers the mode.
+* **Evaluation** drops the key (`MtgSpec::eval_json`, `evaldecks.eval_spec`), like the floors (282.5, 285.2) and
+  `pool_colors`: Elo, the heuristic reference, the deck-choice evaluation and real decks keep the evaluator's own pick,
+  so a run's series stay continuous when it adopts balanced pairs.
+* **The hidden decklists' prior** is the field's (288.3's argument: the decks are ones the field plays too, and no row or
+  world knows of the key).
+* **The farm.** The worker plays the spec through the same engine. `tools/farm_compat.py` has a **check 6**: the EoE leg
+  of check 5 with `pair_balance` {max_pools 200} instead of the colour floor (card floor kept), worker against Python
+  remote and records replayed, byte for byte; `gate.py` requires its evidence (`eoe_bal_gate2` / `eoe_bal_gate3`). A
+  worker built before this section refuses the key (an unknown `sealed.deck_choice` key), so a run that adopts it needs
+  a farm release of this engine first.
+* **Replays pay for the deal again.** A record names its seed and spec, not its pool, so a record replayed by the
+  trainer (and `games.check`) deals the seat's pools again.
+* **The fuzz.** `FUZZ_DECK_CHOICE_PAIR_BALANCE=n` (with `FUZZ_DECK_CHOICE_BY`): every balanced seat's pair is its draw,
+  the first few pools passed over are recomputed and have no pick of the pair, its deck is the evaluator's pick of the
+  pool it plays, and every choosing seat is balanced. It prints the balanced seats, the pools dealt after their first and
+  the capped ones, and needs one balanced seat in 100 games.
+
+### 295.3 What it costs
+
+`pair_balance_cost` (ignored; one thread, no JSON) with eoe5's evaluator v0916, arena, K 32, **on a machine busy with a
+live run and other builds** (an idle one is faster; the before and after ran under different load):
+
+| | before the two exact speed-ups | with them |
+|---|---|---|
+| one generated pool | 4.2 ms | 2.2 ms |
+| its 32 candidates' colours | - | 0.2 ms |
+| its 32 builds (after the pool) | 1-3.5 ms | 1.5 ms |
+| their 32 scores | 0.6-0.7 ms | 0.9 ms |
+| a balanced seat (500 seats) | 230 ms | **98 ms** |
+
+500 balanced seats dealt **29.7 pools on average**, none capped (the expectation (1/10) x the sum of 1 / a pair's natural
+share is about 33 with these shares; UB's 0.8-0.9% is most of it, and misses the cap of 1000 with chance about e^-8).
+With explore 0.1 and card floor 0.2 a game has 2 x 0.9 x 0.8 = 1.44 balanced seats: about **0.14 thread-seconds a game,
+6%** of the 2.34 a local self-play game of eoe5 took (2,618 busy thread-seconds for 1,121 games). The pools are dealt when
+the game is made, on the self-play threads; no leaf waits on the network for them.
+
+### 295.4 Tests
+
+* `engine/tests/deck_scorer.rs`: the key (parse, `true`, round trip, off = the JSON as before, every refusal); the target
+  (uniform over the ten pairs, a function of the seed and the seat); the balanced seat (explore and card seats
+  identical to the key-off spec's; every pool before the played one has a pick of another pair; the deck, candidate,
+  pool seed, score and evaluator the played pool's pick; the first pool fitting = the game without the key; capped = the
+  first pool's own pick); the cap at `max_pools` 1; `sealed_candidates`' `"balanced"`; the game log (mode, pair, redraws,
+  capped, the exact replay from the spec line); the evaluation spec drops it; the candidates' colours without building
+  them equal the builds' (120 pools x 32); `pair_balance_cost` (ignored: this section's measurement).
+* `collation.rs`: the uncommon runs equal the reference's as first ported, draw for draw (600 seeds, both gaps), and
+  `below` equals its 128-bit form.
+* `tests/test_pair_balance.py`: the bindings, driver games' log and `games.check` (another redraw count or mode is
+  found), the evaluator's `MODES`, the coverage counts, the evaluation spec. `tests/test_gate.py`: the farm-compat checker
+  requires check 6.
+* **Digests** unchanged (no draw without the key): EoE 818d75393adb57e8, constructed c42da37a7e711e37, driver
+  836b241287e47c5b, metagame b7669c0704ab168b, pair 8c07a986e9a0298e, pair_around 05c705f22222ebc8, pair_explore
+  bc9f2c62f6ee4376.
+* **The fuzz** with the field on (`FUZZ_POOL=sealed FUZZ_HIDDEN_DECKS=1 FUZZ_BEST_SHARE=0.5 FUZZ_DECK_CHOICE=32
+  FUZZ_DECK_CHOICE_BY=<eoe5's v0916> FUZZ_DECK_CHOICE_CARD=0.2 FUZZ_DECK_CHOICE_PAIR_BALANCE=1000`), 100 games: passed;
+  141 balanced seats (3,015 pools dealt after their first, none capped), 35 card seats, 24 exploring.

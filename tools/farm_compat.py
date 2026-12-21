@@ -39,13 +39,18 @@ the uniform evaluator has no auxiliary head, the auxiliary targets are still rec
    refuses a sealed spec by design (the deck builder's libm, zero-core docs/az.md 62): there check 5 is that both
    gates are refused with exactly that reason.
 
+6. **EoE balanced colour pairs** (ENGINE.md 295): check 5 again with the spec's colour floor off and
+   `"pair_balance": {"max_pools": 200}` on (it refuses a colour floor), the card floor kept: balanced seats deal pools
+   until the evaluator's pick has their drawn pair - the worker and the Python side must deal the same pools and play
+   the same decks, byte for byte, and the records replay to the same rows. On another platform: refused, as check 5.
+
 What this smoke does NOT cover (tools/farm_gates.py, run on a farm run's real config and checkpoint before it
 attaches the farm, ENGINE.md 114.8): the run's own network on both sides through ONNX Runtime (zero-onnx/1 or /2:
 the export, the runtime pack, the root belief through the auxiliary head), the run's own simulation counts, a
 network switch inside a lease, and more games.
 
 Prints one JSON summary, then a last line "farm compat: PASSED ..." or "farm compat: FAILED ..."; exit 0 iff all
-five passed.
+six passed.
 """
 import argparse
 import json
@@ -70,8 +75,9 @@ EOE_PRESET = 'eoe-2e-smoke'
 EOE_EVALUATOR = os.path.join(ROOT, 'engine', 'tests', 'data', 'scorer_set.json')
 
 
-def eoe_settings(a):
-    """Check 5's settings (module docs): EOE_PRESET made small as settings() does, its deck evaluator the fixture."""
+def eoe_settings(a, balance=False):
+    """Check 5's settings (module docs): EOE_PRESET made small as settings() does, its deck evaluator the fixture;
+    `balance`: check 6's (balanced colour pairs instead of the colour floor)."""
     cfg = settings(a, EOE_PRESET, [])
     spec = json.loads(cfg['spec'])
     dc = spec['sealed']['deck_choice']
@@ -82,6 +88,9 @@ def eoe_settings(a):
     # (ENGINE.md 285: the card floor's card seats too - its counts inside the spec, forced builds among the candidates)
     dc['card_floor'] = {'share': 0.6, 'counts': {'Cerebral Download': [1, 400], 'Mental Modulation': [0, 300],
                                                  'Mana Confluence': [50, 50]}}
+    if balance:
+        dc.pop('pair_floor')
+        dc['pair_balance'] = {'max_pools': 200}     # (ENGINE.md 295: balanced seats beside card and explore ones)
     cfg['spec'] = json.dumps(spec)
     return cfg
 
@@ -262,27 +271,35 @@ def main(argv=None):
             rt = json.load(f)
     okt = rct == 0 and bool(rt) and rt.get('identical') == rt.get('compared') == a.games and rt.get('rows', 0) > 0
     summary['torch'] = {'passed': okt, 'seconds': st_, 'result': rt, **({} if okt else {'tail': tailt})}
-    # check 5: EoE deck choice by the evaluator, the evaluator shipped as a content-addressed asset (module docs)
-    eoe = os.path.join(out, 'eoe')
-    os.makedirs(eoe, exist_ok=True)
-    ecfg = eoe_settings(a)
-    ecfg_path = os.path.join(eoe, 'config.json')
-    with open(ecfg_path, 'w', encoding='utf-8') as f:
-        json.dump(ecfg, f, indent=1)
-    eck = os.path.join(eoe, 'iter_0000.pt')
-    (token_checkpoint if ecfg.get('arch') == 'tokens' else checkpoint)(ecfg, eck)
-    summary['eoe'] = {'preset': EOE_PRESET, 'evaluator': os.path.relpath(EOE_EVALUATOR, ROOT), 'settings': ecfg_path}
-    oke2, oke3 = gates_2_3(a, py, ecfg_path, eck, eoe, '', summary, 'eoe_gate2', 'eoe_gate3', farm_spec=True)
+    # checks 5 and 6: EoE deck choice by the evaluator, the evaluator shipped as a content-addressed asset; 6 with
+    # balanced colour pairs (module docs)
     plat = feats.get('platform')
-    if plat and plat != TRAINER_PLATFORM:
-        # (a worker of another platform refuses a sealed spec - the deck builder's libm, zero-core docs/az.md 62 - so
-        # it never plays EoE: the check is that it refuses, both gates, with exactly that reason)
-        why = f'refused on {plat}: sealed:'
-        oke2 = (not oke2) and why in (summary['eoe_gate2'].get('tail') or '')
-        oke3 = (not oke3) and why in (summary['eoe_gate3'].get('tail') or '')
-        summary['eoe']['refused_on'] = plat
-        summary['eoe']['refused_as_designed'] = oke2 and oke3
-    ok = ok2 and ok3 and okf and okt and oke2 and oke3
+    eoe_ok = {}
+    for key, balance in (('eoe', False), ('eoe_bal', True)):
+        eoe = os.path.join(out, key)
+        os.makedirs(eoe, exist_ok=True)
+        ecfg = eoe_settings(a, balance)
+        ecfg_path = os.path.join(eoe, 'config.json')
+        with open(ecfg_path, 'w', encoding='utf-8') as f:
+            json.dump(ecfg, f, indent=1)
+        eck = os.path.join(eoe, 'iter_0000.pt')
+        (token_checkpoint if ecfg.get('arch') == 'tokens' else checkpoint)(ecfg, eck)
+        summary[key] = {'preset': EOE_PRESET, 'evaluator': os.path.relpath(EOE_EVALUATOR, ROOT), 'settings': ecfg_path,
+                        **({'pair_balance': json.loads(ecfg['spec'])['sealed']['deck_choice']['pair_balance']} if balance else {})}
+        g2, g3 = f'{key}_gate2', f'{key}_gate3'
+        oke2, oke3 = gates_2_3(a, py, ecfg_path, eck, eoe, '', summary, g2, g3, farm_spec=True)
+        if plat and plat != TRAINER_PLATFORM:
+            # (a worker of another platform refuses a sealed spec - the deck builder's libm, zero-core docs/az.md 62 - so
+            # it never plays EoE: the check is that it refuses, both gates, with exactly that reason)
+            why = f'refused on {plat}: sealed:'
+            oke2 = (not oke2) and why in (summary[g2].get('tail') or '')
+            oke3 = (not oke3) and why in (summary[g3].get('tail') or '')
+            summary[key]['refused_on'] = plat
+            summary[key]['refused_as_designed'] = oke2 and oke3
+        eoe_ok[key] = (oke2, oke3)
+    oke2, oke3 = eoe_ok['eoe']
+    okb2, okb3 = eoe_ok['eoe_bal']
+    ok = ok2 and ok3 and okf and okt and oke2 and oke3 and okb2 and okb3
     summary['passed'] = ok
     with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8') as f:
         json.dump(summary, f, indent=1)
@@ -293,11 +310,14 @@ def main(argv=None):
           f'{"; " + feats["error"] if feats.get("error") else ""})')
     gt = (f'torch worker {"identical to the trainer" if okt else "DIFFERENT or failed"}: '
           f'{(rt or {}).get("identical", 0)} of {(rt or {}).get("compared", 0)} games, {(rt or {}).get("rows", 0)} rows')
-    ge = (gates_text(summary, 'eoe_gate2', 'eoe_gate3', oke2, oke3) if 'refused_on' not in summary['eoe'] else
-          f'the {summary["eoe"]["refused_on"]} worker refuses the sealed spec as designed (zero-core docs/az.md 62): '
-          f'{"both gates" if oke2 and oke3 else "NOT refused as designed"}')
+    def eoe_text(key, ok2_, ok3_):
+        return (gates_text(summary, f'{key}_gate2', f'{key}_gate3', ok2_, ok3_) if 'refused_on' not in summary[key] else
+                f'the {summary[key]["refused_on"]} worker refuses the sealed spec as designed (zero-core docs/az.md 62): '
+                f'{"both gates" if ok2_ and ok3_ else "NOT refused as designed"}')
+    ge = eoe_text('eoe', oke2, oke3)
+    gb = eoe_text('eoe_bal', okb2, okb3)
     print(f'farm compat: {"PASSED" if ok else "FAILED"} - {a.preset}: {g23}; {gf}; {gt}; '
-          f'{EOE_PRESET} by the evaluator as a farm asset: {ge} ({out})')
+          f'{EOE_PRESET} by the evaluator as a farm asset: {ge}; with balanced colour pairs: {gb} ({out})')
     return 0 if ok else 1
 
 

@@ -313,6 +313,92 @@ fn pair_scores(db: &CardDb, spells: &[(f64, u32, DefId)], n_spells: usize) -> Ve
     pairs
 }
 
+/// A pool's spells and their scores by colours and spell count, each computed once: what the colour draws (steps 1-2)
+/// of every build of one pool read (ENGINE.md 295.2: 32 candidates' colours without building them).
+pub struct PoolScores {
+    spells: Vec<(f64, u32, DefId)>,
+    monos: Vec<(usize, [(f64, usize); 5])>,
+    pairs: Vec<(usize, Vec<(f64, u8, usize)>)>,
+}
+
+impl PoolScores {
+    /// Of `pool` (nonbasic cards, any order).
+    pub fn new(db: &CardDb, pool: &[DefId]) -> PoolScores {
+        let mut pool = pool.to_vec();
+        pool.sort_unstable();
+        PoolScores { spells: spells_of(db, &pool), monos: Vec::new(), pairs: Vec::new() }
+    }
+
+    fn monos(&mut self, db: &CardDb, n: usize) -> [(f64, usize); 5] {
+        if let Some(x) = self.monos.iter().find(|x| x.0 == n) {
+            return x.1;
+        }
+        let m = std::array::from_fn(|i| score(db, &self.spells, 1u8 << i, n));
+        self.monos.push((n, m));
+        m
+    }
+
+    fn pairs(&mut self, db: &CardDb, n: usize) -> &[(f64, u8, usize)] {
+        let i = match self.pairs.iter().position(|x| x.0 == n) {
+            Some(i) => i,
+            None => {
+                self.pairs.push((n, pair_scores(db, &self.spells, n)));
+                self.pairs.len() - 1
+            }
+        };
+        &self.pairs[i].1
+    }
+}
+
+/// Steps 1-2 of a build (module docs): the land count and the main colours, `ok` the colour sets a forced card allows.
+fn draw_colors(db: &CardDb, sc: &mut PoolScores, s: &Settings, ok: &dyn Fn(u8) -> bool, rng: &mut Rng) -> (usize, u8) {
+    let n_lands = s.lands.0 as usize + rng.below((s.lands.1 - s.lands.0) as u32 + 1) as usize;
+    let n_spells = DECK_SIZE - n_lands;
+    // 2. Colours.
+    let mut cols = 0u8;
+    if unit(rng) < s.mono {
+        let m = sc.monos(db, n_spells);
+        let monos: Vec<(f64, u8)> = (0..5)
+            .map(|i| (m[i], 1u8 << i))
+            .filter_map(|((x, n), c)| (n >= n_spells && ok(c)).then_some((x, c)))
+            .collect();
+        if !monos.is_empty() {
+            cols = softmax_pick(rng, &monos, s.temperature);
+        }
+    }
+    if cols == 0 {
+        let pairs = sc.pairs(db, n_spells);
+        let eligible: Vec<(f64, u8)> = pairs.iter().filter(|x| x.2 >= n_spells && ok(x.1)).map(|x| (x.0, x.1)).collect();
+        cols = if eligible.is_empty() {
+            let all: Vec<(f64, u8)> = pairs.iter().filter(|x| ok(x.1)).map(|x| (x.0, x.1)).collect();
+            softmax_pick(rng, &all, 0.0)
+        } else {
+            softmax_pick(rng, &eligible, s.temperature)
+        };
+    }
+    (n_lands, cols)
+}
+
+/// The main colours [`build`] gives its deck of the pool of `sc` with `rng` (`Build::colors`), without the rest of the
+/// build: its first draws (steps 1-2), by the same code.
+pub fn build_colors(db: &CardDb, sc: &mut PoolScores, s: &Settings, rng: &mut Rng) -> u8 {
+    draw_colors(db, sc, s, &|_| true, rng).1
+}
+
+/// The main colours of [`best_guess`]'s deck of the pool of `sc`.
+pub fn best_guess_colors(db: &CardDb, sc: &mut PoolScores, s: &Settings) -> u8 {
+    let n_spells = DECK_SIZE.saturating_sub(best_lands(s));
+    best_pair(sc.pairs(db, n_spells), n_spells, 0).expect("the best guess: every pool has a pair")
+}
+
+/// The best guess's pair (temperature 0's pick first: eligible pairs, then by score, then the builder's order): the first
+/// holding `need`.
+fn best_pair(ps: &[(f64, u8, usize)], n_spells: usize, need: u8) -> Option<u8> {
+    let mut order: Vec<usize> = (0..ps.len()).collect();
+    order.sort_by(|&i, &j| (ps[j].2 >= n_spells).cmp(&(ps[i].2 >= n_spells)).then(ps[j].0.total_cmp(&ps[i].0)).then(i.cmp(&j)));
+    order.into_iter().find(|&i| need & !ps[i].1 == 0).map(|i| ps[i].1)
+}
+
 /// A uniform float in [0, 1).
 fn unit(rng: &mut Rng) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
@@ -404,34 +490,9 @@ fn build_core(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Option<&dyn Fn(De
     let rest: &[DefId] = if force.is_some() { &rest_v } else { &pool };
     let force_land = force.filter(|&c| db.def(c).is(types::LAND));
     let force_spell = force.filter(|&c| !db.def(c).is(types::LAND));
-    let spells_w = spells_of(db, &pool);
-    let spells = &spells_w[..];
-    let n_lands = s.lands.0 as usize + rng.below((s.lands.1 - s.lands.0) as u32 + 1) as usize;
+    // 1-2. The land count and the colours.
+    let (n_lands, cols) = draw_colors(db, &mut PoolScores::new(db, &pool), s, &ok, rng);
     let n_spells = DECK_SIZE - n_lands;
-    // 2. Colours.
-    let mut cols = 0u8;
-    if unit(rng) < s.mono {
-        let monos: Vec<(f64, u8)> = (0..5)
-            .map(|i| 1u8 << i)
-            .filter_map(|c| {
-                let (sc, n) = score(db, &spells, c, n_spells);
-                (n >= n_spells && ok(c)).then_some((sc, c))
-            })
-            .collect();
-        if !monos.is_empty() {
-            cols = softmax_pick(rng, &monos, s.temperature);
-        }
-    }
-    if cols == 0 {
-        let pairs = pair_scores(db, &spells, n_spells);
-        let eligible: Vec<(f64, u8)> = pairs.iter().filter(|x| x.2 >= n_spells && ok(x.1)).map(|x| (x.0, x.1)).collect();
-        cols = if eligible.is_empty() {
-            let all: Vec<(f64, u8)> = pairs.iter().filter(|x| ok(x.1)).map(|x| (x.0, x.1)).collect();
-            softmax_pick(rng, &all, 0.0)
-        } else {
-            softmax_pick(rng, &eligible, s.temperature)
-        };
-    }
     // 3. Splash.
     let mut splash = 0u8;
     // (the forced spell, then the splash spells and nonland fixers)
@@ -688,11 +749,7 @@ pub fn best_guess_covering(db: &CardDb, pool: &[DefId], s: &Settings, tilt: Opti
     pool.sort_unstable();
     let n_lands = best_lands(s);
     let n_spells = DECK_SIZE.saturating_sub(n_lands);
-    let ps = pair_scores(db, &spells_of(db, &pool), n_spells);
-    // temperature 0's pick first: eligible pairs, then by score, then the builder's order
-    let mut order: Vec<usize> = (0..ps.len()).collect();
-    order.sort_by(|&i, &j| (ps[j].2 >= n_spells).cmp(&(ps[i].2 >= n_spells)).then(ps[j].0.total_cmp(&ps[i].0)).then(i.cmp(&j)));
-    let cols = ps[order.into_iter().find(|&i| need & !ps[i].1 == 0)?].1;
+    let cols = best_pair(&pair_scores(db, &spells_of(db, &pool), n_spells), n_spells, need)?;
     let spells = greedy_spells(db, &pool, cols, n_spells, s, tilt);
     let (lands, _) = nonbasic_lands(db, &pool, cols);
     Some(finish(db, pool, spells, lands, cols, 0, n_lands, s, 0, 0.0, None))

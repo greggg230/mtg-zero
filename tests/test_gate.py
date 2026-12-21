@@ -257,7 +257,12 @@ FARM_SUMMARY = {'preset': 'delver-mirror-bo3-dealt', 'games': 6, 'passed': True,
                 'eoe_gate2': {'passed': True, 'result': {'games': 6, 'rows': 900, 'batches_compared': 150, 'identical': True,
                                                          'farm_spec': {'assets': ['b' * 64]}}},
                 'eoe_gate3': {'passed': True, 'result': {'games': 6, 'rows': 880, 'setups': 6, 'identical': True,
-                                                         'farm_spec': {'assets': ['b' * 64]}}}}
+                                                         'farm_spec': {'assets': ['b' * 64]}}},
+                # (ENGINE.md 295: the EoE leg again with balanced colour pairs)
+                'eoe_bal_gate2': {'passed': True, 'result': {'games': 6, 'rows': 900, 'batches_compared': 150,
+                                                             'identical': True, 'farm_spec': {'assets': ['b' * 64]}}},
+                'eoe_bal_gate3': {'passed': True, 'result': {'games': 6, 'rows': 880, 'setups': 6, 'identical': True,
+                                                             'farm_spec': {'assets': ['b' * 64]}}}}
 FARM_COMPAT_OK = (json.dumps(FARM_SUMMARY) + '\nfarm compat: PASSED - delver-mirror-bo3-dealt: gate 2 (worker vs the Python '
                   'remote worker) identical: 6 games, 1210 rows, 150 batches; gate 3 (records -> trainer rows) identical: '
                   '6 games, 1190 rows, 6 decks compared; features rolling announced (build aaaa) (gates/tmp/x)\n')
@@ -1364,7 +1369,7 @@ def test_the_farm_compat_checker_wants_positive_evidence():
         ok, why, _ = G.check_farm_compat(bad, 0)
         assert not ok and 'rolling' in why, (feats, why)
     # ENGINE.md 279: the EoE leg (deck choice by the evaluator as a farm asset) must have run and shipped its asset
-    for g in ('eoe_gate2', 'eoe_gate3'):
+    for g in ('eoe_gate2', 'eoe_gate3', 'eoe_bal_gate2', 'eoe_bal_gate3'):
         for broken in (None, {'passed': True, 'result': {'identical': True}}):
             s = dict(FARM_SUMMARY)
             if broken is None:

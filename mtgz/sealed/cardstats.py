@@ -398,7 +398,7 @@ def main(argv=None):
     w.add_argument('--iters', default=None, help='an iteration window, A-B (inclusive) or one iteration')
     ap.add_argument('--phase', default='selfplay', choices=['selfplay', 'eval', 'all'])
     ap.add_argument('--seats', default='network', choices=['network', 'all'], help="the network's seats (default) or all")
-    ap.add_argument('--mode', default=None, help="only seats of this builder mode (best, explore, chosen, given)")
+    ap.add_argument('--mode', default=None, help="only seats of this builder mode (best, explore, chosen, given, pair, card, balanced)")
     ap.add_argument('--pair', default=None, help='only seats whose deck is this colour pair (e.g. WG)')
     ap.add_argument('--sort', default='gih', choices=list(METRICS) + ['iwd', 'credit', '17l'])
     ap.add_argument('--min-games', type=int, default=0, help='the table: cards with at least this many GIH games')

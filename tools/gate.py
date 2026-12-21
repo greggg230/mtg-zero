@@ -691,7 +691,8 @@ def check_farm_compat(output, rc):
     summary = next(iter(json_lines(output, 'gate2', 'gate3', 'passed')), None)
     extra = {'farm_compat': {k: (summary or {}).get(k) for k in ('preset', 'games')}}
     if summary:
-        for g in ('gate2', 'gate3', 'eoe_gate2', 'eoe_gate3'):      # (eoe_*: the evaluator as a farm asset, ENGINE.md 279)
+        for g in ('gate2', 'gate3', 'eoe_gate2', 'eoe_gate3', 'eoe_bal_gate2', 'eoe_bal_gate3'):
+            # (eoe_*: the evaluator as a farm asset, ENGINE.md 279; eoe_bal_*: balanced colour pairs, 295)
             r = (summary.get(g) or {}).get('result') or {}
             extra['farm_compat'][g] = {k: r.get(k) for k in ('games', 'rows', 'batches_compared', 'setups', 'identical')
                                        if k in r}
@@ -703,10 +704,11 @@ def check_farm_compat(output, rc):
     if not (summary.get('features') or {}).get('passed') or 'rolling' not in ((summary.get('features') or {}).get('features')
                                                                               or []):
         return False, 'farm compat: no evidence that the worker announces the feature rolling (ENGINE.md 195)', extra
-    for g in ('eoe_gate2', 'eoe_gate3'):
+    for g in ('eoe_gate2', 'eoe_gate3', 'eoe_bal_gate2', 'eoe_bal_gate3'):
         r = (summary.get(g) or {}).get('result') or {}
         if not ((summary.get(g) or {}).get('passed') and (r.get('farm_spec') or {}).get('assets')):
-            return False, f'farm compat: no evidence of {g} (EoE deck choice with the evaluator as an asset, ENGINE.md 279)', extra
+            return False, (f'farm compat: no evidence of {g} (EoE deck choice with the evaluator as an asset, ENGINE.md 279; '
+                           f'eoe_bal: balanced colour pairs, 295)'), extra
     return True, text[:250], extra
 
 

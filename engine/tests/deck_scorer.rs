@@ -6,7 +6,9 @@
 //! key, its draws (the explore draw untouched, the pair seat the evaluator's best of a drawn colour set) and its log.
 //! The card floor (ENGINE.md 285, `card_floor`): its key, the target draw (by coverage weight), the builder's forced
 //! builds (the five-colour cards included), the card seat (the evaluator's best deck holding its target; explore and
-//! pair seats untouched), the candidates' JSON, the log and the evaluation spec.
+//! pair seats untouched), the candidates' JSON, the log and the evaluation spec. Balanced colour pairs (ENGINE.md 295,
+//! `pair_balance`): the key and its refusals, the uniform target pair, the balanced seat (the evaluator's pick of the first
+//! pool dealt with its pair; explore and card seats untouched), the cap, the candidates' JSON, the log, the evaluation spec.
 
 use engine::az::eoe::MtgEoeAz;
 use engine::az::hidden_decks::{check_sample, DeckPrior, DeckWant, SealedPrior};
@@ -310,6 +312,8 @@ fn the_game_log_records_the_evaluator_and_replays() {
     the_game_log_of(r#", "pair_floor": 0.2, "card_floor": {"share": 0.9, "target": 0.6, "counts": {"Cerebral Download": [0, 50], "Lotus Field": [9, 10]}}"#, 12, 0, 4);
     // (ENGINE.md 288: a seat whose pool is drawn for its colours replays from the spec line and the seed)
     the_game_log_of(&format!(r#", "pair_floor": 0.3, "pool_colors": [null, "{}"]"#, rare_pair()), 6, 0, 0);
+    // (ENGINE.md 295: balanced seats - mode "balanced", the pair, redraws and capped - replay from the spec line and the seed)
+    the_game_log_of(r#", "card_floor": {"share": 0.3}, "pair_balance": {"max_pools": 200}"#, 8, 0, 1);
 }
 
 fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
@@ -338,7 +342,7 @@ fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
     assert_eq!(spec_line["sealed"]["deck_choice"]["evaluator_sha"], serde_json::json!(sha), "the spec line names the file and its sha256");
     let games: Vec<&serde_json::Value> = lines.iter().filter(|l| l.get("seats").is_some()).collect();
     assert_eq!(games.len() as u64, n);
-    let (mut chosen, mut pair, mut card) = (0, 0, 0);
+    let (mut chosen, mut pair, mut card, mut balanced) = (0, 0, 0, 0);
     for (seed, (l, how)) in games.iter().zip(&hows).enumerate() {
         for p in 0..2 {
             let h = how[p].unwrap();
@@ -353,7 +357,16 @@ fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
                 }
                 None => assert!(seat.get("card").is_none() && h.mode != Mode::Card),
             }
-            if h.mode == Mode::Chosen || h.mode == Mode::Pair || h.mode == Mode::Card {
+            match h.balance {
+                Some(b) => {
+                    assert_eq!(h.mode, Mode::Balanced);
+                    let want = serde_json::json!([builder::letters(b.pair), b.redraws, b.capped]);
+                    assert_eq!(serde_json::json!([seat["pair"], seat["redraws"], seat["capped"]]), want, "the balanced seat's deal");
+                    balanced += 1;
+                }
+                None => assert!(seat.get("redraws").is_none() && seat.get("pair").is_none() && h.mode != Mode::Balanced),
+            }
+            if h.mode == Mode::Chosen || h.mode == Mode::Pair || h.mode == Mode::Card || h.mode == Mode::Balanced {
                 chosen += (h.mode == Mode::Chosen) as u32;
                 pair += (h.mode == Mode::Pair) as u32;
                 card += (h.mode == Mode::Card) as u32;
@@ -380,7 +393,9 @@ fn the_game_log_of(extra: &str, n: u64, min_pair: u32, min_card: u32) {
         assert!(r.to_move().is_none());
         assert_eq!(serde_json::json!([r.result()[0], r.result()[1]]), l["result"]);
     }
-    assert!(chosen >= 1 && pair >= min_pair && card >= min_card, "{chosen} {pair} {card}");
+    assert!((chosen >= 1 || balanced >= 1) && pair >= min_pair && card >= min_card, "{chosen} {pair} {card}");
+    assert_eq!(balanced >= 1, extra.contains("pair_balance"), "balanced seats only with the key: {balanced}");
+    assert_eq!(spec_line["sealed"]["deck_choice"].get("pair_balance").is_some(), extra.contains("pair_balance"), "the key only when on");
     assert_eq!(spec_line["sealed"]["deck_choice"].get("pair_floor").is_some(), extra.contains("pair_floor"), "the key only with a floor");
     assert_eq!(spec_line["sealed"]["deck_choice"].get("card_floor").is_some(), min_card > 0, "the key only with a floor");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1197,4 +1212,270 @@ fn the_evaluation_spec_drops_the_pool_colours() {
     let off = choice_spec("set", 8, 0.1, "");
     let json = |s: &MtgSpec| format!(r#"{{"sealed": {}, "max_turns": 30}}"#, s.sealed.as_deref().unwrap().to_json());
     assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
+}
+
+// ---- Balanced colour pairs (ENGINE.md 295) ----
+
+#[test]
+fn the_pair_balance_key_parses_and_refuses() {
+    let max = |extra: &str| choice_spec("set", 8, 0.1, extra).sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().pair_balance;
+    assert_eq!(max(r#", "pair_balance": true"#), Some(sealed::PAIR_BALANCE_MAX_POOLS));
+    assert_eq!(max(r#", "pair_balance": {}"#), Some(1000));
+    assert_eq!(max(r#", "pair_balance": {"max_pools": 7}"#), Some(7));
+    assert_eq!(max(r#", "pair_balance": false"#), None);
+    assert_eq!(max(""), None);
+    for extra in [r#", "pair_balance": true"#, r#", "pair_balance": {"max_pools": 7}, "card_floor": {"share": 0.2}"#] {
+        let j = choice_spec("set", 8, 0.1, extra).sealed.unwrap().to_json();
+        assert!(j["deck_choice"]["pair_balance"]["max_pools"].is_u64());
+        assert_eq!(SealedSpec::parse(&j).unwrap().to_json().to_string(), j.to_string(), "the round trip");
+    }
+    // off: not in the JSON, the spec as before
+    let off = choice_spec("set", 8, 0.1, r#", "pair_balance": false"#).sealed.unwrap().to_json().to_string();
+    assert_eq!(off, choice_spec("set", 8, 0.1, "").sealed.unwrap().to_json().to_string());
+    assert!(!off.contains("pair_balance"));
+    let bad = |dc: &str, msg: &str| {
+        let e = MtgSpec::parse(&format!(r#"{{"sealed": {{"set": "eoe", "collation": "paper", "deck_choice": {dc}}}}}"#)).unwrap_err();
+        assert!(e.contains("pair_balance") && e.contains(msg), "{e}");
+    };
+    let ev = |x: &str| format!(r#"{{"k": 8, "by": "evaluator", "evaluator": "{}", "pair_balance": {x}}}"#, data("scorer_set.json"));
+    for (x, msg) in [("0", "must be true"), (r#"{"max_pools": 0}"#, "n >= 1"), (r#"{"max_pools": -3}"#, "n >= 1"), (r#"{"max_pools": 2.5}"#, "n >= 1"), (r#"{"cap": 3}"#, "unknown")] {
+        bad(&ev(x), msg);
+    }
+    bad(r#"{"k": 8, "pair_balance": true}"#, "by an evaluator's");
+    bad(&ev(r#"true, "pair_floor": 0.3"#), "pair_floor must be 0");
+    bad(&ev(r#"true, "pool_colors": ["WG", null]"#), "one or the other");
+    // a choosing seat whose pool is given has no pools to deal
+    let e = MtgSpec::parse(&format!(
+        r#"{{"sealed": {{"set": "eoe", "collation": "paper", "p1": {{"pool": []}}, "deck_choice": {}}}}}"#,
+        ev("true")
+    ))
+    .unwrap_err();
+    assert!(e.contains("pair_balance: seat 1's pool is given"), "{e}");
+    // pair_floor 0 is off, and accepted beside it
+    assert_eq!(max(r#", "pair_balance": true, "pair_floor": 0"#), Some(1000));
+}
+
+#[test]
+fn the_target_pair_is_uniform_over_the_ten_pairs() {
+    assert!(sealed::PAIRS.windows(2).all(|w| w[0] < w[1]) && sealed::PAIRS.iter().all(|m| m.count_ones() == 2 && *m < 32));
+    let mut n = std::collections::BTreeMap::new();
+    let mut differ = 0;
+    for seed in 0..20_000u64 {
+        let (a, b) = (sealed::balance_pair(seed, 0), sealed::balance_pair(seed, 1));
+        *n.entry(a).or_insert(0u32) += 1;
+        differ += (a != b) as u32;
+        assert_eq!(a, sealed::balance_pair(seed, 0), "a function of the seed and the seat");
+    }
+    assert_eq!(n.len(), 10);
+    assert!(n.values().all(|&k| (1800..=2200).contains(&k)), "{n:?}");
+    assert!(differ > 17_000, "the seats draw apart: {differ}");
+}
+
+#[test]
+fn the_candidates_colours_without_building_them() {
+    // a passed-over pool is refused on its candidates' colours alone: they must be the builds' own (every K, both seats,
+    // the default builder's mono tries and softmax included)
+    let s = choice_spec("linear", 32, 0.0, "");
+    let sl = s.sealed.as_deref().unwrap();
+    let mut mono = 0;
+    for seed in 0..60u64 {
+        for p in 0..2u8 {
+            let (v, _, pool) = sl.candidates_of_pool(seed, p).unwrap().unwrap();
+            let want: Vec<u8> = v.iter().map(|b| b.colors).collect();
+            assert_eq!(sl.colors_of(seed, p, 32, &pool), want, "seed {seed}: P{p}");
+            mono += want.iter().filter(|c| c.count_ones() == 1).count();
+        }
+    }
+    println!("{mono} one-colour builds among them");
+}
+
+/// The evaluator's pick (the first best) among `v`.
+fn pick_of(e: &sealed::EvalChoice, v: &[builder::Build]) -> (usize, f64) {
+    let s: Vec<f64> = v.iter().map(|b| e.scorer.score(&b.deck).unwrap()).collect();
+    let j = (0..s.len()).fold(0, |a, j| if s[j] > s[a] { j } else { a });
+    (j, s[j])
+}
+
+#[test]
+fn a_balanced_seat_plays_the_evaluators_pick_of_the_first_pool_dealt_with_its_pair() {
+    let floors = r#", "card_floor": {"share": 0.3, "counts": {}}"#;
+    let off = choice_spec("set", 8, 0.2, floors);
+    let on = choice_spec("set", 8, 0.2, &format!(r#"{floors}, "pair_balance": {{"max_pools": 400}}"#));
+    let (slo, sl) = (off.sealed.as_deref().unwrap(), on.sealed.as_deref().unwrap());
+    let e = sl.deck_choice.as_ref().unwrap().evaluator().unwrap();
+    let (mut balanced, mut redrawn, mut capped, mut other) = (0, 0, 0, 0);
+    let mut pairs = std::collections::BTreeSet::new();
+    for seed in 0..40u64 {
+        let g = MtgAz::new(&on, seed).unwrap();
+        let o = MtgAz::new(&off, seed).unwrap();
+        assert_eq!(MtgAz::new(&on, seed).unwrap().m.how, g.m.how, "seed {seed}: deterministic");
+        for p in 0..2u8 {
+            let d = sl.seat_draw(seed, p).unwrap().unwrap();
+            let h = g.m.how[p as usize].unwrap();
+            let ho = o.m.how[p as usize].unwrap();
+            if ho.mode != Mode::Chosen {
+                // an explore or card seat: exactly as without the key
+                assert_eq!((h, g.m.deck(p)), (ho, o.m.deck(p)), "seed {seed}: P{p} {:?}", ho.mode);
+                assert_eq!(d.balance, None);
+                other += 1;
+                continue;
+            }
+            let b = d.balance.expect("a choosing seat is balanced");
+            assert_eq!(b.pair, sealed::balance_pair(seed, p));
+            assert_eq!(h.balance, Some(b));
+            assert_eq!(h.mode, Mode::Balanced);
+            balanced += 1;
+            pairs.insert(b.pair);
+            let upto = if b.capped { 400 } else { b.redraws };
+            for t in 0..upto.min(40) {
+                let (v, _) = slo.candidates(sealed::draw_seed(seed, p, t), p).unwrap().unwrap();
+                assert_ne!(v[pick_of(e, &v).0].colors, b.pair, "seed {seed}: P{p}'s pool {t} was passed over");
+            }
+            if b.capped {
+                // the first pool's own pick: the deck without the key, marked
+                capped += 1;
+                assert_eq!(b.redraws, 399);
+                assert_eq!((h.candidate, h.pool_seed, h.score, g.m.deck(p)), (ho.candidate, ho.pool_seed, ho.score, o.m.deck(p)));
+            } else {
+                redrawn += (b.redraws > 0) as u32;
+                let (v, ps) = slo.candidates(sealed::draw_seed(seed, p, b.redraws), p).unwrap().unwrap();
+                let (j, score) = pick_of(e, &v);
+                assert_eq!(v[j].colors, b.pair);
+                assert_eq!((h.candidate, h.pool_seed, h.score.map(f64::from_bits), h.colors), (Some(j as u8), ps, Some(score), b.pair));
+                assert_eq!(h.evaluator, Some(e.scorer.sha256));
+                assert_eq!(g.m.deck(p), v[j].deck, "seed {seed}: P{p}'s deck");
+                assert_eq!((&d.builds, d.pool_seed), (&v, ps));
+                if b.redraws == 0 {
+                    assert_eq!((g.m.deck(p), h.pool_seed), (o.m.deck(p), ho.pool_seed), "the first pool fits: the game's own");
+                }
+            }
+        }
+    }
+    println!("{balanced} balanced ({redrawn} redrawn, {capped} capped), {other} explore or card seats, {} pairs", pairs.len());
+    assert!(balanced >= 30 && redrawn >= 15 && other >= 10 && pairs.len() >= 6, "{balanced} {redrawn} {other} {pairs:?}");
+}
+
+#[test]
+fn the_cap_plays_the_first_pools_own_pick() {
+    // max_pools 1: only the first pool, so a seat whose pick is not its pair is capped with no redraws
+    let on = choice_spec("set", 8, 0.0, r#", "pair_balance": {"max_pools": 1}"#);
+    let off = choice_spec("set", 8, 0.0, "");
+    let (mut capped, mut fits) = (0, 0);
+    for seed in 0..30u64 {
+        let (g, o) = (MtgAz::new(&on, seed).unwrap(), MtgAz::new(&off, seed).unwrap());
+        for p in 0..2usize {
+            let (h, ho) = (g.m.how[p].unwrap(), o.m.how[p].unwrap());
+            let b = h.balance.unwrap();
+            assert_eq!(b.redraws, 0);
+            assert_eq!(b.capped, ho.colors != b.pair);
+            assert_eq!((h.mode, g.m.deck(p as u8), h.candidate, h.score), (Mode::Balanced, o.m.deck(p as u8), ho.candidate, ho.score));
+            capped += b.capped as u32;
+            fits += !b.capped as u32;
+        }
+    }
+    assert!(capped > 30 && fits >= 1, "{capped} {fits}");
+}
+
+#[test]
+fn the_candidates_json_names_a_balanced_seats_deal() {
+    let spec = |extra: &str| {
+        format!(
+            r#"{{"sealed": {{"set": "eoe", "collation": "paper", "deck_choice": {{"k": 8, "explore": 0.3, "by": "evaluator", "evaluator": "{}"{extra}}}}}}}"#,
+            data("scorer_set.json")
+        )
+    };
+    let on_s = spec(r#", "pair_balance": {"max_pools": 300}"#);
+    let s = MtgSpec::parse(&on_s).unwrap();
+    let mut n = 0;
+    for seed in 0..20u64 {
+        let off: serde_json::Value = serde_json::from_str(&sealed::candidates_json(&spec(""), seed).unwrap()).unwrap();
+        let on: serde_json::Value = serde_json::from_str(&sealed::candidates_json(&on_s, seed).unwrap()).unwrap();
+        let a = MtgAz::new(&s, seed).unwrap();
+        for p in 0..2usize {
+            assert!(off[p].get("balanced").is_none(), "no key without balanced pairs");
+            assert_eq!(on[p]["explore"], off[p]["explore"]);
+            let how = a.m.how[p].unwrap();
+            assert_eq!(on[p]["pool_seed"], serde_json::json!(how.pool_seed));
+            match how.balance {
+                Some(b) => {
+                    n += 1;
+                    assert_eq!(on[p]["balanced"], serde_json::json!({"pair": builder::letters(b.pair), "redraws": b.redraws, "capped": b.capped}));
+                    assert_eq!(on[p]["chosen"], serde_json::json!(how.candidate));
+                }
+                None => assert!(on[p]["balanced"].is_null() && !on[p]["explore"].is_null()),
+            }
+        }
+    }
+    assert!(n > 15, "{n}");
+}
+
+#[test]
+fn the_evaluation_spec_drops_pair_balance() {
+    let on = choice_spec("set", 8, 0.1, r#", "pair_balance": true"#);
+    let off = choice_spec("set", 8, 0.1, "");
+    let json = |s: &MtgSpec| format!(r#"{{"sealed": {}, "max_turns": 30}}"#, s.sealed.as_deref().unwrap().to_json());
+    assert_eq!(MtgSpec::eval_json(&json(&on)).unwrap(), MtgSpec::eval_json(&json(&off)).unwrap());
+}
+
+/// What a balanced seat costs (ENGINE.md 295.4; `PAIR_BALANCE_EVALUATOR=<an exported evaluator> cargo test --release -p
+/// engine --test deck_scorer pair_balance_cost -- --ignored --nocapture`): on an arena K = 32 spec, the evaluator's
+/// natural pick shares, one pool's deal (pool, K builds, scores) and the mean pools a balanced seat deals.
+#[test]
+#[ignore]
+fn pair_balance_cost() {
+    let Ok(path) = std::env::var("PAIR_BALANCE_EVALUATOR") else {
+        println!("PAIR_BALANCE_EVALUATOR unset: skipped");
+        return;
+    };
+    let n: u64 = std::env::var("PAIR_BALANCE_SEATS").ok().map_or(400, |v| v.parse().unwrap());
+    let spec = |extra: &str| {
+        MtgSpec::parse(&format!(
+            r#"{{"sealed": {{"set": "eoe", "collation": "arena", "best_share": 0.5, "deck_choice": {{"k": 32, "explore": 0.0, "by": "evaluator", "evaluator": "{path}"{extra}}}}}}}"#
+        ))
+        .unwrap()
+    };
+    let (off, on) = (spec(""), spec(r#", "pair_balance": {"max_pools": 1000}"#));
+    let (slo, sl) = (off.sealed.as_deref().unwrap(), on.sealed.as_deref().unwrap());
+    let e = slo.deck_choice.as_ref().unwrap().evaluator().unwrap();
+    // the natural picks, and one pool's deal timed in its parts
+    let mut shares = std::collections::BTreeMap::new();
+    let (mut t_pool, mut t_colors, mut t_build, mut t_score) = (0.0, 0.0, 0.0, 0.0);
+    let m = 4 * n;
+    for seed in 0..m {
+        let t0 = std::time::Instant::now();
+        let (pool, _) = slo.pool_of(1_000_000 + seed, 0).unwrap().unwrap();
+        t_pool += t0.elapsed().as_secs_f64();
+        let t0 = std::time::Instant::now();
+        std::hint::black_box(slo.colors_of(1_000_000 + seed, 0, 32, &pool));
+        t_colors += t0.elapsed().as_secs_f64();
+        let t0 = std::time::Instant::now();
+        let (v, _) = slo.candidates(1_000_000 + seed, 0).unwrap().unwrap();
+        let t1 = std::time::Instant::now();
+        let (j, _) = pick_of(e, &v);
+        t_build += (t1 - t0).as_secs_f64();
+        t_score += t1.elapsed().as_secs_f64();
+        *shares.entry(builder::letters(v[j].colors)).or_insert(0u32) += 1;
+    }
+    let mut sh: Vec<(String, u32)> = shares.into_iter().collect();
+    sh.sort_by_key(|x| std::cmp::Reverse(x.1));
+    println!("natural picks of {m} pools: {}", sh.iter().map(|(k, c)| format!("{k} {:.2}%", 100.0 * *c as f64 / m as f64)).collect::<Vec<_>>().join(", "));
+    println!(
+        "one pool: the pool {:.2} ms, its 32 candidates' colours {:.2} ms; the pool and its 32 builds {:.2} ms, their scores {:.2} ms",
+        1e3 * t_pool / m as f64, 1e3 * t_colors / m as f64, 1e3 * t_build / m as f64, 1e3 * t_score / m as f64
+    );
+    // balanced seats: pools dealt and time
+    let (mut pools, mut capped) = (0u64, 0u32);
+    let t0 = std::time::Instant::now();
+    for seed in 0..n {
+        let b = sl.seat_draw(seed, 0).unwrap().unwrap().balance.unwrap();
+        pools += b.redraws as u64 + 1;
+        capped += b.capped as u32;
+    }
+    let dt = t0.elapsed().as_secs_f64();
+    println!(
+        "{n} balanced seats: {:.1} pools a seat, {capped} capped, {:.1} ms a seat ({:.2} ms a pool; a pool without a candidate of the pair is not built)",
+        pools as f64 / n as f64,
+        1e3 * dt / n as f64,
+        1e3 * dt / pools as f64
+    );
 }

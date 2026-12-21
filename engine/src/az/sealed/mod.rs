@@ -79,6 +79,17 @@
 //! seat. The other seat's pool, deck and draws are its own as without the key; no player is told of the key, and the
 //! hidden decklists' prior stays the field's. [`MAX_POOL_DRAWS`] pools without one is an error. Without the key nothing
 //! changes.
+//!
+//! **Balanced colour pairs** (ENGINE.md 295, by an evaluator only): `"pair_balance": {"max_pools": 1000}` (or `true`:
+//! [`PAIR_BALANCE_MAX_POOLS`]) - a choosing seat whose first pool's pick ([`DeckChoiceSpec::pick`]) is the plain choice
+//! (it neither explores nor is a card seat) is a **balanced seat**: a target pair is drawn uniformly from the ten
+//! two-colour pairs ([`PAIRS`], a generator of its own: [`balance_pair`]), then pools are dealt - draw t's pool and
+//! candidates those of [`draw_seed`]`(seed, p, t)`, draw 0 the game's own - until the evaluator's own pick among a pool's
+//! K candidates has exactly those main colours (a splash is not a main colour), and that pick is played (`how.mode`
+//! `"balanced"`, [`Mode::Balanced`]; `how.balance` the pair, the pools dealt after the first and whether it was capped).
+//! So every pair is played about equally often, each deck the evaluator's own pick of its pool, never a build forced on
+//! it. `max_pools` pools without one: the first pool's own pick, marked capped. Refused with a colour floor
+//! (`pair_floor` > 0) or `pool_colors`. Without the key nothing changes (no draw, the spec's JSON as before).
 pub mod builder;
 pub mod collation;
 pub mod scorer;
@@ -145,6 +156,43 @@ pub struct DeckChoiceSpec {
     pub card_floor: Option<CardFloor>,
     /// The main colours each seat's pool is drawn for (`"pool_colors"`, ENGINE.md 288; None: any, module docs).
     pub pool_colors: [Option<PoolColors>; 2],
+    /// Balanced colour pairs (`"pair_balance"`, ENGINE.md 295; None: off, by an evaluator only; module docs): the most
+    /// pools a balanced seat deals.
+    pub pair_balance: Option<u32>,
+}
+
+/// The default cap of `"pair_balance"` (ENGINE.md 295): the pools a balanced seat deals at most before it plays its first
+/// pool's own pick (capped).
+pub const PAIR_BALANCE_MAX_POOLS: u32 = 1000;
+
+/// The ten two-colour pairs (main colour masks, ascending): a balanced seat's targets (ENGINE.md 295).
+pub const PAIRS: [u8; 10] = [0b00011, 0b00101, 0b00110, 0b01001, 0b01010, 0b01100, 0b10001, 0b10010, 0b10100, 0b11000];
+
+/// A balanced seat's target pair (ENGINE.md 295) in the game whose pools come from `seed`: one of [`PAIRS`], uniformly,
+/// from a generator of its own.
+pub fn balance_pair(seed: u64, p: u8) -> u8 {
+    let mut r = Rng::new(split64(seed ^ 0xBA1A_9CE0_0000 ^ ((p as u64) << 40)));
+    PAIRS[r.below(PAIRS.len() as u32) as usize]
+}
+
+/// How a balanced seat's pool was dealt (ENGINE.md 295): the target pair, the pools dealt after the first, and whether
+/// none of `max_pools` pools fitted (the seat then plays its first pool's own pick; `redraws` = `max_pools` - 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Balance {
+    pub pair: u8,
+    pub redraws: u32,
+    pub capped: bool,
+}
+
+/// A choosing seat's deal (ENGINE.md 107.2, 288, 295): the K candidates of the pool it plays, the pool's seed, the pool,
+/// how it picks among them, and - a balanced seat - how the pool was dealt.
+#[derive(Clone, Debug)]
+pub struct SeatDraw {
+    pub builds: Vec<Build>,
+    pub pool_seed: Option<u64>,
+    pub pool: Vec<DefId>,
+    pub pick: SeatPick,
+    pub balance: Option<Balance>,
 }
 
 /// The main colours a seat's pool is drawn for (`"pool_colors"`, ENGINE.md 288): the evaluator's pick among the pool's
@@ -464,6 +512,8 @@ pub enum Mode {
     Pair,
     /// The evaluator's best candidate holding a drawn target card (the card floor, ENGINE.md 285).
     Card,
+    /// The evaluator's best candidate of a pool dealt until that pick has a drawn colour pair (ENGINE.md 295).
+    Balanced,
 }
 
 impl Mode {
@@ -475,6 +525,7 @@ impl Mode {
             Mode::Chosen => "chosen",
             Mode::Pair => "pair",
             Mode::Card => "card",
+            Mode::Balanced => "balanced",
         }
     }
 }
@@ -611,6 +662,9 @@ impl SealedSpec {
         if let Some(p) = s.deck_choice.as_ref().and_then(|c| (0..2).find(|&p| c.pool_colors[p].is_some() && s.seats[p] != SeatSource::Generated)) {
             return Err(format!("mtg spec: sealed.deck_choice.pool_colors: seat {p}'s pool is given (sealed.p{p}), not drawn (ENGINE.md 288)"));
         }
+        if let Some(p) = s.deck_choice.as_ref().and_then(|c| (0..2).find(|&p| c.pair_balance.is_some() && c.seats[p] && matches!(s.seats[p], SeatSource::Pool(_)))) {
+            return Err(format!("mtg spec: sealed.deck_choice.pair_balance: seat {p}'s pool is given (sealed.p{p}), not dealt (ENGINE.md 295)"));
+        }
         Ok(s)
     }
 
@@ -745,7 +799,52 @@ impl SealedSpec {
     /// (ENGINE.md 288): those of its first drawn pool whose evaluator's pick has the colours ([`pool_draw`](Self::pool_draw)).
     #[allow(clippy::type_complexity)]
     pub fn candidates_of_pool(&self, seed: u64, p: u8) -> Result<Option<(Vec<Build>, Option<u64>, Vec<DefId>)>, String> {
-        Ok(self.pool_draw(seed, p)?.map(|(_, v, ps, pool)| (v, ps, pool)))
+        Ok(self.seat_draw(seed, p)?.map(|d| (d.builds, d.pool_seed, d.pool)))
+    }
+
+    /// Choosing seat `p`'s deal in the game whose pools come from `seed` (None for a seat without candidates): its pool
+    /// ([`pool_draw`](Self::pool_draw)) and the pick there ([`DeckChoiceSpec::pick`]); with `"pair_balance"` (ENGINE.md
+    /// 295) a seat whose pick is the plain choice deals pools of [`draw_seed`]`(seed, p, t)`, t = 0, 1, ..., until the
+    /// evaluator's pick has its target pair ([`balance_pair`]) and plays that pool, or after `max_pools` its first.
+    pub fn seat_draw(&self, seed: u64, p: u8) -> Result<Option<SeatDraw>, String> {
+        let Some((_, builds, pool_seed, pool)) = self.pool_draw(seed, p)? else { return Ok(None) };
+        let c = self.deck_choice.as_ref().expect("candidates come from a deck choice");
+        let colors: Vec<u8> = builds.iter().map(|b| b.colors).collect();
+        let pick = c.pick(seed, p, &colors, &pool);
+        let first = SeatDraw { builds, pool_seed, pool, pick, balance: None };
+        let (Some(max_pools), Some(e), SeatPick::Choose) = (c.pair_balance, c.evaluator(), pick) else { return Ok(Some(first)) };
+        let pair = balance_pair(seed, p);
+        for t in 0..max_pools {
+            // (exact: a pool none of whose candidates has the pair cannot have a pick of it - their colours are their
+            // builds' first draws - so it is not built)
+            let drawn = if t == 0 {
+                None
+            } else {
+                let s = draw_seed(seed, p, t);
+                let (pool, ps) = self.pool_of(s, p)?.expect("a dealt pool");
+                if !self.colors_of(s, p, c.k, &pool).contains(&pair) {
+                    continue;
+                }
+                Some((self.builds_of(s, p, c.k, &pool), ps, pool))
+            };
+            let builds = match &drawn {
+                Some((v, _, _)) => v,
+                None => &first.builds,
+            };
+            if !builds.iter().any(|b| b.colors == pair) {
+                continue;
+            }
+            let decks: Vec<&[DefId]> = builds.iter().map(|b| &b.deck[..]).collect();
+            let (j, _) = e.choose(&decks, seed, p)?;
+            if builds[j as usize].colors == pair {
+                let balance = Some(Balance { pair, redraws: t, capped: false });
+                return Ok(Some(match drawn {
+                    Some((builds, pool_seed, pool)) => SeatDraw { builds, pool_seed, pool, pick, balance },
+                    None => SeatDraw { balance, ..first },
+                }));
+            }
+        }
+        Ok(Some(SeatDraw { balance: Some(Balance { pair, redraws: max_pools - 1, capped: true }), ..first }))
     }
 
     /// [`candidates_of_pool`](Self::candidates_of_pool) with the draw that gave them: 0, the seat's first pool, unless
@@ -776,13 +875,33 @@ impl SealedSpec {
     fn draw_candidates(&self, seed: u64, p: u8) -> Result<Option<(Vec<Build>, Option<u64>, Vec<DefId>)>, String> {
         let Some(c) = self.deck_choice.as_ref().filter(|c| c.seats[p as usize]) else { return Ok(None) };
         let Some((pool, ps)) = self.pool_of(seed, p)? else { return Ok(None) };
-        let db = db();
-        let mut v = Vec::with_capacity(c.k as usize);
-        v.push(builder::best_guess(db, &pool, &self.builder));
-        for j in 1..c.k {
-            v.push(builder::build(db, &pool, &self.builder, &mut candidate_rng(seed, p, j)));
-        }
+        let v = self.builds_of(seed, p, c.k, &pool);
         Ok(Some((v, ps, pool)))
+    }
+
+    /// The K candidates of seat `p`'s `pool` (of the seed `seed`): 0 the best guess, j >= 1 the randomised builder from
+    /// [`candidate_rng`]`(seed, p, j)`.
+    fn builds_of(&self, seed: u64, p: u8, k: u8, pool: &[DefId]) -> Vec<Build> {
+        let db = db();
+        let mut v = Vec::with_capacity(k as usize);
+        v.push(builder::best_guess(db, pool, &self.builder));
+        for j in 1..k {
+            v.push(builder::build(db, pool, &self.builder, &mut candidate_rng(seed, p, j)));
+        }
+        v
+    }
+
+    /// The main colours of the K candidates [`builds_of`](Self::builds_of) would build (candidate order), without
+    /// building them: each build's first draws, by the same code (`builder::build_colors`).
+    pub fn colors_of(&self, seed: u64, p: u8, k: u8, pool: &[DefId]) -> Vec<u8> {
+        let db = db();
+        let mut sc = builder::PoolScores::new(db, pool);
+        let mut v = Vec::with_capacity(k as usize);
+        v.push(builder::best_guess_colors(db, &mut sc, &self.builder));
+        for j in 1..k {
+            v.push(builder::build_colors(db, &mut sc, &self.builder, &mut candidate_rng(seed, p, j)));
+        }
+        v
     }
 
     /// A card seat's forced builds (the card floor, ENGINE.md 285): [`FORCED_BUILDS`] builds of seat `p`'s `pool` with
@@ -812,6 +931,7 @@ impl DeckChoiceSpec {
             pair_floor: super::Share(0.0),
             card_floor: None,
             pool_colors: [None, None],
+            pair_balance: None,
         };
         let mut by = None;
         let (mut path, mut sha, mut temperature) = (None, None, None);
@@ -841,6 +961,22 @@ impl DeckChoiceSpec {
                     c.pair_floor = super::Share(p);
                 }
                 "card_floor" => c.card_floor = CardFloor::parse(x)?,
+                "pair_balance" => {
+                    const MSG: &str = "mtg spec: sealed.deck_choice.pair_balance must be true, false or {\"max_pools\": n} (n >= 1; ENGINE.md 295)";
+                    c.pair_balance = match x {
+                        Value::Bool(b) => b.then_some(PAIR_BALANCE_MAX_POOLS),
+                        Value::Object(o) => {
+                            if let Some(k) = o.keys().find(|k| *k != "max_pools") {
+                                return Err(format!("mtg spec: unknown sealed.deck_choice.pair_balance key {k:?} (max_pools)"));
+                            }
+                            match o.get("max_pools") {
+                                None => Some(PAIR_BALANCE_MAX_POOLS),
+                                Some(n) => Some(n.as_u64().filter(|n| (1..=u32::MAX as u64).contains(n)).ok_or(MSG)? as u32),
+                            }
+                        }
+                        _ => return Err(MSG.into()),
+                    };
+                }
                 "pool_colors" => {
                     let a = x.as_array().filter(|a| a.len() == 2).ok_or("mtg spec: sealed.deck_choice.pool_colors must be a list of two: per seat colours (\"WG\", \"!WG\") or null")?;
                     for (p, e) in a.iter().enumerate() {
@@ -861,7 +997,7 @@ impl DeckChoiceSpec {
                         }
                     }
                 }
-                other => return Err(format!("mtg spec: unknown sealed.deck_choice key {other:?} (k, explore, by, evaluator, evaluator_sha, temperature, seats, pair_floor, card_floor, pool_colors)")),
+                other => return Err(format!("mtg spec: unknown sealed.deck_choice key {other:?} (k, explore, by, evaluator, evaluator_sha, temperature, seats, pair_floor, card_floor, pool_colors, pair_balance)")),
             }
         }
         if by == Some("evaluator") {
@@ -883,11 +1019,19 @@ impl DeckChoiceSpec {
             return Err("mtg spec: sealed.deck_choice.pool_colors is the deck choice by an evaluator's (\"by\": \"evaluator\", ENGINE.md 288)".into());
         } else if c.card_floor.is_some() {
             return Err("mtg spec: sealed.deck_choice.card_floor is the deck choice by an evaluator's (\"by\": \"evaluator\", ENGINE.md 285)".into());
+        } else if c.pair_balance.is_some() {
+            return Err("mtg spec: sealed.deck_choice.pair_balance is the deck choice by an evaluator's (\"by\": \"evaluator\", ENGINE.md 295)".into());
         } else if path.is_some() || sha.is_some() || temperature.is_some() {
             return Err("mtg spec: sealed.deck_choice: evaluator, evaluator_sha and temperature are the deck choice by an evaluator's (\"by\": \"evaluator\")".into());
         }
         if c.pool_colors != [None, None] && c.evaluator().is_some_and(|e| e.temperature > 0.0) {
             return Err("mtg spec: sealed.deck_choice.pool_colors needs temperature 0: the pool's colours are the evaluator's best candidate's (ENGINE.md 288)".into());
+        }
+        if c.pair_balance.is_some() && c.pair_floor.0 > 0.0 {
+            return Err("mtg spec: sealed.deck_choice.pair_balance replaces the colour floor: pair_floor must be 0 with it (ENGINE.md 295)".into());
+        }
+        if c.pair_balance.is_some() && c.pool_colors != [None, None] {
+            return Err("mtg spec: sealed.deck_choice.pair_balance and pool_colors both deal a seat's pools: one or the other (ENGINE.md 295)".into());
         }
         if let Some(p) = (0..2).find(|&p| c.pool_colors[p].is_some() && !c.seats[p]) {
             return Err(format!("mtg spec: sealed.deck_choice.pool_colors: seat {p} does not choose its deck (seats)"));
@@ -916,6 +1060,9 @@ impl DeckChoiceSpec {
         }
         if self.pool_colors != [None, None] {
             o["pool_colors"] = json!(self.pool_colors.map(|c| c.map(|c| c.text())));
+        }
+        if let Some(n) = self.pair_balance {
+            o["pair_balance"] = json!({"max_pools": n});
         }
         o
     }
@@ -1008,11 +1155,10 @@ pub fn candidates_json(spec: &str, seed: u64) -> Result<String, String> {
     let db = db();
     let mut out = Vec::new();
     for p in 0..2u8 {
-        out.push(match s.candidates_of_pool(seed, p)? {
+        out.push(match s.seat_draw(seed, p)? {
             None => Value::Null,
-            Some((mut v, ps, pool)) => {
+            Some(SeatDraw { builds: mut v, pool_seed: ps, pool, pick, balance }) => {
                 let colors: Vec<u8> = v.iter().map(|b| b.colors).collect();
-                let pick = c.pick(seed, p, &colors, &pool);
                 let k = v.len();
                 // (ENGINE.md 285: a card seat's forced builds are its candidates K..)
                 if let SeatPick::Card(card) = pick {
@@ -1052,6 +1198,14 @@ pub fn candidates_json(spec: &str, seed: u64) -> Result<String, String> {
                             _ => Value::Null,
                         };
                         x["forced"] = json!(v.len() - k);
+                    }
+                    // (ENGINE.md 295: with balanced pairs, "balanced" - a balanced seat's pair, the pools dealt after the
+                    // first and whether it was capped (its "candidates" and "pool_seed" those of the pool it plays), else null)
+                    if c.pair_balance.is_some() {
+                        x["balanced"] = match balance {
+                            Some(b) => json!({"pair": builder::letters(b.pair), "redraws": b.redraws, "capped": b.capped}),
+                            None => Value::Null,
+                        };
                     }
                 }
                 x

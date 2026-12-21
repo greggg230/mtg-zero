@@ -141,6 +141,16 @@ impl SplitMix {
     /// Uniform in `0..n` for `0 < n <= 2^64`: rejection of the top partial block, then modulo.
     pub fn below(&mut self, n: u128) -> u64 {
         assert!(n > 0 && n <= 1u128 << 64, "below({n})");
+        if let Ok(n) = u64::try_from(n) {
+            // (the same rejection and modulo in 64-bit arithmetic: 2^64 mod n, x < 2^64 - (2^64 mod n))
+            let r = (u64::MAX % n + 1) % n;
+            loop {
+                let x = self.next_u64();
+                if r == 0 || x < r.wrapping_neg() {
+                    return x % n;
+                }
+            }
+        }
         let limit = (1u128 << 64) - (1u128 << 64) % n;
         loop {
             let x = self.next_u64() as u128;
@@ -479,28 +489,34 @@ fn common_pattern(rng: &mut SplitMix, r: &Runs) -> Vec<char> {
     }
 }
 
-/// The reference's `_uncommon_weight`.
-fn uncommon_weight(size: usize, mask: u32, r: &[u32; 5], left: usize, lane: u128) -> u128 {
-    let mut w = size as u128 * if (mask & 31).count_ones() == 2 { MULTI_WEIGHT } else { 1 } * lane;
-    let mut nc = 0u32;
-    for (b, &rb) in r.iter().enumerate() {
-        if mask >> b & 1 != 0 {
-            w *= (rb as u128 * UNCOMMON_RUN as u128).pow(2);
-            nc += 1;
-        }
-    }
-    w * (21 * left as u128).pow(2 * (2 - nc))
-}
-
-/// The colour mask of each place of a fresh 100-uncommon run (the reference's
-/// `uncommon_pattern`).
+/// The colour mask of each place of a fresh 100-uncommon run (the reference's `uncommon_pattern`, whose weight of a
+/// mask with `size` cards left is size x (2 colours: `MULTI_WEIGHT`) x lane x the product over its colours of (the
+/// colour's incidences left x 100)^2 x (21 x the places left)^(2 x (2 - colours)); here each factor is computed once a
+/// step, without allocating: the same draws, `the_uncommon_runs_are_the_references`).
 fn uncommon_pattern(rng: &mut SplitMix, r: &Runs, gap: usize) -> Vec<u32> {
     assert!(r.incidences.iter().all(|&x| x == 21), "the urgency weights assume 21 colour incidences per colour");
-    let n = UNCOMMON_RUN;
+    let (n, k) = (UNCOMMON_RUN, r.umasks.len());
+    assert!(k <= 16, "{k} uncommon masks");
+    // (64-bit arithmetic is exact: a weight is at most 100 cards x 10 x 5 x (21 x 100)^4 < 10^17, sixteen of them < 2^64)
+    let (lane, multi) = (lane_weight(gap) as u64, MULTI_WEIGHT as u64);
+    assert!(lane <= 5 && multi <= 10 && n == 100, "the weights' bound");
+    // (per mask its colours - a missing one the constant factor 1 at index 5 - and how many)
+    let cols: Vec<(u32, usize, usize, usize)> = r
+        .umasks
+        .iter()
+        .map(|&m| {
+            let mut b = (0..5).filter(|b| m >> b & 1 != 0);
+            (m, b.next().unwrap_or(5), b.next().unwrap_or(5), (m & 31).count_ones() as usize)
+        })
+        .collect();
+    let mut seq: Vec<u32> = Vec::with_capacity(n);
     'run: loop {
-        let mut rem: Vec<usize> = r.ugroups.iter().map(|g| g.len()).collect();
+        let mut rem = [0u32; 16];
+        for (x, g) in rem.iter_mut().zip(&r.ugroups) {
+            *x = g.len() as u32;
+        }
         let mut left_inc = r.incidences;
-        let mut seq: Vec<u32> = Vec::with_capacity(n);
+        seq.clear();
         for step in 0..n {
             let mut recent = 0u32;
             for &m in &seq[seq.len().saturating_sub(gap - 1)..] {
@@ -514,15 +530,24 @@ fn uncommon_pattern(rng: &mut SplitMix, r: &Runs, gap: usize) -> Vec<u32> {
                 recent |= seq[j] & if j as i64 >= gap as i64 - left as i64 { COLOURLESS_BIT } else { !0 };
             }
             let back = if step >= gap { seq[step - gap] } else { 0 };
-            let allowed: Vec<usize> = (0..r.umasks.len()).filter(|&i| rem[i] > 0 && r.umasks[i] & recent == 0).collect();
-            if allowed.is_empty() {
+            // (the factors of the step: per colour its incidences left, per number of colours the places left)
+            let inc: [u64; 6] = std::array::from_fn(|b| if b < 5 { (left_inc[b] as u64 * n as u64).pow(2) } else { 1 });
+            let l2 = (21 * left as u64).pow(2);
+            let places = [l2 * l2, l2, multi];
+            let mut w = [0u64; 16];
+            let mut total = 0u64;
+            for (i, &(m, a, b, nc)) in cols.iter().enumerate() {
+                if rem[i] != 0 && m & recent == 0 {
+                    w[i] = rem[i] as u64 * if m & back != 0 { lane } else { 1 } * places[nc] * inc[a] * inc[b];
+                    total += w[i];
+                }
+            }
+            if total == 0 {
                 continue 'run;
             }
-            let weights: Vec<u128> = allowed
-                .iter()
-                .map(|&i| uncommon_weight(rem[i], r.umasks[i], &left_inc, left, if r.umasks[i] & back != 0 { lane_weight(gap) } else { 1 }))
-                .collect();
-            let i = allowed[rng.weighted(&weights)];
+            // (`SplitMix::weighted` over the allowed masks: the others weigh nothing, so the same one is drawn)
+            let mut x = rng.below(total as u128);
+            let i = (0..k).find(|&i| if x < w[i] { true } else { x -= w[i]; false }).expect("x < total");
             seq.push(r.umasks[i]);
             rem[i] -= 1;
             for (b, x) in left_inc.iter_mut().enumerate() {
@@ -762,6 +787,92 @@ pub fn generate(seed: u64, collation: Collation, opts: Options) -> Result<Sealed
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reference's `_uncommon_weight`.
+    fn uncommon_weight(size: usize, mask: u32, r: &[u32; 5], left: usize, lane: u128) -> u128 {
+        let mut w = size as u128 * if (mask & 31).count_ones() == 2 { MULTI_WEIGHT } else { 1 } * lane;
+        let mut nc = 0u32;
+        for (b, &rb) in r.iter().enumerate() {
+            if mask >> b & 1 != 0 {
+                w *= (rb as u128 * UNCOMMON_RUN as u128).pow(2);
+                nc += 1;
+            }
+        }
+        w * (21 * left as u128).pow(2 * (2 - nc))
+    }
+
+    /// `uncommon_pattern` as the reference writes it (the test's yardstick).
+    fn uncommon_pattern_ref(rng: &mut SplitMix, r: &Runs, gap: usize) -> Vec<u32> {
+        assert!(r.incidences.iter().all(|&x| x == 21), "the urgency weights assume 21 colour incidences per colour");
+        let n = UNCOMMON_RUN;
+        'run: loop {
+            let mut rem: Vec<usize> = r.ugroups.iter().map(|g| g.len()).collect();
+            let mut left_inc = r.incidences;
+            let mut seq: Vec<u32> = Vec::with_capacity(n);
+            for step in 0..n {
+                let mut recent = 0u32;
+                for &m in &seq[seq.len().saturating_sub(gap - 1)..] {
+                    recent |= m;
+                }
+                for &m in &seq[seq.len().saturating_sub(COLOURLESS_UNCOMMON_GAP - 1)..] {
+                    recent |= m & COLOURLESS_BIT;
+                }
+                let left = n - step;
+                for j in 0..COLOURLESS_UNCOMMON_GAP.saturating_sub(left) {
+                    recent |= seq[j] & if j as i64 >= gap as i64 - left as i64 { COLOURLESS_BIT } else { !0 };
+                }
+                let back = if step >= gap { seq[step - gap] } else { 0 };
+                let allowed: Vec<usize> = (0..r.umasks.len()).filter(|&i| rem[i] > 0 && r.umasks[i] & recent == 0).collect();
+                if allowed.is_empty() {
+                    continue 'run;
+                }
+                let weights: Vec<u128> = allowed
+                    .iter()
+                    .map(|&i| uncommon_weight(rem[i], r.umasks[i], &left_inc, left, if r.umasks[i] & back != 0 { lane_weight(gap) } else { 1 }))
+                    .collect();
+                let i = allowed[rng.weighted(&weights)];
+                seq.push(r.umasks[i]);
+                rem[i] -= 1;
+                for (b, x) in left_inc.iter_mut().enumerate() {
+                    if r.umasks[i] >> b & 1 != 0 {
+                        *x -= 1;
+                    }
+                }
+            }
+            return seq;
+        }
+    }
+
+    #[test]
+    fn the_uncommon_runs_are_the_references() {
+        let r = runs();
+        for gap in [UNCOMMON_GAP, UNCOMMON_GAP_5] {
+            for seed in 0..300u64 {
+                let (mut a, mut b) = (SplitMix::new(seed * 7919), SplitMix::new(seed * 7919));
+                assert_eq!(uncommon_pattern(&mut a, r, gap), uncommon_pattern_ref(&mut b, r, gap), "seed {seed}");
+                assert_eq!(a.next_u64(), b.next_u64(), "seed {seed}: the same draws");
+            }
+        }
+    }
+
+    #[test]
+    fn below_is_the_128_bit_rejection() {
+        let slow = |r: &mut SplitMix, n: u128| {
+            let limit = (1u128 << 64) - (1u128 << 64) % n;
+            loop {
+                let x = r.next_u64() as u128;
+                if x < limit {
+                    return (x % n) as u64;
+                }
+            }
+        };
+        for n in [1u128, 2, 3, 7, 1 << 32, (1 << 63) - 1, 1 << 63, (1 << 63) + 1, (1 << 64) / 3 * 2, (1 << 64) - 1, 1 << 64] {
+            let (mut a, mut b) = (SplitMix::new(n as u64), SplitMix::new(n as u64));
+            for _ in 0..500 {
+                assert_eq!(a.below(n), slow(&mut b, n), "below({n})");
+            }
+        }
+    }
 
     #[test]
     fn splitmix64_matches_the_reference_stream() {

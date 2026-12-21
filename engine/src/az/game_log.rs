@@ -38,6 +38,8 @@
 //!   its sha256) and `"score"` (its score by it). A colour floor's pair seat (ENGINE.md 282) is the same with `"mode"`
 //!   `"pair"` (the evaluator's best candidate of its drawn main colours, `"colors"`). A card floor's card seat (ENGINE.md
 //!   285) has `"mode"` `"card"` and adds `"card"` (its target card's name); its `"candidate"` may be K.. (a forced build).
+//!   A balanced seat (ENGINE.md 295) has `"mode"` `"balanced"` and adds `"pair"` (its target pair), `"redraws"` (the
+//!   pools dealt after the first) and `"capped"` (none of `max_pools` fitted: the first pool's own pick).
 //! * Nothing here touches a game's state: determinism and every encoding are unchanged; a write
 //!   that fails panics (a loud failure, never a silently missing record).
 //! * **Constructed best-of-three games** (ENGINE.md 168.2, the matchup model's data): with the sink set, every
@@ -500,6 +502,12 @@ impl Record {
                 // (a card floor's card seat, ENGINE.md 285: its target card)
                 if let Some(c) = how.and_then(|h| h.card) {
                     seat["card"] = json!(db.def(c).name);
+                }
+                // (a balanced seat, ENGINE.md 295: its target pair, the pools dealt after the first, capped)
+                if let Some(b) = how.and_then(|h| h.balance) {
+                    seat["pair"] = json!(builder::letters(b.pair));
+                    seat["redraws"] = json!(b.redraws);
+                    seat["capped"] = json!(b.capped);
                 }
                 seat
             })

@@ -318,6 +318,11 @@
 //! odd seeds' second) draws its pool for those main colours (`"pool_colors"`; `!WG`: any others) - its deck is checked
 //! to be the evaluator's own pick of the pool drawn, of those colours, whatever the floors; the other seat as without
 //! it. It prints the seats and the pools they passed over, and with 100 games or more needs a seat.
+//! `FUZZ_DECK_CHOICE_PAIR_BALANCE=n` (with `FUZZ_DECK_CHOICE_BY`; ENGINE.md 295): balanced pairs `"pair_balance":
+//! {"max_pools": n}` (no colour floor) - a balanced seat's deck is checked to be the evaluator's own pick of the pool it
+//! was dealt, every earlier pool's pick recomputed and not of its target pair (`balance_pair`'s draw), mode `balanced`
+//! with the pair, the redraws and capped in `how` (capped: the first pool's pick); it prints the balanced seats, the
+//! pools dealt after the first and the capped seats, and with 100 games or more needs a balanced seat.
 //! An unknown `FUZZ_POOL` value fails. Unset: the default mode, unchanged.
 //!
 //! Layout v7's rows (ENGINE.md 125), at every decision of a game: the decider's whole row (head,
@@ -4974,6 +4979,14 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
             if let Ok(f) = super::env::var("FUZZ_DECK_CHOICE_PAIR") {
                 println!("FUZZ_DECK_CHOICE_PAIR={f}: {} pair seats (the colour floor)", DC_EVAL_PAIR.load(Ordering::Relaxed));
             }
+            if let Ok(n) = super::env::var("FUZZ_DECK_CHOICE_PAIR_BALANCE") {
+                println!(
+                    "FUZZ_DECK_CHOICE_PAIR_BALANCE={n}: {} balanced seats, {} pools dealt after their first, {} capped",
+                    DC_EVAL_BALANCED.load(Ordering::Relaxed),
+                    DC_EVAL_REDRAWS.load(Ordering::Relaxed),
+                    DC_EVAL_CAPPED.load(Ordering::Relaxed)
+                );
+            }
             if let Ok(c) = super::env::var("FUZZ_DECK_CHOICE_POOL_COLORS") {
                 println!(
                     "FUZZ_DECK_CHOICE_POOL_COLORS={c}: {} seats with a pool drawn for it, {} pools passed over",
@@ -5267,6 +5280,9 @@ fn games_totals(companions_used: u64) -> Totals {
         ("dc_eval_drawn", l(&DC_EVAL_DRAWN)),
         ("dc_eval_card", l(&DC_EVAL_CARD)),
         ("dc_eval_forced", l(&DC_EVAL_FORCED)),
+        ("dc_eval_balanced", l(&DC_EVAL_BALANCED)),
+        ("dc_eval_redraws", l(&DC_EVAL_REDRAWS)),
+        ("dc_eval_capped", l(&DC_EVAL_CAPPED)),
         ("dt_worlds", l(&DT_WORLDS)),
         ("dt_ratio", l(&DT_RATIO)),
         ("belief_worlds", l(&BELIEF_WORLDS)),
@@ -5387,6 +5403,9 @@ pub fn check_games(n: u64, t: &Totals) {
             }
             if super::env::var("FUZZ_DECK_CHOICE_CARD").is_ok_and(|f| f.parse::<f64>().is_ok_and(|f| f > 0.0)) {
                 assert!(g("dc_eval_card") > 0, "FUZZ_DECK_CHOICE_CARD: no card seat in {n} games");
+            }
+            if super::env::var("FUZZ_DECK_CHOICE_PAIR_BALANCE").is_ok() {
+                assert!(g("dc_eval_balanced") > 0, "FUZZ_DECK_CHOICE_PAIR_BALANCE: no balanced seat in {n} games");
             }
             if super::env::var("FUZZ_DECK_CHOICE_POOL_COLORS").is_ok() {
                 assert!(g("dc_eval_drawn") > 0, "FUZZ_DECK_CHOICE_POOL_COLORS: no such seat in {n} games");
@@ -7065,6 +7084,10 @@ static DC_EVAL_PASSED: AtomicU64 = AtomicU64::new(0);
 /// `FUZZ_DECK_CHOICE_CARD`: the card floor's card seats, and those that played a forced build (ENGINE.md 285).
 static DC_EVAL_CARD: AtomicU64 = AtomicU64::new(0);
 static DC_EVAL_FORCED: AtomicU64 = AtomicU64::new(0);
+/// `FUZZ_DECK_CHOICE_PAIR_BALANCE`: the balanced seats, the pools they dealt after the first, the capped ones (ENGINE.md 295).
+static DC_EVAL_BALANCED: AtomicU64 = AtomicU64::new(0);
+static DC_EVAL_REDRAWS: AtomicU64 = AtomicU64::new(0);
+static DC_EVAL_CAPPED: AtomicU64 = AtomicU64::new(0);
 static DC_WORLDS: AtomicU64 = AtomicU64::new(0);
 
 /// `FUZZ_DECK_CHOICE=k`: the candidates per seat (module docs), or None.
@@ -7098,6 +7121,11 @@ fn choice_spec(seed: u64, k: u8) -> &'static crate::az::MtgSpec {
                     }
                     v["sealed"]["deck_choice"]["card_floor"] = cf;
                 }
+                // (FUZZ_DECK_CHOICE_PAIR_BALANCE, ENGINE.md 295: balanced pairs)
+                if let Ok(n) = super::env::var("FUZZ_DECK_CHOICE_PAIR_BALANCE") {
+                    let n: u32 = n.parse().expect("FUZZ_DECK_CHOICE_PAIR_BALANCE: the most pools a balanced seat deals");
+                    v["sealed"]["deck_choice"]["pair_balance"] = serde_json::json!({"max_pools": n});
+                }
                 // (FUZZ_DECK_CHOICE_POOL_COLORS, ENGINE.md 288: one seat's pool drawn for its colours)
                 if let Ok(c) = super::env::var("FUZZ_DECK_CHOICE_POOL_COLORS") {
                     v["sealed"]["deck_choice"]["pool_colors"] = if s == 0 { serde_json::json!([c, null]) } else { serde_json::json!([null, c]) };
@@ -7118,11 +7146,42 @@ fn check_evaluator_choice(a: &crate::az::MtgAz, spec: &crate::az::MtgSpec, seed:
     let ss = spec.sealed_seed(seed);
     assert!(a.deck_choice().is_none(), "seed {seed}: the deck choice by an evaluator is no decision");
     for p in 0..2u8 {
-        let (cands, _, pool) = sl.candidates_of_pool(ss, p).unwrap().expect("a built seat's candidates");
+        let draw = sl.seat_draw(ss, p).unwrap().expect("a built seat's candidates");
         let how = a.m.how[p as usize].expect("how the deck was made");
         let deck = a.m.deck(p);
+        // (ENGINE.md 295: a balanced seat's first pool is the game's own, its pick the plain choice; every pool before the
+        // one it plays has a pick of another pair; the one it plays (capped: the first) is checked as a chosen seat's)
+        let (first, _, first_pool) = sl.pool_draw(ss, p).unwrap().map(|(_, v, ps, pool)| (v, ps, pool)).unwrap();
+        let first_colors: Vec<u8> = first.iter().map(|c| c.colors).collect();
+        let first_pick = dc.pick(ss, p, &first_colors, &first_pool);
+        if let Some(b) = draw.balance {
+            assert_eq!(first_pick, crate::az::sealed::SeatPick::Choose, "seed {seed}: P{p}'s balanced seat would choose");
+            assert_eq!(b.pair, crate::az::sealed::balance_pair(ss, p), "seed {seed}: P{p}'s target pair");
+            let max = dc.pair_balance.expect("balanced pairs");
+            assert!(if b.capped { b.redraws == max - 1 } else { b.redraws < max }, "seed {seed}: P{p}'s redraws within the cap");
+            let upto = if b.capped { max } else { b.redraws };
+            // (the first few passed-over pools per seat: the fuzz is about the games)
+            for t in (0..upto).take(5) {
+                let (_, v, _, _) = sl.pool_draw(crate::az::sealed::draw_seed(ss, p, t), p).unwrap().unwrap();
+                let decks: Vec<&[crate::ids::DefId]> = v.iter().map(|c| &c.deck[..]).collect();
+                let (j, _) = e.choose(&decks, ss, p).unwrap();
+                assert_ne!(v[j as usize].colors, b.pair, "seed {seed}: P{p}'s pool {t} has a pick of its pair, yet was passed over");
+            }
+            assert!(b.capped || draw.builds.iter().any(|c| c.colors == b.pair), "seed {seed}: P{p}'s pool has its pair");
+            assert_eq!(how.balance, Some(b), "seed {seed}: P{p}'s how holds the balance");
+            DC_EVAL_BALANCED.fetch_add(1, Ordering::Relaxed);
+            DC_EVAL_REDRAWS.fetch_add(b.redraws as u64, Ordering::Relaxed);
+            DC_EVAL_CAPPED.fetch_add(b.capped as u64, Ordering::Relaxed);
+        } else {
+            assert_eq!(how.balance, None, "seed {seed}: P{p} is not a balanced seat");
+            assert!(
+                dc.pair_balance.is_none() || first_pick != crate::az::sealed::SeatPick::Choose,
+                "seed {seed}: P{p} chooses, so it is a balanced seat"
+            );
+        }
+        let (cands, pool) = (draw.builds, draw.pool);
         let colors: Vec<u8> = cands.iter().map(|c| c.colors).collect();
-        let pick = dc.pick(ss, p, &colors, &pool);
+        let pick = draw.pick;
         // (a pool drawn for its colours, ENGINE.md 288: always the evaluator's pick, no floor)
         let drawn = dc.pool_colors[p as usize];
         if let Some(want) = drawn {
@@ -7132,7 +7191,7 @@ fn check_evaluator_choice(a: &crate::az::MtgAz, spec: &crate::az::MtgSpec, seed:
             DC_EVAL_PASSED.fetch_add(sl.pool_draw(ss, p).unwrap().unwrap().0 as u64, Ordering::Relaxed);
         }
         // (the explore and pair draws come before the card floor's: the same as without it)
-        if drawn.is_none() && !matches!(pick, crate::az::sealed::SeatPick::Explore(_)) {
+        if drawn.is_none() && draw.balance.is_none() && !matches!(pick, crate::az::sealed::SeatPick::Explore(_)) {
             let pair = crate::az::sealed::pair_pick(ss, p, dc.pair_floor.0, &colors);
             assert_eq!(pair.is_some(), matches!(pick, crate::az::sealed::SeatPick::Pair(_)), "seed {seed}: P{p}'s pair draw");
         }
@@ -7183,7 +7242,11 @@ fn check_evaluator_choice(a: &crate::az::MtgAz, spec: &crate::az::MtgSpec, seed:
                 let scores: Vec<f64> = cands.iter().map(|c| e.scorer.score(&c.deck).unwrap()).collect();
                 let best = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
                 let j = scores.iter().position(|&x| x == best).unwrap();
-                assert_eq!((how.mode, how.candidate, how.evaluator), (crate::az::sealed::Mode::Chosen, Some(j as u8), Some(e.scorer.sha256)), "seed {seed}: P{p} chose");
+                let mode = if draw.balance.is_some() { crate::az::sealed::Mode::Balanced } else { crate::az::sealed::Mode::Chosen };
+                assert_eq!((how.mode, how.candidate, how.evaluator), (mode, Some(j as u8), Some(e.scorer.sha256)), "seed {seed}: P{p} chose");
+                if let Some(b) = draw.balance.filter(|b| !b.capped) {
+                    assert_eq!(cands[j].colors, b.pair, "seed {seed}: P{p}'s balanced pick has its pair");
+                }
                 assert_eq!(how.score.map(f64::from_bits), Some(best), "seed {seed}: P{p}'s score");
                 assert_eq!(deck, cands[j].deck, "seed {seed}: P{p}'s chosen deck");
                 DC_EVAL_CHOSEN.fetch_add(1, Ordering::Relaxed);
